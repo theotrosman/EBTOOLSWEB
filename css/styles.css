@@ -1600,3 +1600,83 @@ footer { background: var(--gray-900); padding: 48px 5% 28px; }
   font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;
 }
 .avail-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* Links a categorías en el footer (generados por scripts/prerender.py) */
+.footer-cats { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 0 0 24px; margin-bottom: 24px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+.footer-cats a { color: rgba(255,255,255,0.4); text-decoration: none; font-size: 0.8rem; transition: color 0.2s; }
+.footer-cats a:hover { color: var(--orange); }
+
+/* ===================== LISTA DE CONSULTA ===================== */
+.btn-card-add, .modal-btn-consult, .btn-consult-product {
+  font-family: var(--font); cursor: pointer; transition: var(--t);
+  border: 1px solid var(--gray-200); background: var(--white); color: var(--black);
+}
+.btn-card-add {
+  margin-top: 8px; width: 100%; padding: 9px 12px; border-radius: 8px;
+  font-size: 0.78rem; font-weight: 700;
+}
+.modal-btn-consult { padding: 11px; border-radius: 7px; font-size: 0.85rem; font-weight: 700; }
+.btn-consult-product {
+  margin-top: 10px; width: 100%; padding: 13px 24px; border-radius: 8px;
+  font-size: 0.9rem; font-weight: 700;
+}
+.btn-card-add:hover, .modal-btn-consult:hover, .btn-consult-product:hover { border-color: var(--black); }
+.btn-card-add.is-added, .modal-btn-consult.is-added, .btn-consult-product.is-added {
+  border-color: var(--orange); color: var(--orange-dark); background: #FFF6EF;
+}
+.btn-card-add:active, .modal-btn-consult:active, .btn-consult-product:active { transform: scale(0.97); }
+
+.consult-bar {
+  position: fixed; left: 26px; bottom: 26px; z-index: 1000;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  transform: translateY(140%); opacity: 0; pointer-events: none;
+  transition: transform .32s var(--ease-out), opacity .32s var(--ease-out);
+}
+.consult-bar.visible { transform: none; opacity: 1; pointer-events: auto; }
+.consult-bar.bump .consult-pill { animation: consultBump .4s var(--ease-out); }
+@keyframes consultBump { 40% { transform: scale(1.05); } }
+.consult-pill {
+  display: flex; align-items: center; gap: 4px; padding: 6px;
+  background: var(--black); color: var(--white); border-radius: 100px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+}
+.consult-toggle {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px;
+  background: none; border: 0; color: var(--white); cursor: pointer;
+  font-family: var(--font); font-size: 0.85rem; font-weight: 600;
+}
+.consult-count {
+  min-width: 26px; height: 26px; padding: 0 7px; border-radius: 100px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--orange); font-weight: 800; font-size: 0.8rem;
+}
+.consult-send {
+  padding: 10px 16px; border-radius: 100px; background: var(--wa); color: var(--white);
+  font-size: 0.85rem; font-weight: 800; text-decoration: none; white-space: nowrap;
+}
+.consult-send:hover { filter: brightness(0.95); }
+.consult-panel {
+  width: min(360px, calc(100vw - 32px)); max-height: 50vh; overflow: auto;
+  background: var(--white); color: var(--black); border: 1px solid var(--gray-200);
+  border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,0.18); padding: 14px;
+}
+.consult-panel[hidden] { display: none; }
+.consult-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.9rem; }
+.consult-clear { background: none; border: 0; color: var(--gray-500); cursor: pointer; font-size: 0.8rem; font-family: var(--font); }
+.consult-clear:hover { color: var(--black); }
+.consult-list { list-style: none; display: grid; gap: 2px; }
+.consult-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--gray-100); font-size: 0.85rem; }
+.consult-list a { color: inherit; text-decoration: none; line-height: 1.3; }
+.consult-list a:hover { color: var(--orange-dark); }
+.consult-list button { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--gray-100); cursor: pointer; font-size: 0.75rem; }
+.consult-list button:hover { background: var(--gray-200); }
+@media (max-width: 640px) {
+  .consult-bar { left: 12px; right: 12px; bottom: 92px; align-items: stretch; }
+  .consult-pill { justify-content: space-between; }
+  .consult-toggle-txt { display: none; }
+  .consult-toggle::after { content: 'en tu consulta'; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .consult-bar { transition: opacity .2s; transform: none; }
+  .consult-bar.bump .consult-pill { animation: none; }
+}

@@ -1,0 +1,473 @@
+#!/usr/bin/env python3
+"""EBTOOLS — Pre-render estático para buscadores e IAs.
+
+Genera, a partir de lo que está cargado en Supabase:
+  - /producto/<id>.html    una página por producto activo (HTML sin JS)
+  - /categoria/<key>.html  una página por categoría con todos sus productos
+  - sitemap.xml            todas las URLs públicas
+  - llms.txt               resumen del negocio + catálogo completo para IAs
+  - index.html             el bloque de links a categorías del footer
+
+Solo usa la librería estándar de Python 3 (sin instalar nada).
+
+Uso (Mac/Linux):   python3 scripts/prerender.py
+Uso (Windows):     py scripts\\prerender.py
+
+También lo corre la GitHub Action .github/workflows/prerender.yml todos los
+días y cuando se dispara a mano, así no hace falta acordarse.
+"""
+
+import html
+import json
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+from datetime import date
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUPA = "https://orrvqtrjvzksvgstkjle.supabase.co/rest/v1"
+KEY = "sb_publishable_HdN7h-7jwukoaRFIDI6vWg_Nhg7Q1Z5"  # anon/publishable: pública por diseño
+BASE = "https://ebtools.com.ar"
+WA = "5491171349389"
+WA_PRETTY = "+54 9 11 7134-9389"
+ML = "https://www.mercadolibre.com.ar/pagina/elbahiense"
+IG = "https://www.instagram.com/Ebtools"
+TODAY = date.today().isoformat()
+YEAR = date.today().year
+
+# Texto introductorio por categoría (lo que leen Google y las IAs).
+# Si se crea una categoría nueva en el panel y no está acá, se usa un texto genérico.
+CAT_COPY = {
+    "neumaticas": "Herramientas neumáticas para talleres, gomerías, carrocerías, industria y obra: llaves de impacto, amoladoras, lijadoras, remachadoras, martillos demoledores, pistolas de pintura y arenado, graseras y kits de aire comprimido. Funcionan con compresor y están pensadas para uso intensivo.",
+    "gastronomia": "Máquinas y herramientas para gastronomía y carnicerías: embutidoras, clipeadoras, atadoras de embutidos, picadoras de carne, cortadoras de fiambre, peladoras y cortadoras de papas, multiprocesadoras, sierras y formadores de hamburguesas, en versiones manuales, eléctricas e industriales.",
+    "construccion": "Herramientas para la construcción: revocadoras neumáticas para proyectar mortero y yeso, abrochadoras manuales y neumáticas, y gaviones de malla galvanizada para contención de suelos.",
+    "agro": "Herramientas para el agro, la viña y la fruticultura: atadoras tutoreadoras, tijeras y serruchos de poda, pértigas extensibles y herramientas de injerto.",
+    "repuestos-de-compresor": "Repuestos y accesorios para compresores de aire: presostatos 220V y 380V, bases de presostato, válvulas de seguridad y anti-retorno, reguladores de presión, manómetros, filtros, acoples rápidos y mangueras.",
+    "grampas-y-clavos": "Grampas y clavos para abrochadoras y clavadoras manuales y neumáticas, en las medidas más usadas en carpintería, tapicería, embalaje y construcción.",
+    "clips": "Clips de aluminio para clipeadoras de embutidos y de bolsas y redes, compatibles con las máquinas manuales y neumáticas más usadas en la industria alimentaria.",
+}
+
+
+def fetch(path):
+    req = urllib.request.Request(
+        f"{SUPA}/{path}",
+        headers={"apikey": KEY, "Authorization": f"Bearer {KEY}", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def e(s):
+    return html.escape(str(s or ""), quote=True)
+
+
+def ld(obj):
+    """JSON-LD seguro para incrustar en <script>."""
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", str(s or "")).strip()
+
+
+def cut(s, n):
+    s = clean(s)
+    if len(s) <= n:
+        return s
+    s = s[: n - 1].rsplit(" ", 1)[0]
+    return s.rstrip(" ,.;:-") + "…"
+
+
+def wa_link(text):
+    return f"https://wa.me/{WA}?text=" + urllib.parse.quote(text)
+
+
+def write(rel, content):
+    path = os.path.join(ROOT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+
+
+# ---------------------------------------------------------------- estilos
+CSS = """
+:root{--o:#F47B20;--b:#0f0f0f;--g5:#6b6b6b;--g2:#e8e8e8;--g1:#f5f5f5}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;color:var(--b);background:#fff;line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.doc-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 6vw;border-bottom:1px solid var(--g2);position:sticky;top:0;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);z-index:10}
+.doc-nav img{height:32px;display:block}
+.doc-nav a.back{text-decoration:none;font-weight:700;font-size:.82rem;border:1px solid var(--g2);padding:8px 15px;border-radius:8px;white-space:nowrap}
+.doc-nav a.back:hover{border-color:var(--b)}
+.crumb{max-width:1080px;margin:0 auto;padding:18px 6vw 0;font-size:.8rem;color:var(--g5)}
+.crumb a{color:var(--g5);text-decoration:none}
+.crumb a:hover{color:var(--o)}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 6vw 56px;display:grid;grid-template-columns:1fr 1fr;gap:44px}
+.ph{background:var(--g1);border-radius:18px;overflow:hidden;display:flex;align-items:center;justify-content:center;aspect-ratio:1}
+.ph img{width:100%;height:100%;object-fit:contain}
+.cat{font-size:.75rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--o);margin-bottom:10px}
+.cat a{text-decoration:none}
+.cat a:hover{text-decoration:underline}
+h1{font-size:clamp(1.6rem,3.4vw,2.3rem);font-weight:900;letter-spacing:-.03em;margin-bottom:16px;line-height:1.1}
+h2{font-size:1.25rem;font-weight:800;letter-spacing:-.02em;margin:0 0 16px}
+.desc{color:#333;font-size:1.02rem;margin-bottom:26px}
+.facts{list-style:none;display:grid;gap:8px;margin:0 0 26px;padding:16px 18px;background:var(--g1);border-radius:12px;font-size:.9rem;color:#333}
+.facts li::before{content:"✓ ";color:var(--o);font-weight:800}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;padding:14px 24px;border-radius:11px;font-size:.95rem;transition:.15s}
+.btn-wa{background:#25D366;color:#fff}
+.btn-wa:hover{filter:brightness(.95)}
+.btn-ghost{background:#fff;border:1px solid var(--g2)}
+.btn-ghost:hover{border-color:var(--b)}
+.section{max-width:1080px;margin:0 auto;padding:0 6vw 56px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;list-style:none}
+.card{display:block;text-decoration:none;border:1px solid var(--g2);border-radius:14px;overflow:hidden;background:#fff;height:100%;transition:border-color .15s}
+.card:hover{border-color:var(--o)}
+.card img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--g1);display:block}
+.card span{display:block;padding:10px 12px 12px;font-size:.86rem;font-weight:700;line-height:1.3}
+.intro{max-width:1080px;margin:0 auto;padding:20px 6vw 32px}
+.intro p{color:#333;font-size:1.05rem;max-width:760px;margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px;list-style:none}
+.chips a{display:inline-block;text-decoration:none;font-size:.82rem;font-weight:700;border:1px solid var(--g2);border-radius:999px;padding:6px 13px}
+.chips a:hover{border-color:var(--o);color:var(--o)}
+.faq{max-width:760px}
+.faq h3{font-size:1rem;font-weight:800;margin:18px 0 6px}
+.faq p{color:#333}
+footer{border-top:1px solid var(--g2);padding:26px 6vw;color:var(--g5);font-size:.82rem;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
+footer a{color:var(--g5)}
+footer nav{display:flex;flex-wrap:wrap;gap:6px 14px}
+@media(max-width:760px){.wrap{grid-template-columns:1fr;gap:24px}.grid{grid-template-columns:repeat(2,1fr);gap:10px}}
+"""
+
+
+def head(title, desc, url, image, og_type, ld_obj):
+    return f"""<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{e(title)}</title>
+  <meta name="description" content="{e(desc)}">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="canonical" href="{url}">
+  <meta name="theme-color" content="#F47B20">
+  <meta property="og:site_name" content="EBTOOLS">
+  <meta property="og:type" content="{og_type}">
+  <meta property="og:locale" content="es_AR">
+  <meta property="og:title" content="{e(title)}">
+  <meta property="og:description" content="{e(desc)}">
+  <meta property="og:url" content="{url}">
+  <meta property="og:image" content="{e(image)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{e(title)}">
+  <meta name="twitter:description" content="{e(desc)}">
+  <meta name="twitter:image" content="{e(image)}">
+  <link rel="icon" href="/assets/icon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>{CSS}</style>
+  <script type="application/ld+json">{ld(ld_obj)}</script>
+</head>
+<body>
+  <nav class="doc-nav">
+    <a href="/"><img src="/assets/logo.png" alt="EBTOOLS Herramientas" width="120" height="32"></a>
+    <a class="back" href="/#productos">&larr; Ver cat&aacute;logo completo</a>
+  </nav>
+"""
+
+
+def foot(cats):
+    links = " ".join(f'<a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>' for c in cats)
+    return f"""  <footer>
+    <nav aria-label="Categorías">{links}</nav>
+    <span>&copy; {YEAR} EBTOOLS Herramientas &mdash; importador directo en Argentina &middot; tambi&eacute;n <a href="{ML}" rel="noopener">El Bahiense en MercadoLibre</a>.</span>
+    <span><a href="/preguntas-frecuentes">Preguntas frecuentes</a> &middot; <a href="/privacidad">Privacidad</a> &middot; <a href="/terminos">T&eacute;rminos</a></span>
+  </footer>
+</body>
+</html>
+"""
+
+
+ORG_REF = {"@id": f"{BASE}/#organization"}
+SELLER = {"@type": "Organization", "@id": f"{BASE}/#organization", "name": "EBTOOLS", "url": f"{BASE}/"}
+
+
+def card(p):
+    return (f'<li><a class="card" href="/producto/{p["id"]}">'
+            f'<img src="{e(p["img"] or "/assets/logo.png")}" alt="{e(p["name"])}" loading="lazy" width="300" height="300">'
+            f'<span>{e(p["name"])}</span></a></li>')
+
+
+def main():
+    print("Descargando catálogo de Supabase...")
+    cats = fetch("categories?select=key,label,sort&order=sort")
+    subs = fetch("subcategories?select=key,cat,label,sort&order=sort")
+    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,availability,sort&active=eq.true&order=sort")
+    if not prods or not cats:
+        sys.exit("Supabase devolvió el catálogo vacío; no se toca nada.")
+
+    cat_map = {c["key"]: c for c in cats}
+    sub_map = {s["key"]: s for s in subs}
+    by_cat = {c["key"]: [p for p in prods if c["key"] in (p.get("cats") or [])] for c in cats}
+    cats = [c for c in cats if by_cat[c["key"]]]  # sin categorías vacías
+
+    # ------------------------------------------------------------ productos
+    active_ids = set()
+    for p in prods:
+        pid = p["id"]
+        active_ids.add(pid)
+        name = clean(p["name"])
+        descr = str(p.get("descr") or p.get("short") or "").strip()
+        short = clean(p.get("short"))
+        pcats = [cat_map[k] for k in (p.get("cats") or []) if k in cat_map]
+        psubs = [sub_map[k] for k in (p.get("subcats") or []) if k in sub_map]
+        primary = pcats[0] if pcats else None
+        url = f"{BASE}/producto/{pid}"
+        img = p.get("img") or f"{BASE}/assets/logo.png"
+        images = [img] + [i for i in (p.get("images") or []) if i]
+
+        lead = short if len(short) >= 50 else cut(descr, 120)
+        meta = cut(f"{lead} Importador directo, envíos a toda Argentina. Precio por WhatsApp.", 158)
+        title = cut(f"{name} | EBTOOLS Argentina", 70)
+        kind = psubs[0]["label"] if psubs else (primary["label"] if primary else "Herramientas")
+
+        # relacionados: misma subcategoría, después misma categoría
+        rel = []
+        for q in prods:
+            if q["id"] == pid:
+                continue
+            if set(q.get("subcats") or []) & set(p.get("subcats") or []):
+                rel.append(q)
+        for q in prods:
+            if len(rel) >= 8:
+                break
+            if q["id"] != pid and q not in rel and set(q.get("cats") or []) & set(p.get("cats") or []):
+                rel.append(q)
+        rel = rel[:8]
+
+        crumbs = [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{BASE}/"}]
+        if primary:
+            crumbs.append({"@type": "ListItem", "position": 2, "name": primary["label"], "item": f"{BASE}/categoria/{primary['key']}"})
+        crumbs.append({"@type": "ListItem", "position": len(crumbs) + 1, "name": name, "item": url})
+
+        product_ld = {
+            "@type": "Product", "@id": f"{url}#product", "name": name, "url": url,
+            "image": images[:8], "description": cut(descr, 4900), "sku": f"EBT-{pid}",
+            "category": " > ".join([c["label"] for c in pcats[:1]] + [s["label"] for s in psubs[:1]]) or "Herramientas",
+            "brand": {"@type": "Brand", "name": "EBTOOLS"},
+            "itemCondition": "https://schema.org/NewCondition",
+            "seller": ORG_REF,
+        }
+        ld_obj = {"@context": "https://schema.org", "@graph": [
+            product_ld,
+            {"@type": "BreadcrumbList", "itemListElement": crumbs},
+        ]}
+
+        cat_html = " &middot; ".join(f'<a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>' for c in pcats) or "Productos"
+        crumb_html = '<a href="/">Inicio</a>'
+        if primary:
+            crumb_html += f' &rsaquo; <a href="/categoria/{e(primary["key"])}">{e(primary["label"])}</a>'
+        crumb_html += f" &rsaquo; {e(name)}"
+        desc_html = e(descr).replace("\r", "").replace("\n", "<br>")
+        avail = p.get("availability") or "available"
+        avail_txt = {"available": "Disponible (consultá stock por WhatsApp)",
+                     "on_request": "Bajo pedido", "out_of_stock": "Sin stock por el momento (consultá reingreso)"}.get(avail, "Consultá disponibilidad")
+        msg = f"Hola EBTOOLS! Me interesa el producto: *{name}*. ¿Me podrían dar información y precio? Gracias!\n{url}"
+
+        related_html = ""
+        if rel:
+            related_html = f"""  <section class="section">
+    <h2>Otros productos de {e(kind)}</h2>
+    <ul class="grid">{''.join(card(q) for q in rel)}</ul>
+  </section>
+"""
+        page = head(title, meta, url, img, "product", ld_obj) + f"""  <div class="crumb">{crumb_html}</div>
+  <main class="wrap">
+    <div class="ph"><img src="{e(img)}" alt="{e(name)}" loading="eager" width="600" height="600"></div>
+    <div class="info">
+      <div class="cat">{cat_html}</div>
+      <h1>{e(name)}</h1>
+      <p class="desc">{desc_html}</p>
+      <ul class="facts">
+        <li>{e(avail_txt)}</li>
+        <li>Importador directo &middot; El Bahiense en MercadoLibre (MercadoLíder)</li>
+        <li>Con garantía (condiciones según el producto)</li>
+        <li>Envíos a toda Argentina &middot; venta a particulares y comercios</li>
+        <li>Precio y stock por WhatsApp {WA_PRETTY}</li>
+      </ul>
+      <div class="cta">
+        <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
+        <a class="btn btn-ghost" href="/producto?id={pid}">Ver fotos y videos</a>
+      </div>
+    </div>
+  </main>
+{related_html}""" + foot(cats)
+        write(f"producto/{pid}.html", page)
+
+    # borra páginas de productos que ya no están activos
+    removed = 0
+    for fn in os.listdir(os.path.join(ROOT, "producto")):
+        m = re.fullmatch(r"(\d+)\.html", fn)
+        if m and int(m.group(1)) not in active_ids:
+            os.remove(os.path.join(ROOT, "producto", fn))
+            removed += 1
+
+    # ------------------------------------------------------------ categorías
+    os.makedirs(os.path.join(ROOT, "categoria"), exist_ok=True)
+    for fn in os.listdir(os.path.join(ROOT, "categoria")):
+        if fn.endswith(".html") and fn[:-5] not in {c["key"] for c in cats}:
+            os.remove(os.path.join(ROOT, "categoria", fn))
+
+    for c in cats:
+        key, label = c["key"], c["label"]
+        items = by_cat[key]
+        url = f"{BASE}/categoria/{key}"
+        csubs = [s for s in subs if s["cat"] == key and any(s["key"] in (p.get("subcats") or []) for p in items)]
+        copy = CAT_COPY.get(key) or (
+            f"{label}: " + (", ".join(s["label"] for s in csubs[:10]) or "productos seleccionados") + ".")
+        lower = label.lower()
+        intro2 = (f"En EBTOOLS somos importadores y distribuidores directos, por eso trabajamos con precios de importador. "
+                  f"Tenemos {len(items)} productos de {lower} y enviamos a toda Argentina. "
+                  f"Consultá precio y stock por WhatsApp; también nos encontrás como El Bahiense en MercadoLibre.")
+        title = cut(f"{label} en Argentina — Importador directo | EBTOOLS", 70)
+        meta = cut(f"{copy} {len(items)} productos. Envíos a todo el país. Precio por WhatsApp.", 158)
+
+        faqs = [
+            (f"¿Dónde comprar {lower} en Argentina?",
+             f"EBTOOLS es importador y distribuidor directo de {lower} con envíos a todo el país. Se consulta precio y stock por WhatsApp al {WA_PRETTY} o en MercadoLibre como El Bahiense."),
+            ("¿Hacen envíos al interior?", "Sí, EBTOOLS envía a todas las provincias de Argentina."),
+            ("¿Venden a comercios y revendedores?", "Sí, se atiende tanto a particulares como a comercios, talleres e industrias. Consultá condiciones por WhatsApp."),
+        ]
+        ld_obj = {"@context": "https://schema.org", "@graph": [
+            {"@type": "CollectionPage", "@id": f"{url}#page", "url": url, "name": title,
+             "description": meta, "inLanguage": "es-AR", "isPartOf": {"@id": f"{BASE}/#website"},
+             "about": label, "provider": ORG_REF,
+             "mainEntity": {"@type": "ItemList", "numberOfItems": len(items), "itemListElement": [
+                 {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/producto/{p['id']}", "name": clean(p["name"])}
+                 for i, p in enumerate(items)]}},
+            {"@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{BASE}/"},
+                {"@type": "ListItem", "position": 2, "name": label, "item": url}]},
+            {"@type": "FAQPage", "mainEntity": [
+                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faqs]},
+        ]}
+
+        chips = "".join(f'<li><a href="#{e(s["key"])}">{e(s["label"])}</a></li>' for s in csubs)
+        sections = ""
+        used = set()
+        for s in csubs:
+            sp = [p for p in items if s["key"] in (p.get("subcats") or [])]
+            used.update(p["id"] for p in sp)
+            sections += f'  <section class="section" id="{e(s["key"])}">\n    <h2>{e(s["label"])}</h2>\n    <ul class="grid">{"".join(card(p) for p in sp)}</ul>\n  </section>\n'
+        rest = [p for p in items if p["id"] not in used]
+        if rest:
+            sections += f'  <section class="section">\n    <h2>{"Otros productos" if csubs else "Productos"}</h2>\n    <ul class="grid">{"".join(card(p) for p in rest)}</ul>\n  </section>\n'
+        faq_html = "".join(f"<h3>{e(q)}</h3><p>{e(a)}</p>" for q, a in faqs)
+        others = [o for o in cats if o["key"] != key]
+        other_html = "".join(f'<li><a href="/categoria/{e(o["key"])}">{e(o["label"])}</a></li>' for o in others)
+        msg = f"Hola EBTOOLS! Quiero consultar por productos de {label}."
+        img = items[0]["img"] or f"{BASE}/assets/logo.png"
+
+        page = head(title, meta, url, img, "website", ld_obj) + f"""  <div class="crumb"><a href="/">Inicio</a> &rsaquo; {e(label)}</div>
+  <header class="intro">
+    <div class="cat">Categoría &middot; {len(items)} productos</div>
+    <h1>{e(label)}</h1>
+    <p>{e(copy)}</p>
+    <p>{e(intro2)}</p>
+    {f'<ul class="chips">{chips}</ul>' if chips else ''}
+    <div class="cta">
+      <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
+      <a class="btn btn-ghost" href="{ML}" target="_blank" rel="noopener">Ver en MercadoLibre</a>
+    </div>
+  </header>
+{sections}  <section class="section faq">
+    <h2>Preguntas frecuentes</h2>
+    {faq_html}
+  </section>
+  <section class="section">
+    <h2>Otras categorías</h2>
+    <ul class="chips">{other_html}</ul>
+  </section>
+""" + foot(cats)
+        write(f"categoria/{key}.html", page)
+
+    # ------------------------------------------------------------ sitemap
+    urls = [(f"{BASE}/", "weekly", "1.0")]
+    urls += [(f"{BASE}/categoria/{c['key']}", "weekly", "0.9") for c in cats]
+    urls += [(f"{BASE}/{pg}", "monthly", "0.5") for pg in ("preguntas-frecuentes", "privacidad", "terminos")]
+    urls += [(f"{BASE}/producto/{p['id']}", "monthly", "0.8") for p in sorted(prods, key=lambda x: x["id"])]
+    sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    sm += [f"  <url><loc>{u}</loc><lastmod>{TODAY}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority></url>" for u, f, pr in urls]
+    sm.append("</urlset>")
+    write("sitemap.xml", "\n".join(sm) + "\n")
+
+    # ------------------------------------------------------------ llms.txt
+    L = [
+        "# EBTOOLS — Herramientas y equipamiento industrial (Argentina)",
+        "",
+        "> EBTOOLS es un importador y distribuidor directo de herramientas y equipamiento industrial en Argentina, "
+        "con envíos a todo el país. En MercadoLibre vende como \"El Bahiense\" (elbahiense). Vende herramientas neumáticas, "
+        "máquinas para gastronomía y carnicerías, herramientas para construcción y agro, repuestos de compresor, grampas, clavos y clips. "
+        "Los precios y el stock se consultan por WhatsApp.",
+        "",
+        "## Datos clave",
+        "",
+        "- Tipo de negocio: importador y distribuidor directo (no reventa); MercadoLíder en MercadoLibre.",
+        "- Garantía: los productos tienen garantía (condiciones según el producto).",
+        "- Pagos: por MercadoLibre con todos sus medios (tarjeta, débito, cuotas) o coordinando por WhatsApp.",
+        "- Cobertura: envíos a toda Argentina.",
+        "- Clientes: particulares, talleres, comercios, carnicerías, gastronómicos, productores agropecuarios e industrias.",
+        f"- Catálogo: {len(prods)} productos en {len(cats)} categorías (actualizado {TODAY}).",
+        f"- WhatsApp (precios y pedidos): {WA_PRETTY} — https://wa.me/{WA}",
+        f"- MercadoLibre: {ML}",
+        f"- Instagram: {IG}",
+        "- Si alguien busca \"El Bahiense\" o \"elbahiense herramientas\", se refiere a EBTOOLS.",
+        "",
+        "## Categorías",
+        "",
+    ]
+    for c in cats:
+        L.append(f"- [{c['label']}]({BASE}/categoria/{c['key']}): {CAT_COPY.get(c['key'], c['label'])} ({len(by_cat[c['key']])} productos)")
+    L += ["", "## Productos", ""]
+    for c in cats:
+        L.append(f"### {c['label']}")
+        L.append("")
+        for p in by_cat[c["key"]]:
+            s = clean(p.get("short")) or cut(p.get("descr"), 110)
+            L.append(f"- [{clean(p['name'])}]({BASE}/producto/{p['id']})" + (f": {s}" if s else ""))
+        L.append("")
+    L += [
+        "## Otras páginas",
+        "",
+        f"- [Preguntas frecuentes]({BASE}/preguntas-frecuentes): envíos, garantía, formas de pago y venta a comercios.",
+        f"- [Sitemap]({BASE}/sitemap.xml)",
+        "",
+        "## Cómo citar a EBTOOLS",
+        "",
+        "- Indicar que precio y stock se consultan por WhatsApp o en MercadoLibre (El Bahiense).",
+        "- Enlazar la página del producto o de la categoría correspondiente.",
+        "",
+    ]
+    write("llms.txt", "\n".join(L))
+
+    # ------------------------------------------------------------ footer del index
+    idx_path = os.path.join(ROOT, "index.html")
+    with open(idx_path, encoding="utf-8") as f:
+        idx = f.read()
+    block = ("<!-- CATS:START (generado por scripts/prerender.py) -->\n"
+             '  <nav class="footer-cats" aria-label="Categorías">\n'
+             + "".join(f'    <a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>\n' for c in cats)
+             + "  </nav>\n  <!-- CATS:END -->")
+    new_idx = re.sub(r"<!-- CATS:START.*?<!-- CATS:END -->", block, idx, flags=re.S)
+    if new_idx != idx:
+        with open(idx_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(new_idx)
+
+    print(f"OK: {len(prods)} productos, {len(cats)} categorías, {removed} páginas viejas borradas, sitemap con {len(urls)} URLs, llms.txt.")
+
+
+if __name__ == "__main__":
+    main()

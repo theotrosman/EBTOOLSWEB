@@ -296,6 +296,23 @@
     return s;
   }
 
+  // Privacidad: no guardamos la IP completa ni coordenadas exactas.
+  // IPv4 -> 181.23.45.x · IPv6 -> primeros 3 bloques · lat/lng redondeadas (~10 km).
+  function maskIp(ip) {
+    ip = String(ip || '');
+    if (ip.indexOf('.') > -1) return ip.split('.').slice(0, 3).join('.') + '.x';
+    if (ip.indexOf(':') > -1) return ip.split(':').slice(0, 3).join(':') + '::x';
+    return '';
+  }
+  const round1 = (n) => (typeof n === 'number' ? Math.round(n * 10) / 10 : null);
+  function geoPrivacy(g) {
+    if (!g) return g;
+    g.ip = maskIp(g.ip);
+    g.lat = round1(g.lat); g.lng = round1(g.lng);
+    delete g.postal;
+    return g;
+  }
+
   // Normaliza la respuesta de las APIs de geolocalización por IP.
   function geoNormalize(d, provider) {
     if (!d) return null;
@@ -317,14 +334,14 @@
   async function geoLookup() {
     try {
       const raw = localStorage.getItem('eb_geo');
-      if (raw) { const o = JSON.parse(raw); if (o && o.ts && (Date.now() - o.ts < 43200000) && o.data) { track('geo', { meta: o.data }); return; } }
+      if (raw) { const o = JSON.parse(raw); if (o && o.ts && (Date.now() - o.ts < 43200000) && o.data) { track('geo', { meta: geoPrivacy(o.data) }); return; } }
     } catch (_) {}
     const providers = [['https://ipwho.is/', 'ipwho'], ['https://ipapi.co/json/', 'ipapi']];
     for (const [url, prov] of providers) {
       try {
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) continue;
-        const geo = geoNormalize(await res.json(), prov);
+        const geo = geoPrivacy(geoNormalize(await res.json(), prov));
         if (geo && geo.cc) {
           try { localStorage.setItem('eb_geo', JSON.stringify({ data: geo, ts: Date.now() })); } catch (_) {}
           track('geo', { meta: geo });
@@ -372,6 +389,7 @@
     filterCat: (key) => track('filter_category', { meta: { cat: key } }),
     filterSubcat: (key, parent) => track('filter_subcategory', { meta: { subcat: key, cat: parent } }),
     loadMore: (n) => track('load_more', { meta: { batch: n } }),
+    consultList: (ids) => track('consult_list', { meta: { ids: (ids || []).slice(0, 30), count: (ids || []).length } }),
     SESSION_ID, VISITOR_ID,
   };
 

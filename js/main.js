@@ -651,27 +651,29 @@ function productCardHTML(p) {
   const thumb   = optimizeImgUrl(p.img, 480, 82);
   const srcset  = imgSrcset(p.img, 480, 82);
   const isOpt   = thumb !== p.img;
-  const onErr   = `onProductImgError(this, ${isOpt ? `'${p.img}'` : 'null'})`;
+  const onErr   = `onProductImgError(this, ${isOpt ? `'${esc(p.img)}'` : 'null'})`;
   const avail   = p.availability || 'available';
   const availChip = avail !== 'available'
     ? `<span class="avail-chip avail-chip--${avail}">${AVAIL[avail]?.label || avail}</span>`
     : '';
   return `<div class="product-card" data-id="${p.id}" onclick="openModal(${p.id})">
     <div class="product-img-wrap">
-      <img src="${thumb}"${srcset ? ` srcset="${srcset}"` : ''} alt="${p.name}"
+      <img src="${esc(thumb)}"${srcset ? ` srcset="${esc(srcset)}"` : ''} alt="${esc(p.name)}"
            loading="lazy" decoding="async"
            onload="this.closest('.product-img-wrap')?.classList.add('img-loaded')"
            onerror="${onErr}">
-      <div class="product-cat-tags">${productCatLabels(p).map(l => `<span class="product-cat-tag">${l}</span>`).join('')}</div>
-      ${(p.badge && p.badge_enabled) ? `<span class="product-badge" style="background:${BADGE_COLORS[p.badge_color]||BADGE_COLORS.green}">${p.badge}</span>` : ''}
+      <div class="product-cat-tags">${productCatLabels(p).map(l => `<span class="product-cat-tag">${esc(l)}</span>`).join('')}</div>
+      ${(p.badge && p.badge_enabled) ? `<span class="product-badge" style="background:${BADGE_COLORS[p.badge_color]||BADGE_COLORS.green}">${esc(p.badge)}</span>` : ''}
       ${availChip}
     </div>
     <div class="product-body">
-      <div class="product-name">${p.name}</div>
-      <div class="product-short">${p.short}</div>
-      <a href="${waMsg(p.name)}" target="_blank" rel="noopener" class="btn-card-wa" onclick="event.stopPropagation()">
+      <div class="product-name">${esc(p.name)}</div>
+      <div class="product-short">${esc(p.short)}</div>
+      <a href="${esc(waMsg(p.name, p.id))}" target="_blank" rel="noopener" class="btn-card-wa" onclick="event.stopPropagation()">
         ${WA_SVG} Consultar por WhatsApp
       </a>
+      ${window.EBConsulta ? `<button type="button" class="btn-card-add${EBConsulta.has(p.id) ? ' is-added' : ''}" data-consult-id="${Number(p.id)}"
+        onclick="event.stopPropagation();EBConsulta.toggle(${Number(p.id)})">${EBConsulta.label(EBConsulta.has(p.id))}</button>` : ''}
     </div>
   </div>`;
 }
@@ -734,7 +736,7 @@ function renderProducts() {
   }
 
   if (toShow.length === 0) {
-    grid.innerHTML = `<div class="no-results">Sin resultados para "<strong>${searchQuery || currentCat}</strong>". Intentá otra búsqueda.</div>`;
+    grid.innerHTML = `<div class="no-results">Sin resultados para "<strong>${esc(searchQuery || currentCat)}</strong>". Intentá otra búsqueda.</div>`;
   } else {
     grid.innerHTML = toShow.map(p => productCardHTML(p)).join('');
     // Cached images won't fire onload when injected via innerHTML — mark them now
@@ -901,8 +903,14 @@ function openModal(id) {
   document.getElementById('modal-tag').textContent  = productCatLabels(p).join(' · ');
   document.getElementById('modal-name').textContent = p.name;
   document.getElementById('modal-desc').innerHTML   = descToHtml(p.desc);
-  document.getElementById('modal-wa-btn').href      = waMsg(p.name);
+  document.getElementById('modal-wa-btn').href      = waMsg(p.name, p.id);
   document.getElementById('modal-page-btn').href    = `producto?id=${p.id}`;
+  const consultBtn = document.getElementById('modal-consult-btn');
+  if (consultBtn && window.EBConsulta) {
+    consultBtn.setAttribute('data-consult-id', p.id);
+    consultBtn.onclick = () => EBConsulta.toggle(p.id, p.name);
+    EBConsulta.sync();
+  }
 
   const availEl = document.getElementById('modal-avail');
   if (availEl) {

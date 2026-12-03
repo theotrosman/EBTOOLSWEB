@@ -77,10 +77,16 @@ function renderProduct() {
   document.getElementById('product-desc').innerHTML = descToHtml(product.desc);
 
   // WhatsApp links
-  const waLink = waMsg(product.name);
+  const waLink = waMsg(product.name, product.id);
   document.getElementById('product-wa-btn').href = waLink;
   document.getElementById('wa-float-link').href  = waLink;
   document.getElementById('cta-wa-btn').href     = waLink;
+  const consultBtn = document.getElementById('product-consult-btn');
+  if (consultBtn && window.EBConsulta) {
+    consultBtn.setAttribute('data-consult-id', product.id);
+    consultBtn.addEventListener('click', () => EBConsulta.toggle(product.id, product.name));
+    EBConsulta.sync();
+  } else if (consultBtn) consultBtn.style.display = 'none';
 
   // Carrusel: fotos + videos integrados en el mismo carrete
   initCarousel(product);
@@ -378,11 +384,11 @@ function renderRelated(product) {
     : `Más herramientas de ${getCatLabel(primaryCat(product))}`;
 
   grid.innerHTML = related.map(p => `
-    <a href="producto?id=${p.id}" class="related-card">
-      <img src="${p.img}" alt="${p.name}" loading="lazy">
+    <a href="producto?id=${Number(p.id)}" class="related-card">
+      <img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">
       <div class="related-card-body">
-        <div class="related-card-name">${p.name}</div>
-        <div class="related-card-cat">${getCatLabel(primaryCat(p))}</div>
+        <div class="related-card-name">${esc(p.name)}</div>
+        <div class="related-card-cat">${esc(getCatLabel(primaryCat(p)))}</div>
       </div>
     </a>
   `).join('');

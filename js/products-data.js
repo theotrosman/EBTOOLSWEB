@@ -149,8 +149,15 @@ function primaryCat(p)            { return productCats(p)[0] || ''; }
 function productCatLabels(p)      { return productCats(p).map(getCatLabel); }
 function productSubcatLabels(p)   { return productSubcats(p).map(getSubcatLabel); }
 
-function waMsg(productName) {
-  const msg = `Hola EBTOOLS! Me interesa el producto: *${productName}*. ¿Me podrían dar información y precio? Gracias!`;
+/* Escapa texto para insertarlo en HTML o atributos (evita XSS). */
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function waMsg(productName, productId) {
+  const link = productId ? `\nhttps://ebtools.com.ar/producto/${productId}` : '';
+  const msg = `Hola EBTOOLS! Me interesa el producto: *${productName}*. ¿Me podrían dar información y precio? Gracias!${link}`;
   return `https://wa.me/${WA}?text=${encodeURIComponent(msg)}`;
 }
 
