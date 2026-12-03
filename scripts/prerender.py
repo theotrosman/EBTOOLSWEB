@@ -37,6 +37,30 @@ IG = "https://www.instagram.com/Ebtools"
 TODAY = date.today().isoformat()
 YEAR = date.today().year
 
+# Categorías que muestra el hero de la home (en este orden). Si alguna no
+# existe o quedó vacía, se completa con las que más productos tienen.
+HERO_CATS = ["gastronomia", "neumaticas", "construccion", "agro"]
+# Producto cuya foto representa a la categoría en el hero (id). Si falta o el
+# producto ya no está activo, se elige un destacado de la categoría.
+HERO_IMG = {"gastronomia": 12, "agro": 16}
+
+
+def render_img(url, width):
+    """URL del endpoint de Supabase que achica la imagen (mismo que usa main.js)."""
+    m = re.match(r"^(https://[^/]+\.supabase\.co/storage/v1/)object/(public/.+?)(\?.*)?$", url or "")
+    if not m:
+        return url
+    return f"{m.group(1)}render/image/{m.group(2)}?width={width}&resize=contain&format=webp&quality=82"
+
+
+def hero_img(items):
+    """Foto representativa: un destacado con imagen en Supabase, si no el primero que tenga."""
+    ok = [p for p in items if p.get("img") and "/wp-content/" not in p["img"]]
+    feat = sorted([p for p in ok if p.get("featured")], key=lambda p: p.get("featured_sort") or 0)
+    pick = (feat or ok or items)[0]
+    return pick.get("img") or "/assets/logo.png", pick
+
+
 # Texto introductorio por categoría (lo que leen Google y las IAs).
 # Si se crea una categoría nueva en el panel y no está acá, se usa un texto genérico.
 CAT_COPY = {
@@ -205,7 +229,7 @@ def main():
     print("Descargando catálogo de Supabase...")
     cats = fetch("categories?select=key,label,sort&order=sort")
     subs = fetch("subcategories?select=key,cat,label,sort&order=sort")
-    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,availability,sort&active=eq.true&order=sort")
+    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,availability,sort,featured,featured_sort&active=eq.true&order=sort")
     if not prods or not cats:
         sys.exit("Supabase devolvió el catálogo vacío; no se toca nada.")
 
@@ -462,6 +486,30 @@ def main():
              + "".join(f'    <a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>\n' for c in cats)
              + "  </nav>\n  <!-- CATS:END -->")
     new_idx = re.sub(r"<!-- CATS:START.*?<!-- CATS:END -->", block, idx, flags=re.S)
+
+    # ------------------------------------------------------------ hero de la home
+    keys = [k for k in HERO_CATS if by_cat.get(k)]
+    for c in sorted(cats, key=lambda c: -len(by_cat[c["key"]])):
+        if len(keys) >= 4:
+            break
+        if c["key"] not in keys:
+            keys.append(c["key"])
+    tiles = []
+    for i, k in enumerate(keys[:4]):
+        forced = [p for p in by_cat[k] if p["id"] == HERO_IMG.get(k) and p.get("img")]
+        img, pick = (forced[0]["img"], forced[0]) if forced else hero_img(by_cat[k])
+        n = len(by_cat[k])
+        src = render_img(img, 360)
+        srcset = f' srcset="{e(src)} 1x, {e(render_img(img, 720))} 2x"' if src != img else ""
+        prio = ' fetchpriority="high"' if i == 0 else ""
+        tiles.append(
+            f'    <a class="hero-cat" href="/categoria/{e(k)}">\n'
+            f'      <span class="hero-cat-img"><img src="{e(src)}"{srcset} alt="{e(clean(pick["name"]))}" width="360" height="360" loading="eager" decoding="async"{prio}></span>\n'
+            f'      <span class="hero-cat-txt"><strong>{e(cat_map[k]["label"])}</strong><span>{n} producto{"s" if n != 1 else ""}</span></span>\n'
+            f'    </a>\n')
+    hero_block = ("<!-- HERO_CATS:START (generado por scripts/prerender.py) -->\n"
+                  '  <div class="hero-cats">\n' + "".join(tiles) + "  </div>\n  <!-- HERO_CATS:END -->")
+    new_idx = re.sub(r"<!-- HERO_CATS:START.*?<!-- HERO_CATS:END -->", hero_block, new_idx, flags=re.S)
     if new_idx != idx:
         with open(idx_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(new_idx)

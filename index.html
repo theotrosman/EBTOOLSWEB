@@ -96,7 +96,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=13">
+  <link rel="stylesheet" href="css/styles.css?v=14">
 </head>
 <body>
 
@@ -152,29 +152,24 @@
 <!-- ===== HERO ===== -->
 <section class="hero" id="inicio">
   <div class="hero-left">
-    <div class="hero-eyebrow">Importadores directos · Argentina</div>
+    <div class="hero-eyebrow">Importadores directos · Envíos a toda Argentina</div>
 
     <h1 class="hero-title">
-      Las herramientas que<br>
-      <span class="accent">impulsan</span><br>
-      la industria.
+      Equipos para gastronomía, obra, agro y taller <span class="hl">a precio de importador.</span>
     </h1>
 
     <p class="hero-sub">
-      Distribuimos equipos y herramientas para construcción, agro y gastronomía. Aceleramos procesos, reducimos costos de mano de obra.
+      Peladoras, embutidoras, herramientas neumáticas, revocadoras, repuestos de compresor y más. Decinos qué necesitás y te pasamos precio y stock por WhatsApp.
     </p>
 
     <div class="hero-btns">
-      <a href="#productos" class="btn-primary">
-        Ver productos
-      </a>
-      <a href="https://wa.me/5491171349389?text=Hola!%20Quiero%20consultar%20sobre%20sus%20herramientas." target="_blank" rel="noopener" class="btn-outline">
+      <a href="https://wa.me/5491171349389?text=Hola%20EBTOOLS!%20Quiero%20consultar%20precio%20y%20stock." target="_blank" rel="noopener" class="btn-primary">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 00-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-        Consultar ahora
+        Pedir precio por WhatsApp
       </a>
+      <a href="#productos" class="btn-outline">Ver catálogo</a>
     </div>
 
-    <!-- Trust strip: quick reassurance below CTAs -->
     <div class="hero-trust">
       <div class="hero-trust-item">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -195,47 +190,30 @@
     </div>
   </div>
 
-  <!-- Hero right: rotating product -->
+  <!-- Hero right: accesos a las categorías principales (foto + cantidad).
+       Lo genera scripts/prerender.py: viene en el HTML, sin esperar a la base. -->
   <div class="hero-right">
-    <div class="hero-stage">
-      <!-- Chip A -->
-      <div class="hero-chip hero-chip--a">
-        <div class="chip-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20 7H4a2 2 0 0 0-2 2v6c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg>
-        </div>
-        <div>
-          <div class="chip-num" id="hero-chip-products">+0</div>
-          <div class="chip-label">Productos disponibles</div>
-        </div>
-      </div>
-
-      <!-- Product card (vacío: JS lo rellena con el destacado #1 desde el primer frame
-           para evitar que se muestre un producto hardcoded distinto al configurado en el panel) -->
-      <div class="hero-product-card">
-        <div class="hero-mark hero-mark--tl"></div>
-        <div class="hero-mark hero-mark--br"></div>
-        <span class="hero-product-badge" id="hero-badge" style="display:none"></span>
-        <img class="hero-product-img" src="" alt="" loading="eager" fetchpriority="high" decoding="async" style="opacity:0">
-        <div class="hero-product-label">
-          <span class="hero-product-label-name">&nbsp;</span>
-          <span class="hero-product-label-cat">&nbsp;</span>
-        </div>
-      </div>
-
-      <!-- Progress dots (rendered dynamically by main.js) -->
-      <div class="hero-dots" id="hero-dots"></div>
-
-      <!-- Chip B -->
-      <div class="hero-chip hero-chip--b">
-        <div class="chip-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-        </div>
-        <div>
-          <div class="chip-num" id="hero-chip-cats">0</div>
-          <div class="chip-label">Categorías industriales</div>
-        </div>
-      </div>
-    </div>
+  <!-- HERO_CATS:START (generado por scripts/prerender.py) -->
+  <div class="hero-cats">
+    <a class="hero-cat" href="/categoria/gastronomia">
+      <span class="hero-cat-img"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/fd8636ff-305e-4820-a9cf-05132270d99e.jpeg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" srcset="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/fd8636ff-305e-4820-a9cf-05132270d99e.jpeg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82 1x, https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/fd8636ff-305e-4820-a9cf-05132270d99e.jpeg?width=720&amp;resize=contain&amp;format=webp&amp;quality=82 2x" alt="Cortadora de Fiambre Eléctrica 300mm" width="360" height="360" loading="eager" decoding="async" fetchpriority="high"></span>
+      <span class="hero-cat-txt"><strong>Gastronomía</strong><span>81 productos</span></span>
+    </a>
+    <a class="hero-cat" href="/categoria/neumaticas">
+      <span class="hero-cat-img"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/544f08d0-07d9-42a0-85a9-734fa41078a5.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" srcset="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/544f08d0-07d9-42a0-85a9-734fa41078a5.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82 1x, https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/544f08d0-07d9-42a0-85a9-734fa41078a5.jpg?width=720&amp;resize=contain&amp;format=webp&amp;quality=82 2x" alt="Llave Pistola De Impacto Neumática Bajo Torque P/industria" width="360" height="360" loading="eager" decoding="async"></span>
+      <span class="hero-cat-txt"><strong>Herramientas Neumáticas</strong><span>31 productos</span></span>
+    </a>
+    <a class="hero-cat" href="/categoria/construccion">
+      <span class="hero-cat-img"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/0d1f1f7e-8a55-4c91-96b7-a805ae661b48.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" srcset="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/0d1f1f7e-8a55-4c91-96b7-a805ae661b48.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82 1x, https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/0d1f1f7e-8a55-4c91-96b7-a805ae661b48.jpg?width=720&amp;resize=contain&amp;format=webp&amp;quality=82 2x" alt="Abrochadora Neumática Para Paneles Cassaforma,concrehouse" width="360" height="360" loading="eager" decoding="async"></span>
+      <span class="hero-cat-txt"><strong>Construcción</strong><span>16 productos</span></span>
+    </a>
+    <a class="hero-cat" href="/categoria/agro">
+      <span class="hero-cat-img"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/cbbb05cd-cd23-42c8-bc86-e0714910a349.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" srcset="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/cbbb05cd-cd23-42c8-bc86-e0714910a349.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82 1x, https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/cbbb05cd-cd23-42c8-bc86-e0714910a349.jpg?width=720&amp;resize=contain&amp;format=webp&amp;quality=82 2x" alt="Atadora De Vides, Tomates Y Hortalizas" width="360" height="360" loading="eager" decoding="async"></span>
+      <span class="hero-cat-txt"><strong>Agro</strong><span>21 productos</span></span>
+    </a>
+  </div>
+  <!-- HERO_CATS:END -->
+    <a class="hero-all" href="#categorias">Ver todas las categorías →</a>
   </div>
 </section>
 
@@ -562,7 +540,7 @@
 <script src="js/supabase-data.js?v=17"></script>
 <script src="js/analytics.js?v=21"></script>
 <script src="js/consulta.js?v=1"></script>
-<script src="js/main.js?v=19"></script>
+<script src="js/main.js?v=20"></script>
 <script src="js/enhance.js?v=17" defer></script>
 </body>
 </html>

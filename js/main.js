@@ -163,7 +163,7 @@ function initTicker() {
 const HERO_ELS = [
   '.hero-eyebrow', '.hero-title', '.hero-sub',
   '.hero-btns', '.hero-btns > *', '.hero-trust',
-  '.hero-product-card', '.hero-chip', '.hero-dots'
+  '.hero-cat', '.hero-all'
 ];
 
 function forceHeroVisible() {
@@ -186,9 +186,8 @@ function heroEntrance() {
     .from('.hero-sub',          { opacity: 0, y: 8,  duration: 0.38 }, '-=0.3')
     .from('.hero-trust',        { opacity: 0, y: 6,  duration: 0.34 }, '-=0.28')
     .from('.hero-btns > *',     { opacity: 0, y: 6,  stagger: 0.055, duration: 0.34 }, '-=0.3')
-    .from('.hero-product-card', { opacity: 0, scale: 0.96, y: 12, duration: 0.52, ease: 'back.out(1.05)' }, '-=0.42')
-    .from('.hero-chip',         { opacity: 0, scale: 0.94, stagger: 0.09, duration: 0.38, ease: 'back.out(1.05)' }, '-=0.36')
-    .from('.hero-dots',         { opacity: 0, duration: 0.26 }, '-=0.2');
+    .from('.hero-cat',          { opacity: 0, y: 10, stagger: 0.06, duration: 0.42 }, '-=0.42')
+    .from('.hero-all',          { opacity: 0, duration: 0.26 }, '-=0.2');
 
   document.addEventListener('visibilitychange', function onFocus() {
     if (!document.hidden) {
