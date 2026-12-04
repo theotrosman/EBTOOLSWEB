@@ -1,0 +1,134 @@
+/* ===== EBTOOLS — header y WhatsApp flotante compartidos =====
+   Lo cargan TODAS las páginas (home, producto, categorías, legales, 404)
+   para que el header y el botón de WhatsApp sean idénticos en todo el sitio.
+   Va antes de styles.css. */
+
+:root {
+  --orange: #F47B20;
+  --orange-dark: #D4610A;
+  --orange-glow: rgba(244,123,32,0.18);
+  --black: #0A0A0A;
+  --gray-900: #141414;
+  --gray-700: #3A3A3A;
+  --gray-500: #737373;
+  --gray-300: #D4D4D4;
+  --gray-200: #E8E8E8;
+  --gray-100: #F5F5F5;
+  --gray-50:  #FAFAFA;
+  --white: #FFFFFF;
+  --wa: #25D366;
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 10px;
+  --radius-lg: 16px;
+  /* Curvas custom — los easings nativos son demasiado suaves para sentir "intentional". */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --t: background-color .18s var(--ease-out), color .18s var(--ease-out), border-color .18s var(--ease-out), box-shadow .18s var(--ease-out), transform .18s var(--ease-out), opacity .18s var(--ease-out);
+}
+
+/* ===================== NAVBAR ===================== */
+.navbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 5%; height: 68px;
+  /* Frosted white con un halo cálido apenas perceptible detrás del logo.
+     Nada de degradé saturado full-width: solo una insinuación de la marca. */
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(244,123,32,0.07), transparent 42%),
+    rgba(255,255,255,0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid transparent;
+  transition: var(--t), box-shadow 0.3s ease;
+}
+/* Al scrollear: sombra suave + una fina línea naranja que se desvanece a los
+   costados (transparent → naranja → transparent). Cálido pero discreto. */
+.navbar.scrolled { box-shadow: 0 1px 22px rgba(0,0,0,0.05); }
+.navbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(244,123,32,0.45) 50%, transparent);
+  opacity: 0; transition: opacity 0.35s ease; pointer-events: none;
+}
+.navbar.scrolled::after { opacity: 1; }
+
+.nav-logo { display: flex; align-items: center; text-decoration: none; cursor: pointer; }
+.nav-logo img { height: 52px; width: auto; display: block; }
+
+.nav-menu { display: flex; align-items: center; gap: 4px; list-style: none; }
+.nav-menu a {
+  text-decoration: none; color: var(--gray-700);
+  font-size: 0.875rem; font-weight: 500;
+  padding: 7px 13px; border-radius: 6px;
+  transition: var(--t); letter-spacing: -0.01em;
+}
+.nav-menu a:hover { color: var(--black); background: var(--gray-100); }
+
+.btn-wa-nav {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--black); color: var(--white) !important;
+  padding: 8px 18px !important; border-radius: 6px !important;
+  font-weight: 600 !important; font-size: 0.82rem !important;
+  transition: var(--t) !important;
+}
+.btn-wa-nav:hover { background: var(--orange) !important; color: var(--white) !important; }
+.btn-wa-nav svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+.nav-toggle { display: none; flex-direction: column; gap: 4px; cursor: pointer; background: none; border: none; padding: 6px; }
+.nav-toggle span { display: block; width: 22px; height: 1.5px; background: var(--black); border-radius: 1px; transition: var(--t); }
+
+/* Páginas de documento: el navbar es fijo, el contenido arranca debajo. */
+body.has-navbar { padding-top: 68px; }
+
+/* ===================== FLOATING WA ===================== */
+.wa-float {
+  position: fixed; bottom: 26px; right: 26px; z-index: 999;
+  height: 62px; padding: 0 26px;
+  background: var(--wa); border-radius: 100px;
+  display: inline-flex; align-items: center; gap: 11px;
+  color: var(--white); text-decoration: none;
+  font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; line-height: 1;
+  box-shadow: 0 12px 32px rgba(37,211,102,0.5), 0 2px 8px rgba(0,0,0,0.12);
+  transition: transform .32s var(--ease-out), opacity .32s var(--ease-out), box-shadow .2s var(--ease-out);
+}
+.wa-float-label { white-space: nowrap; position: relative; z-index: 1; }
+.wa-float svg { width: 28px; height: 28px; color: var(--white); flex-shrink: 0; position: relative; z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .wa-float:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(37,211,102,0.6), 0 3px 10px rgba(0,0,0,0.15); }
+}
+.wa-float-pulse {
+  position: absolute; inset: 0; border-radius: 100px;
+  border: 2px solid var(--wa); z-index: 0;
+  animation: wa-ring 2.6s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+}
+@keyframes wa-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.12); opacity: 0; }
+}
+
+.btn-wa-nav:active { transform: scale(0.97); transition: transform 90ms var(--ease-out); }
+.wa-float:active { transform: scale(0.92); transition: transform 90ms var(--ease-out); }
+
+@media (max-width: 768px) {
+  /* Navbar: hamburger */
+  .nav-menu {
+    display: none; position: absolute; top: 100%; left: 0; right: 0;
+    background: var(--white); flex-direction: column;
+    padding: 10px; gap: 2px;
+    border-bottom: 1px solid var(--gray-100);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  }
+  .nav-menu.open { display: flex; }
+  .nav-menu a { padding: 14px 16px; font-size: 1rem; } /* tap target ≥44px */
+  .nav-toggle { display: flex; padding: 10px; }
+}
+
+@media (max-width: 480px) {
+  /* WhatsApp float más arriba para no chocar con barra de navegación mobile */
+  .wa-float { bottom: 18px; right: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-float-pulse { display: none; }
+}
+
+/* Con el WhatsApp siempre visible, el footer deja lugar para que no tape links. */
+body.has-navbar > footer { padding-bottom: 104px; }
