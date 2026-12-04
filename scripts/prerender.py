@@ -122,7 +122,7 @@ CSS = """
 body{font-family:'Inter',system-ui,sans-serif;color:var(--b);background:#fff;line-height:1.65;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 .doc-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 6vw;border-bottom:1px solid var(--g2);position:sticky;top:0;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);z-index:10}
-.doc-nav img{height:32px;display:block}
+.doc-nav img{height:32px;width:auto;display:block}
 .doc-nav a.back{text-decoration:none;font-weight:700;font-size:.82rem;border:1px solid var(--g2);padding:8px 15px;border-radius:8px;white-space:nowrap}
 .doc-nav a.back:hover{border-color:var(--b)}
 .crumb{max-width:1080px;margin:0 auto;padding:18px 6vw 0;font-size:.8rem;color:var(--g5)}
@@ -197,7 +197,7 @@ def head(title, desc, url, image, og_type, ld_obj):
 </head>
 <body>
   <nav class="doc-nav">
-    <a href="/"><img src="/assets/logo.png" alt="EBTOOLS Herramientas" width="120" height="32"></a>
+    <a href="/"><img src="/assets/logo.png" alt="EBTOOLS Herramientas" width="202" height="70"></a>
     <a class="back" href="/#productos">&larr; Ver cat&aacute;logo completo</a>
   </nav>
 """
