@@ -61,7 +61,7 @@ def _run(task, s):
             for url in directories:  # las páginas que son listados de empresas las lee la IA aparte
                 enqueue("page", {"url": url, "search_id": p["search_id"], "auto_analyze": p.get("auto_analyze", True)}, task.get("grp"))
         elif src == "datos":
-            found = sources.datos_abiertos(p.get("query") or (p.get("keywords") or [""])[0])
+            found = sources.datos_abiertos(p.get("query") or (p.get("keywords") or [""])[0], zone=p.get("zone"))
         else:
             found = sources.osm(p.get("keywords") or [p["query"]], p.get("zone"), int(p.get("max") or 120))
         nuevos = 0
@@ -149,8 +149,16 @@ def tick(budget_s=40, cron=False):
         if not nxt:
             break
         task = nxt[0]
+        if task["kind"] in ("search", "page") and time.time() - t0 > 12:
+            break  # las búsquedas tardan hasta ~35 s: si no entran en esta pasada, van en la próxima
+        max_tries = 4 if task["kind"] == "search" and (task.get("payload") or {}).get("source") == "osm" else 2  # OpenStreetMap a veces está saturado: reintenta más
+        tries = (task.get("tries") or 0) + 1
+        if tries > max_tries:  # se cortó por tiempo en todas las pasadas anteriores
+            store.update_id("pr_tasks", task["id"], {"status": "error", "error": (task.get("error") or "Se cortó por tiempo varias veces")[:300]})
+            continue
+        # el intento se cuenta al tomarla: si la función muere a mitad de camino, no se repite para siempre
         claimed = store.update("pr_tasks", [("id", "eq", task["id"]), ("status", "eq", "pendiente")],
-                               {"status": "procesando", "claimed_at": store.now_iso()})
+                               {"status": "procesando", "claimed_at": store.now_iso(), "tries": tries})
         if not claimed:
             continue  # otra ejecución la tomó
         try:
@@ -158,9 +166,7 @@ def tick(budget_s=40, cron=False):
             store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": None})
             done += 1
         except Exception as e:
-            tries = (task.get("tries") or 0) + 1
-            max_tries = 4 if task["kind"] == "search" and (task.get("payload") or {}).get("source") == "osm" else 2  # OpenStreetMap a veces está saturado: reintenta más
-            store.update_id("pr_tasks", task["id"], {"status": "pendiente" if tries < max_tries else "error", "tries": tries, "error": str(e)[:300]})
+            store.update_id("pr_tasks", task["id"], {"status": "pendiente" if tries < max_tries else "error", "error": str(e)[:300]})
             if task["kind"] == "analyze" and tries >= 2:
                 store.update_id("pr_leads", (task.get("payload") or {}).get("lead_id"), {"last_error": str(e)[:300]})
             errors += 1

@@ -77,7 +77,8 @@ def google(query, zone, max_results=40):
 
 
 # =========================================================================== OpenStreetMap
-OVERPASS = ["https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+OVERPASS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://overpass-api.de/api/interpreter"]
 OSM_HEADERS = {"User-Agent": "prospector-ar/1.0 (+https://www.ebtools.com.ar)", "Accept": "application/json,*/*"}
 ISO_PROV = {"buenos aires": "B", "ciudad autonoma de buenos aires": "C", "caba": "C", "capital federal": "C", "catamarca": "K",
@@ -91,7 +92,94 @@ def _strip(s):
     return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower().strip()
 
 
+PHOTON = "https://photon.komoot.io/api/"
+NOMINATIM = "https://nominatim.openstreetmap.org"
+_BBOX = {"argentina": "-73.6,-55.1,-53.6,-21.7"}
+_SKIP_KEYS = {"place", "highway", "boundary", "landuse", "natural", "railway", "route", "waterway", "building"}
+
+
+def _bbox(zone):
+    """Rectángulo de la provincia (oeste,sur,este,norte), pedido una vez a Nominatim y guardado."""
+    z = _strip(zone or "") or "argentina"
+    if z in _BBOX:
+        return _BBOX[z]
+    from . import store
+    cached = store.get_kv("bbox:" + z)
+    if cached:
+        _BBOX[z] = cached
+        return cached
+    code = ISO_PROV.get(z)
+    name = {"C": "Ciudad Autónoma de Buenos Aires", "B": "Provincia de Buenos Aires"}.get(code) or ("Provincia de " + zone if code else zone)
+    r = http.get(NOMINATIM + "/search?" + urllib.parse.urlencode({"q": name + ", Argentina", "format": "jsonv2", "limit": 1}),
+                 headers=OSM_HEADERS, timeout=10)
+    d = r.json() if r.status == 200 else []
+    if not d:
+        raise RuntimeError("No encontré la zona %s en el mapa" % zone)
+    s_, n_, w_, e_ = d[0]["boundingbox"]
+    _BBOX[z] = "%s,%s,%s,%s" % (w_, s_, e_, n_)
+    store.set_kv("bbox:" + z, _BBOX[z])
+    return _BBOX[z]
+
+
+def _photon(keywords, zone, max_results):
+    """Busca comercios por palabra en OpenStreetMap (Photon) y completa teléfono/web/mail con Nominatim."""
+    bbox = _bbox(zone)
+    hits = {}
+    for kw in [k for k in keywords if k.strip()][:4]:
+        r = http.get(PHOTON + "?" + urllib.parse.urlencode({"q": kw, "limit": 50, "bbox": bbox}), headers=OSM_HEADERS, timeout=12)
+        if r.status != 200:
+            continue
+        for f in r.json().get("features", []):
+            pr = f.get("properties") or {}
+            generic = _strip(pr.get("name") or "") in {_strip(k) for k in keywords}  # "Mayorista" a secas: no es un nombre
+            if pr.get("name") and not generic and pr.get("countrycode", "AR") == "AR" and pr.get("osm_key") not in _SKIP_KEYS:
+                hits.setdefault("%s%s" % (pr["osm_type"], pr["osm_id"]), f)
+    hits = dict(list(hits.items())[:max_results])
+    if not hits:
+        return []
+    details = {}
+    ids = list(hits)
+    for i in range(0, len(ids), 50):
+        try:
+            r = http.get(NOMINATIM + "/lookup?" + urllib.parse.urlencode({"osm_ids": ",".join(ids[i:i + 50]), "format": "jsonv2",
+                                                                           "extratags": 1, "addressdetails": 1}),
+                         headers=OSM_HEADERS, timeout=15)
+            for d in (r.json() if r.status == 200 else []):
+                details["%s%s" % (d.get("osm_type", "")[:1].upper(), d.get("osm_id"))] = d
+        except Exception:
+            pass  # sin detalles igual sirven nombre y ubicación
+    out = []
+    for key, f in hits.items():
+        pr, d = f["properties"], details.get(key) or {}
+        t, a = d.get("extratags") or {}, d.get("address") or {}
+        lon, lat = (f.get("geometry") or {}).get("coordinates") or [None, None]
+        out.append({
+            "name": pr["name"], "source": "OpenStreetMap",
+            "source_ref": "%s/%s" % ({"N": "node", "W": "way", "R": "relation"}.get(pr["osm_type"], pr["osm_type"]), pr["osm_id"]),
+            "address": " ".join(x for x in (a.get("road") or pr.get("street"), a.get("house_number") or pr.get("housenumber")) if x),
+            "city": a.get("city") or a.get("town") or a.get("village") or pr.get("city") or "",
+            "province": a.get("state") or pr.get("state") or "",
+            "phone": t.get("contact:phone") or t.get("phone") or t.get("contact:mobile") or "",
+            "email": (t.get("contact:email") or t.get("email") or "").lower(),
+            "website": t.get("contact:website") or t.get("website") or "",
+            "maps_url": "https://www.google.com/maps/search/?api=1&query=%s,%s" % (lat, lon) if lat else "",
+            "types": pr.get("osm_value") or "", "rubro_fuente": ", ".join(keywords[:3]),
+        })
+    return out
+
+
 def osm(keywords, zone, max_results=120):
+    """OpenStreetMap: primero Photon (rápido); si no responde, Overpass (sus servidores públicos suelen estar saturados)."""
+    try:
+        found = _photon(keywords, zone, max_results)
+        if found:
+            return found
+    except Exception:
+        pass
+    return _overpass(keywords, zone, max_results)
+
+
+def _overpass(keywords, zone, max_results=120):
     words = [re.escape(_strip(k)) for k in keywords if _strip(k)]
     rx = "|".join(words) or "mayorista"
     z = _strip(zone or "")
@@ -102,14 +190,17 @@ def osm(keywords, zone, max_results=120):
     else:
         area = 'area["boundary"="administrative"]["name"="%s"]->.z;' % (zone or "").replace('"', "")
     # Filtrar primero por tipo de comercio (usa el índice de Overpass) y después por nombre: mucho más rápido.
-    q = ('[out:json][timeout:25];%s(nwr["shop"]["name"~"%s",i](area.z);nwr["craft"]["name"~"%s",i](area.z););out center tags %d;'
-         % (area, rx, rx, max_results))
+    # Mayoristas/distribuidores: además de buscar por nombre, traer los comercios marcados como venta mayorista.
+    extra = 'nwr["shop"="wholesale"](area.z);' if re.search(r"mayor|distrib|wholesale", rx) else ""
+    q = ('[out:json][timeout:25];%s(nwr["shop"]["name"~"%s",i](area.z);nwr["craft"]["name"~"%s",i](area.z);%s);out center tags %d;'
+         % (area, rx, rx, extra, max_results))
     last, t0 = "", time.time()
     for ep in OVERPASS:
-        if time.time() - t0 > 30:
+        left = 32 - (time.time() - t0)
+        if left < 5:
             break
         try:
-            r = http.post(ep, form={"data": q}, headers=OSM_HEADERS, timeout=18)
+            r = http.post(ep, form={"data": q}, headers=OSM_HEADERS, timeout=min(22, left))
         except Exception as e:
             last = str(e)
             continue
@@ -248,9 +339,13 @@ def web_to_leads(results, query):
 CKAN = "https://datos.gob.ar/api/3/action/package_search"
 
 
-def datos_abiertos(keyword, max_rows=300):
-    """Busca datasets públicos (datos.gob.ar) que sean listados de empresas/establecimientos y los importa."""
-    r = http.get(CKAN + "?" + urllib.parse.urlencode({"q": keyword, "rows": 6}), timeout=20)
+def datos_abiertos(keyword, max_rows=300, zone=None, budget_s=30):
+    """Busca datasets públicos (datos.gob.ar) que sean listados de empresas/establecimientos y los importa.
+    Corta a los budget_s segundos (Vercel corta la función a los 60) y, si hay zona, deja solo esa provincia."""
+    t0 = time.time()
+    zs = _strip(zone or "")
+    zs = "" if zs in ("", "argentina") else zs
+    r = http.get(CKAN + "?" + urllib.parse.urlencode({"q": keyword, "rows": 6}), timeout=12)
     if r.status != 200:
         raise RuntimeError("datos.gob.ar %s" % r.status)
     kw = _strip(keyword)
@@ -260,8 +355,11 @@ def datos_abiertos(keyword, max_rows=300):
         for res in pkg.get("resources") or []:
             if (res.get("format") or "").upper() != "CSV" or not res.get("url"):
                 continue
+            left = budget_s - (time.time() - t0)
+            if left < 4:
+                return found[:max_rows]
             try:
-                f = http.get(res["url"], timeout=25, max_bytes=6_000_000)
+                f = http.get(res["url"], timeout=min(15, left), max_bytes=4_000_000)
             except Exception:
                 continue
             if f.status != 200:
@@ -279,6 +377,8 @@ def datos_abiertos(keyword, max_rows=300):
             leads_, _ = parse_table(rows, "datos.gob.ar")
             if not title_match:
                 leads_ = [l for l in leads_ if kw[:5] in _strip(" ".join(str(v) for v in l.values()))]
+            if zs:
+                leads_ = [l for l in leads_ if zs in _strip("%s %s" % (l.get("province", ""), l.get("city", "")))]
             for l in leads_[:max_rows]:
                 l["rubro_fuente"] = (l.get("rubro_fuente") or pkg.get("title", ""))[:120]
             found += leads_[:max_rows]

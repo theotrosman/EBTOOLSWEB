@@ -117,8 +117,10 @@ def a_search_start(b, s):
             n += 1
     if "datos" in srcs:
         for kw in (keywords or queries[:2])[:4]:
-            tasks.enqueue("search", {"search_id": srch["id"], "source": "datos", "query": kw, "auto_analyze": b.get("auto_analyze", True)}, grp)
-            n += 1
+            for z in zones:
+                tasks.enqueue("search", {"search_id": srch["id"], "source": "datos", "query": kw, "zone": z,
+                                         "auto_analyze": b.get("auto_analyze", True)}, grp)
+                n += 1
     return {"search": srch, "tareas": n}
 
 
