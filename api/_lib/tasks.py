@@ -1,0 +1,187 @@
+"""Cola de tareas. Vercel corta cada función a los 60 s, así que todo trabajo largo
+(buscar, leer webs, analizar con IA) se parte en tareas chicas que se procesan de a poco:
+  - mientras el panel está abierto, el navegador va pidiendo "tick"
+  - si configurás el cron (ver README), también se procesan solas en segundo plano.
+"""
+import time
+
+from . import ai, emailbuild, leads, sources, store
+from .config import GOOGLE_MAPS_API_KEY
+
+
+def enqueue(kind, payload, grp=None):
+    return store.insert("pr_tasks", {"kind": kind, "payload": payload, "status": "pendiente", "tries": 0,
+                                     "grp": grp, "created_at": store.now_iso()})
+
+
+def pending_count():
+    return store.count("pr_tasks", [("status", "in", ["pendiente", "procesando"])])
+
+
+def _objetivo(lead, s):
+    if lead.get("source") == "Manual":
+        return "Lo agregué a mano: elegí cualquier producto del catálogo que le sirva según su rubro"
+    if lead.get("search_id"):
+        srch = store.one("pr_searches", [("id", "eq", lead["search_id"])])
+        if srch and srch.get("objetivo"):
+            return srch["objetivo"]
+    return s["busqueda"]["objetivo"]
+
+
+def analyze_lead(lead_id, s):
+    lead = store.one("pr_leads", [("id", "eq", lead_id)])
+    if not lead:
+        return
+    lead = leads.enrich(lead)
+    a = ai.analyze(lead, _objetivo(lead, s), s)
+    extra = {}
+    # Solo pedimos la foto de Google (tiene costo) para las que van a aparecer en la Agenda
+    if a["tipo"] == "cliente" and a["score"] >= int(s["recoleccion"].get("agenda_score") or 60) and lead.get("foto_ref") \
+            and not (lead.get("foto") or "").startswith("https://lh"):
+        try:
+            extra["foto"] = sources.google_photo(lead["foto_ref"]) or lead.get("foto")
+        except Exception:
+            pass
+    store.update_id("pr_leads", lead_id, dict(extra, **{"analysis": a, "tipo": a["tipo"], "score": a["score"],
+                                          "status": "analizado" if lead["status"] in ("nuevo", "enriquecido", "analizado") else lead["status"],
+                                          "last_error": None}))
+
+
+def _run(task, s):
+    p = task.get("payload") or {}
+    k = task["kind"]
+    if k in ("search", "page"):
+        src = p.get("source")
+        if k == "page":
+            found = sources.from_page(p["url"])
+        elif src == "google":
+            found = sources.google(p["query"], p.get("zone"), int(p.get("max") or 40))
+        elif src == "web":
+            found, directories = sources.web_to_leads(sources.web(p["query"], p.get("zone"), int(p.get("max") or 20)), p["query"])
+            for url in directories:  # las páginas que son listados de empresas las lee la IA aparte
+                enqueue("page", {"url": url, "search_id": p["search_id"], "auto_analyze": p.get("auto_analyze", True)}, task.get("grp"))
+        elif src == "datos":
+            found = sources.datos_abiertos(p.get("query") or (p.get("keywords") or [""])[0])
+        else:
+            found = sources.osm(p.get("keywords") or [p["query"]], p.get("zone"), int(p.get("max") or 120))
+        nuevos = 0
+        for f in found:
+            f["search_id"] = p["search_id"]
+            lead, is_new = leads.upsert(f)
+            if is_new and lead:
+                nuevos += 1
+                if p.get("auto_analyze", True):
+                    enqueue("analyze", {"lead_id": lead["id"]}, grp=task.get("grp"))
+        srch = store.one("pr_searches", [("id", "eq", p["search_id"])])
+        if srch:
+            store.update_id("pr_searches", srch["id"], {"found": (srch.get("found") or 0) + len(found), "nuevos": (srch.get("nuevos") or 0) + nuevos})
+    elif k == "analyze":
+        analyze_lead(p["lead_id"], s)
+    elif k == "draft":
+        lead = store.one("pr_leads", [("id", "eq", p["lead_id"])])
+        if lead and not lead.get("do_not_contact"):
+            if not lead.get("analysis"):
+                analyze_lead(lead["id"], s)
+                lead = store.one("pr_leads", [("id", "eq", p["lead_id"])])
+            emailbuild.make_draft(lead, p.get("kind", "inicial"), s)
+    else:
+        raise ValueError("Tarea desconocida: " + k)
+
+
+def _finish_searches():
+    for srch in store.select("pr_searches", [("status", "eq", "corriendo")], limit=20):
+        grp = "s%s" % srch["id"]
+        if store.count("pr_tasks", [("grp", "eq", grp), ("status", "in", ["pendiente", "procesando"])]) == 0:
+            store.update_id("pr_searches", srch["id"], {"status": "lista"})
+
+
+def harvest_step(s, force=False):
+    """Recolección automática: cada ciclo arma unas pocas búsquedas nuevas rotando consultas y provincias.
+    Solo junta y analiza empresas (van a Agenda → Sugeridos). Nunca contacta a nadie."""
+    h = s["recoleccion"]
+    if not h.get("activo") and not force:
+        return {"motivo": "Recolección apagada"}
+    if not force:
+        last = store.get_kv("ultima_recoleccion")
+        if last and store.parse_iso(last) > store.parse_iso(store.ago_iso(minutes=100)):
+            return {"motivo": "Ya corrió hace poco"}
+    if pending_count() > 60:
+        return {"motivo": "Hay muchas tareas pendientes, espera a que se procesen"}
+    zonas = h.get("zonas") or sources.PROVINCIAS
+    srcs = [x for x in h.get("fuentes") or [] if x != "google" or GOOGLE_MAPS_API_KEY]
+    # Mezclamos fuentes para que cada ciclo traiga de distintos lados
+    import random
+    combos = []
+    if "google" in srcs:
+        combos += [("google", q, z) for q in h.get("consultas") or [] for z in zonas]
+    if "web" in srcs and sources.web_available():
+        combos += [("web", q, z) for q in h.get("consultas") or [] for z in zonas]
+    if "datos" in srcs:
+        combos += [("datos", kw, "Argentina") for kw in (h.get("palabras") or [])]
+    if "osm" in srcs and h.get("palabras"):
+        combos += [("osm", None, z) for z in zonas]
+    if not combos:
+        return {"motivo": "No hay búsquedas configuradas (Ajustes → Recolección)"}
+    random.Random(len(combos)).shuffle(combos)  # orden fijo (misma semilla) pero intercalado entre fuentes y provincias
+    cur = int(store.get_kv("cursor_recoleccion") or 0) % len(combos)
+    picked = [combos[(cur + i) % len(combos)] for i in range(min(int(h.get("por_ciclo") or 2), len(combos)))]
+    store.set_kv("cursor_recoleccion", (cur + len(picked)) % len(combos))
+    srch = store.insert("pr_searches", {"objetivo": h.get("objetivo") or s["busqueda"]["objetivo"],
+                                        "queries": [q or "OSM: " + ", ".join(h["palabras"][:3]) for _, q, _ in picked],
+                                        "zones": sorted({z for _, _, z in picked}), "sources": sorted({x for x, _, _ in picked}) + ["auto"],
+                                        "status": "corriendo", "found": 0, "nuevos": 0, "created_at": store.now_iso()})
+    for src, q, z in picked:
+        enqueue("search", {"search_id": srch["id"], "source": src, "query": q or h.get("objetivo", ""), "keywords": h.get("palabras") or [],
+                           "zone": z, "max": int(h.get("max_por_busqueda") or 20), "auto_analyze": True}, "s%s" % srch["id"])
+    store.set_kv("ultima_recoleccion", store.now_iso())
+    return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "%s/%s" % ((cur + len(picked)) % len(combos) or len(combos), len(combos))}
+
+
+def tick(budget_s=40, cron=False):
+    t0 = time.time()
+    s = store.get_settings()
+    # tareas trabadas (una función que murió a mitad de camino) vuelven a la cola
+    store.update("pr_tasks", [("status", "eq", "procesando"), ("claimed_at", "lt", store.ago_iso(minutes=5))], {"status": "pendiente"})
+    done = errors = 0
+    failed = set()  # si una tarea falla, no la reintentamos en esta misma pasada (que avancen las demás)
+    while time.time() - t0 < budget_s:
+        nxt = [t for t in store.select("pr_tasks", [("status", "eq", "pendiente")], order="id", limit=len(failed) + 1) if t["id"] not in failed]
+        if not nxt:
+            break
+        task = nxt[0]
+        claimed = store.update("pr_tasks", [("id", "eq", task["id"]), ("status", "eq", "pendiente")],
+                               {"status": "procesando", "claimed_at": store.now_iso()})
+        if not claimed:
+            continue  # otra ejecución la tomó
+        try:
+            _run(task, s)
+            store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": None})
+            done += 1
+        except Exception as e:
+            tries = (task.get("tries") or 0) + 1
+            max_tries = 4 if task["kind"] == "search" and (task.get("payload") or {}).get("source") == "osm" else 2  # OpenStreetMap a veces está saturado: reintenta más
+            store.update_id("pr_tasks", task["id"], {"status": "pendiente" if tries < max_tries else "error", "tries": tries, "error": str(e)[:300]})
+            if task["kind"] == "analyze" and tries >= 2:
+                store.update_id("pr_leads", (task.get("payload") or {}).get("lead_id"), {"last_error": str(e)[:300]})
+            errors += 1
+            failed.add(task["id"])
+    _finish_searches()
+    out = {"hechas": done, "errores": errors, "pendientes": pending_count()}
+    if cron:
+        out["recoleccion"] = harvest_step(s)
+        out["pendientes"] = pending_count()
+        try:
+            from . import mail
+        except ImportError:
+            mail = None
+        if mail:
+            last = store.get_kv("ultimo_chequeo_respuestas")
+            if not last or store.parse_iso(last) < store.parse_iso(store.ago_iso(minutes=30)):
+                try:
+                    out["respuestas"] = mail.check_replies()
+                except Exception as e:
+                    out["respuestas"] = {"error": str(e)[:200]}
+                store.set_kv("ultimo_chequeo_respuestas", store.now_iso())
+            out["piloto"] = mail.autopilot_step(s)
+        store.set_kv("ultimo_cron", {"at": store.now_iso(), "piloto": out.get("piloto")})
+    return out

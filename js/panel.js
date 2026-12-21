@@ -2132,6 +2132,124 @@ function toggleSession(btn) {
 }
 
 /* ---------- INIT ---------- */
+/* =====================================================================
+   📧 MAIL — visitas que llegaron desde los mails de prospección.
+   El prospector manda links normales del sitio con ?m=<empresa-id>&c=<campaña>.
+   analytics.js los registra como eventos 'mail_click'. Acá se cuentan y se
+   cruzan con el resto de la sesión (qué productos vio, si consultó por WA).
+   ===================================================================== */
+let _mailDays = 30;
+let _mailLoading = false;
+
+function mailLeadLabel(lead) {
+  const s = String(lead || '').replace(/-\d+$/, '').replace(/[-_]+/g, ' ').trim();
+  return s ? s.replace(/\b\w/g, c => c.toUpperCase()) : String(lead || '—');
+}
+
+async function renderMailStats() {
+  if (_mailLoading || !sb) return;
+  _mailLoading = true;
+  const body = $('mail-body'), loading = $('mail-loading');
+  loading.style.display = '';
+  try {
+    const since = _mailDays ? new Date(Date.now() - _mailDays * DAY_MS).toISOString() : null;
+    let q = sb.from('analytics_events')
+      .select('id,created_at,session_id,visitor_id,product_id,meta')
+      .eq('type', 'mail_click').order('created_at', { ascending: false }).limit(5000);
+    if (since) q = q.gte('created_at', since);
+    const { data: clicks, error } = await q;
+    if (error) throw error;
+
+    // Resto de eventos de esas sesiones (para "qué hicieron después")
+    const sids = [...new Set((clicks || []).map(c => c.session_id).filter(Boolean))];
+    const bySession = {};
+    for (let i = 0; i < sids.length; i += 100) {
+      const { data } = await sb.from('analytics_events')
+        .select('session_id,type,product_id,meta')
+        .in('session_id', sids.slice(i, i + 100))
+        .in('type', ['product_view', 'whatsapp_click', 'consult_list', 'geo', 'pageview']);
+      (data || []).forEach(e => (bySession[e.session_id] = bySession[e.session_id] || []).push(e));
+    }
+    // Escáneres de seguridad de los mails (Outlook/Gmail abren links desde datacenters)
+    const isBotSid = sid => (bySession[sid] || []).some(e => e.type === 'geo' && e.meta && e.meta.isp && BOT_ISP_RE.test(e.meta.isp));
+    const real = (clicks || []).filter(c => !isBotSid(c.session_id));
+    const bots = (clicks || []).length - real.length;
+
+    const leads = {}, prods = {};
+    real.forEach(c => {
+      const l = (c.meta && c.meta.lead) || '—';
+      leads[l] = (leads[l] || 0) + 1;
+      if (c.product_id) prods[c.product_id] = (prods[c.product_id] || 0) + 1;
+    });
+    const realSids = new Set(real.map(c => c.session_id));
+    const leadOfSid = {};
+    real.forEach(c => { if (!leadOfSid[c.session_id]) leadOfSid[c.session_id] = (c.meta && c.meta.lead) || '—'; });
+    let pv = 0, wa = 0;
+    const waSids = new Set(), waLeads = {}, waProds = {};
+    realSids.forEach(sid => (bySession[sid] || []).forEach(e => {
+      if (e.type === 'product_view') pv++;
+      if (e.type === 'whatsapp_click' || e.type === 'consult_list') {
+        wa++; waSids.add(sid);
+        const l = leadOfSid[sid]; waLeads[l] = (waLeads[l] || 0) + 1;
+        const ids = new Set([e.product_id, ...((e.meta && (e.meta.products || e.meta.ids)) || [])].filter(Boolean).map(String));
+        ids.forEach(id => { waProds[id] = (waProds[id] || 0) + 1; });
+      }
+    }));
+    const waDirect = real.filter(c => c.meta && c.meta.action === 'whatsapp').length;
+
+    const kpis = [
+      ['Clicks desde mail', real.length],
+      ['Empresas distintas', Object.keys(leads).length],
+      ['Productos vistos', pv],
+      ['Consultas por WhatsApp', wa, true],
+      ['WhatsApp directo del mail', waDirect],
+      ['Conversión a consulta', realSids.size ? Math.round(waSids.size / realSids.size * 100) + '%' : '—'],
+    ];
+    $('mail-kpis').innerHTML = kpis.map(([l, v, hot]) =>
+      `<div class="kpi${hot && v ? ' kpi-hot' : ''}"><div class="kpi-label">${esc(l)}</div><div class="kpi-val">${esc(typeof v === 'number' ? v.toLocaleString('es-AR') : v)}</div></div>`).join('')
+      + (bots ? `<div class="check-hint" style="grid-column:1/-1">🤖 Se ignoraron ${bots} click${bots === 1 ? '' : 's'} de escáneres de seguridad de mail (datacenters).</div>` : '');
+
+    const pmap = Object.fromEntries(state.products.map(p => [String(p.id), p]));
+    renderRank('mail-leads', Object.entries(leads).sort((a, b) => b[1] - a[1]).slice(0, 25)
+      .map(([l, v]) => ({ label: mailLeadLabel(l), value: v })), '#F47B20', 'Todavía nadie entró desde un mail.');
+    renderRank('mail-products', Object.entries(prods).sort((a, b) => b[1] - a[1]).slice(0, 25)
+      .map(([id, v]) => ({ label: pmap[id] ? pmap[id].name : 'Producto #' + id, img: pmap[id] ? pmap[id].img || '' : '', value: v })), '#2E86DE', 'Sin clicks a productos todavía.');
+
+    renderRank('mail-wa-leads', Object.entries(waLeads).sort((a, b) => b[1] - a[1]).slice(0, 25)
+      .map(([l, v]) => ({ label: mailLeadLabel(l), value: v })), '#27AE60', 'Todavía nadie consultó desde un mail.');
+    renderRank('mail-wa-products', Object.entries(waProds).sort((a, b) => b[1] - a[1]).slice(0, 25)
+      .map(([id, v]) => ({ label: pmap[id] ? pmap[id].name : 'Producto #' + id, img: pmap[id] ? pmap[id].img || '' : '', value: v })), '#27AE60', 'Sin consultas por producto todavía.');
+
+    const rows = real.slice(0, 60).map(c => {
+      const evs = bySession[c.session_id] || [];
+      const views = evs.filter(e => e.type === 'product_view').length;
+      const waN = evs.filter(e => e.type === 'whatsapp_click' || e.type === 'consult_list').length;
+      const geo = (evs.find(e => e.type === 'geo') || {}).meta || {};
+      const p = c.product_id ? pmap[String(c.product_id)] : null;
+      return `<tr>
+        <td>${esc(fullTimestamp(c.created_at))}</td>
+        <td><strong>${esc(mailLeadLabel(c.meta && c.meta.lead))}</strong>${c.meta && c.meta.campaign ? `<div class="check-hint">${esc(c.meta.campaign)}</div>` : ''}</td>
+        <td>${c.meta && c.meta.action === 'whatsapp' ? '💬 WhatsApp directo' : p ? esc(p.name) : (c.meta && c.meta.landing === 'inicio' ? 'Inicio' : esc((c.meta && c.meta.landing) || '—'))}</td>
+        <td>${esc([geo.city, geo.region].filter(Boolean).join(', ') || '—')}</td>
+        <td>${views} vista${views === 1 ? '' : 's'}${waN ? ` · <strong style="color:#1e8e4e">💬 ${waN} consulta${waN === 1 ? '' : 's'}</strong>` : ''}</td>
+      </tr>`;
+    }).join('');
+    $('mail-recent').innerHTML = rows
+      ? `<table><thead><tr><th>Cuándo</th><th>Empresa</th><th>Entró a</th><th>Desde</th><th>Después</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<div class="empty">Todavía no hay clicks desde los mails en este período.</div>';
+
+    body.style.display = '';
+  } catch (err) {
+    console.error(err);
+    body.style.display = 'none';
+    loading.textContent = 'No se pudieron cargar las estadísticas de mail: ' + (err.message || err);
+    _mailLoading = false;
+    return;
+  }
+  loading.style.display = 'none';
+  _mailLoading = false;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initAuth();
   $('login-form').addEventListener('submit', doLogin);
@@ -2147,6 +2265,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'orden')      renderOrder();
     if (t.dataset.tab === 'estadisticas') renderStats();
     if (t.dataset.tab === 'banner')     renderBannerTab();
+    if (t.dataset.tab === 'mail')       renderMailStats();
+    if (t.dataset.tab === 'prospeccion' && window.PRGate) PRGate.open();
   }));
 
   // Estadísticas: rango de tiempo + refrescar
@@ -2163,6 +2283,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
   $('stats-refresh')?.addEventListener('click', renderStats);
+  document.querySelectorAll('#mail-range .heat-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('#mail-range .heat-pill').forEach(p => p.classList.remove('active'));
+      pill.classList.add('active');
+      _mailDays = pill.dataset.days ? parseInt(pill.dataset.days) : null;
+      renderMailStats();
+    });
+  });
+  $('mail-refresh')?.addEventListener('click', renderMailStats);
   // Borrar una búsqueda basura desde su "✕"
   document.addEventListener('click', e => {
     const b = e.target.closest('.row-del');

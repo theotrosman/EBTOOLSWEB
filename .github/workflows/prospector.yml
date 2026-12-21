@@ -1,0 +1,33 @@
+name: Prospección · recolectar clientes
+
+# Cada 2 horas junta y analiza empresas nuevas (van a /panel → Prospección → Agenda → Sugeridos).
+# No contacta a nadie: el envío de mails solo se prende a mano desde el panel.
+# Necesita el secret CRON_SECRET (Settings → Secrets and variables → Actions) con el MISMO valor
+# que la variable CRON_SECRET de Vercel.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  recolectar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Recolectar y analizar
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          URL: ${{ vars.PROSPECTOR_URL || 'https://www.ebtools.com.ar/api/prospector?a=cron' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "Falta el secret CRON_SECRET: no hago nada."; exit 0; fi
+          for i in 1 2 3 4 5 6 7 8; do
+            code=$(curl -s -L -o r.json -w "%{http_code}" -m 75 -H "Authorization: Bearer $CRON_SECRET" "$URL" || echo "000")
+            pend=$(python3 -c "import json;print(json.load(open('r.json')).get('pendientes','?'))" 2>/dev/null || echo "?")
+            echo "Ciclo $i: HTTP $code · tareas pendientes: $pend"   # no imprimimos datos de empresas (los logs son públicos)
+            [ "$code" = "200" ] || break
+            [ "$pend" = "0" ] && break
+            sleep 3
+          done
+          rm -f r.json
