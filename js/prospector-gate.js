@@ -76,7 +76,7 @@
   function drawDots() {
     const el = root && root.querySelector('#prg-dots');
     if (!el) return;
-    const n = Math.max(6, pin.length + (pin.length < 12 ? 1 : 0));
+    const n = 8;
     el.innerHTML = Array.from({ length: n }, (_, i) => `<span class="prg-dot${i < pin.length ? ' on' : ''}"></span>`).join('');
   }
 
@@ -84,7 +84,7 @@
     if (busy || root.querySelector('.prg-card.locked')) return;
     if (k === 'C') pin = '';
     else if (k === 'B') pin = pin.slice(0, -1);
-    else if (pin.length < 12) pin += k;
+    else if (pin.length < 8) pin += k;
     drawDots();
   }
 
