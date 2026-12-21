@@ -7,7 +7,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=20">
+  <link rel="stylesheet" href="css/panel.css?v=21">
 </head>
 <body>
 
@@ -48,6 +48,8 @@
     <button class="tab" data-tab="catalogo">Catálogo</button>
     <button class="tab" data-tab="orden">Orden</button>
     <button class="tab" data-tab="estadisticas">📊 Estadísticas</button>
+    <button class="tab" data-tab="mail">📧 Mail</button>
+    <button class="tab" data-tab="prospeccion">🎯 Prospección</button>
     <button class="tab" data-tab="banner">Banner</button>
   </nav>
 
@@ -316,6 +318,58 @@
       </div>
     </section>
 
+    <section id="tab-mail" class="tab-panel">
+      <div class="panel-head">
+        <h2>Visitas desde los mails</h2>
+        <div class="panel-head-actions">
+          <div class="heat-range-pills" id="mail-range">
+            <button class="heat-pill" data-days="1">Hoy</button>
+            <button class="heat-pill" data-days="7">7 días</button>
+            <button class="heat-pill active" data-days="30">30 días</button>
+            <button class="heat-pill" data-days="90">90 días</button>
+            <button class="heat-pill" data-days="">Siempre</button>
+          </div>
+          <button class="btn-ghost" id="mail-refresh" title="Actualizar">↻ Actualizar</button>
+        </div>
+      </div>
+      <p class="check-hint" style="margin-bottom:18px">
+        Cuenta solo a quienes entraron desde un link de los mails de prospección
+        (links normales del sitio con <code>?m=empresa</code>). El resto de las visitas no se mezcla acá.
+      </p>
+      <div id="mail-loading" class="empty" style="display:none">Cargando…</div>
+      <div id="mail-body" style="display:none">
+        <div class="stats-kpis" id="mail-kpis"></div>
+        <div class="stats-grid-2">
+          <div class="stats-card">
+            <div class="stats-card-head"><h3>Empresas que entraron</h3><span class="stats-sub">clicks</span></div>
+            <div id="mail-leads" class="stats-rank"></div>
+          </div>
+          <div class="stats-card">
+            <div class="stats-card-head"><h3>Productos recomendados clickeados</h3><span class="stats-sub">clicks desde el mail</span></div>
+            <div id="mail-products" class="stats-rank"></div>
+          </div>
+        </div>
+        <div class="stats-grid-2">
+          <div class="stats-card">
+            <div class="stats-card-head"><h3>💬 Consultaron por WhatsApp</h3><span class="stats-sub">por empresa</span></div>
+            <div id="mail-wa-leads" class="stats-rank"></div>
+          </div>
+          <div class="stats-card">
+            <div class="stats-card-head"><h3>💬 Productos consultados</h3><span class="stats-sub">desde el mail</span></div>
+            <div id="mail-wa-products" class="stats-rank"></div>
+          </div>
+        </div>
+        <div class="stats-card stats-card-wide">
+          <div class="stats-card-head"><h3>Últimos clicks</h3><span class="stats-sub">y qué hicieron después en el sitio</span></div>
+          <div id="mail-recent" class="data-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-prospeccion" class="tab-panel">
+      <div id="pr-root"></div>
+    </section>
+
     <section id="tab-banner" class="tab-panel">
       <div class="panel-head">
         <h2>Banner del sitio</h2>
@@ -367,6 +421,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="js/config.js?v=20"></script>
-<script src="js/panel.js?v=20"></script>
+<script src="js/panel.js?v=21"></script>
+<script src="js/prospector-gate.js?v=1"></script>
 </body>
 </html>

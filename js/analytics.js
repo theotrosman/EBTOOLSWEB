@@ -187,7 +187,9 @@
     } catch (_) {}
   }
 
-  const IS_BOT = isBot();
+  // En desarrollo local no registramos nada (no ensuciar las estadísticas reales).
+  const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || /\.(local|test)$/.test(location.hostname);
+  const IS_BOT = isBot() || IS_LOCAL;
 
   // ---------- API pública ----------
   const track = (type, extra) => { if (IS_BOT) return; try { enqueue(baseRow(type, extra)); } catch (_) {} };
@@ -351,7 +353,27 @@
     }
   }
 
+  // ---------- Links de mails de prospección ----------
+  // Los mails que manda el prospector usan links NORMALES del sitio con un
+  // parámetro corto: ?m=<empresa-id> (y opcional &c=<campaña>). Acá registramos
+  // el click como 'mail_click' y limpiamos la URL para que se vea normal.
+  function trackMailClick() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const lead = (q.get('m') || '').trim().slice(0, 80);
+      if (!lead || q.get('wa') === '1') return;
+      const campaign = (q.get('c') || '').trim().slice(0, 60);
+      const pid = /producto/.test(pageName()) ? (Number(q.get('id')) || null) : null;
+      track('mail_click', { product_id: pid, meta: { lead: lead, campaign: campaign, landing: pageName(), device: DEV.device } });
+      try { sessionStorage.setItem('eb_mail', lead); } catch (_) {}
+      q.delete('m'); q.delete('c');
+      const qs = q.toString();
+      history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    } catch (_) {}
+  }
+
   function boot() {
+    if (MAIL_WA_REDIRECT) return; // se está yendo a WhatsApp
     if (IS_BOT) return; // no registramos bots/crawlers
     if (IS_NEW_SESSION) {
       const r = referrerInfo();
@@ -369,6 +391,7 @@
       });
       geoLookup();
     }
+    trackMailClick();
     // Vista de página en cada carga (lleva el device para poder segmentar aunque
     // la session_start haya quedado fuera de la ventana consultada).
     track('pageview', {
@@ -392,6 +415,31 @@
     consultList: (ids) => track('consult_list', { meta: { ids: (ids || []).slice(0, 30), count: (ids || []).length } }),
     SESSION_ID, VISITOR_ID,
   };
+
+  // ---------- Botón de WhatsApp de los mails ----------
+  // Link: /?m=<empresa-id>&c=<campaña>&wa=1&wp=<ids de productos>&wt=<mensaje>
+  // Registra el click + la consulta y abre WhatsApp con el mensaje ya escrito.
+  const MAIL_WA_NUM = '5491171349389';
+  let MAIL_WA_REDIRECT = false;
+  (function mailWhatsApp() {
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.get('wa') !== '1' || !q.get('m')) return;
+      MAIL_WA_REDIRECT = true;
+      const lead = q.get('m').trim().slice(0, 80);
+      const campaign = (q.get('c') || '').trim().slice(0, 60);
+      const prods = (q.get('wp') || '').split(',').map(Number).filter(Boolean).slice(0, 20);
+      const text = (q.get('wt') || 'Hola EBTOOLS! Recibí su mail y quiero hacer una consulta.').slice(0, 900);
+      if (!IS_BOT) {
+        flushBeacon([
+          baseRow('mail_click', { meta: { lead: lead, campaign: campaign, landing: 'whatsapp', action: 'whatsapp', device: DEV.device } }),
+          baseRow('whatsapp_click', { product_id: prods[0] || null, meta: { where: 'mail', lead: lead, campaign: campaign, products: prods } }),
+        ]);
+      }
+      try { document.documentElement.style.visibility = 'hidden'; } catch (_) {}
+      location.replace('https://wa.me/' + MAIL_WA_NUM + '?text=' + encodeURIComponent(text));
+    } catch (_) {}
+  })();
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

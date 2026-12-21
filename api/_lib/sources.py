@@ -1,0 +1,306 @@
+"""De dónde salen las empresas:
+  - Google Maps (Places API oficial, necesita GOOGLE_MAPS_API_KEY)
+  - OpenStreetMap (gratis, sin clave)
+  - Archivos CSV/Excel importados (Claves, BDAR, Index, Nuevos Negocios, cámaras...)
+"""
+import re
+import time
+import urllib.parse
+import unicodedata
+
+from . import http
+from .config import BRAVE_SEARCH_API_KEY, GOOGLE_MAPS_API_KEY, SERPER_API_KEY
+
+PROVINCIAS = ["Buenos Aires", "Ciudad Autónoma de Buenos Aires", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes",
+              "Entre Ríos", "Formosa", "Jujuy", "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquén", "Río Negro",
+              "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe", "Santiago del Estero", "Tierra del Fuego", "Tucumán"]
+
+
+# =========================================================================== Google Maps
+PLACES_URL = "https://places.googleapis.com/v1/places:searchText"
+PLACES_FIELDS = ",".join([
+    "places.id", "places.displayName", "places.formattedAddress", "places.addressComponents",
+    "places.nationalPhoneNumber", "places.internationalPhoneNumber", "places.websiteUri", "places.googleMapsUri",
+    "places.types", "places.primaryTypeDisplayName", "places.rating", "places.userRatingCount",
+    "places.businessStatus", "places.photos", "nextPageToken"])
+
+
+def _component(place, kind):
+    for c in place.get("addressComponents") or []:
+        if kind in (c.get("types") or []):
+            return c.get("longText") or ""
+    return ""
+
+
+def google_photo(ref, width=480):
+    """Convierte la referencia de foto de Places en una URL pública (sin exponer la clave)."""
+    if not (ref and GOOGLE_MAPS_API_KEY):
+        return ""
+    r = http.get("https://places.googleapis.com/v1/%s/media?maxWidthPx=%d&skipHttpRedirect=true&key=%s" % (ref, width, GOOGLE_MAPS_API_KEY), timeout=15)
+    return (r.json() or {}).get("photoUri", "") if r.status == 200 else ""
+
+
+def google(query, zone, max_results=40):
+    if not GOOGLE_MAPS_API_KEY:
+        raise RuntimeError("Falta GOOGLE_MAPS_API_KEY (Ajustes → Fuentes explica cómo sacarla).")
+    where = "Argentina" if not zone or zone.lower() == "argentina" else zone + ", Argentina"
+    body = {"textQuery": "%s en %s" % (query, where), "languageCode": "es", "regionCode": "AR", "pageSize": 20}
+    headers = {"X-Goog-Api-Key": GOOGLE_MAPS_API_KEY, "X-Goog-FieldMask": PLACES_FIELDS}
+    out = []
+    while len(out) < max_results:
+        r = http.post(PLACES_URL, json_body=body, headers=headers, timeout=30)
+        if r.status != 200:
+            raise RuntimeError("Google Maps %s: %s" % (r.status, r.text[:200]))
+        data = r.json()
+        for p in data.get("places") or []:
+            if p.get("businessStatus") == "CLOSED_PERMANENTLY":
+                continue
+            out.append({
+                "name": (p.get("displayName") or {}).get("text", ""),
+                "source": "Google Maps", "source_ref": p.get("id"),
+                "address": p.get("formattedAddress", ""),
+                "city": _component(p, "locality") or _component(p, "administrative_area_level_2"),
+                "province": _component(p, "administrative_area_level_1"),
+                "phone": p.get("internationalPhoneNumber") or p.get("nationalPhoneNumber") or "",
+                "website": p.get("websiteUri", ""), "maps_url": p.get("googleMapsUri", ""),
+                "rating": p.get("rating"), "reviews": p.get("userRatingCount"),
+                "types": (p.get("primaryTypeDisplayName") or {}).get("text") or ", ".join((p.get("types") or [])[:3]),
+                "rubro_fuente": query,
+                "foto_ref": ((p.get("photos") or [{}])[0] or {}).get("name", ""),
+            })
+        token = data.get("nextPageToken")
+        if not token:
+            break
+        body = dict(body, pageToken=token)
+        time.sleep(1.2)
+    return out[:max_results]
+
+
+# =========================================================================== OpenStreetMap
+OVERPASS = ["https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+            "https://overpass-api.de/api/interpreter"]
+OSM_HEADERS = {"User-Agent": "prospector-ar/1.0 (+https://www.ebtools.com.ar)", "Accept": "application/json,*/*"}
+ISO_PROV = {"buenos aires": "B", "ciudad autonoma de buenos aires": "C", "caba": "C", "capital federal": "C", "catamarca": "K",
+            "chaco": "H", "chubut": "U", "cordoba": "X", "corrientes": "W", "entre rios": "E", "formosa": "P", "jujuy": "Y",
+            "la pampa": "L", "la rioja": "F", "mendoza": "M", "misiones": "N", "neuquen": "Q", "rio negro": "R", "salta": "A",
+            "san juan": "J", "san luis": "D", "santa cruz": "Z", "santa fe": "S", "santiago del estero": "G",
+            "tierra del fuego": "V", "tucuman": "T"}
+
+
+def _strip(s):
+    return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower().strip()
+
+
+def osm(keywords, zone, max_results=120):
+    words = [re.escape(_strip(k)) for k in keywords if _strip(k)]
+    rx = "|".join(words) or "mayorista"
+    z = _strip(zone or "")
+    if not z or z == "argentina":
+        area = 'area["ISO3166-1"="AR"][admin_level=2]->.z;'
+    elif z in ISO_PROV:
+        area = 'area["ISO3166-2"="AR-%s"]->.z;' % ISO_PROV[z]
+    else:
+        area = 'area["boundary"="administrative"]["name"="%s"]->.z;' % (zone or "").replace('"', "")
+    # Filtrar primero por tipo de comercio (usa el índice de Overpass) y después por nombre: mucho más rápido.
+    q = ('[out:json][timeout:25];%s(nwr["shop"]["name"~"%s",i](area.z);nwr["craft"]["name"~"%s",i](area.z););out center tags %d;'
+         % (area, rx, rx, max_results))
+    last, t0 = "", time.time()
+    for ep in OVERPASS:
+        if time.time() - t0 > 30:
+            break
+        try:
+            r = http.post(ep, form={"data": q}, headers=OSM_HEADERS, timeout=18)
+        except Exception as e:
+            last = str(e)
+            continue
+        if r.status == 200 and r.body[:1] == b"{":
+            return [_osm_lead(e, keywords) for e in r.json().get("elements", []) if (e.get("tags") or {}).get("name")]
+        last = "%s %s" % (r.status, r.text[:80])
+    raise RuntimeError("OpenStreetMap no respondió (%s)" % last)
+
+
+def _osm_lead(e, keywords):
+    t = e.get("tags") or {}
+    lat = e.get("lat") or (e.get("center") or {}).get("lat")
+    lon = e.get("lon") or (e.get("center") or {}).get("lon")
+    return {
+        "name": t.get("name"), "source": "OpenStreetMap", "source_ref": "%s/%s" % (e.get("type"), e.get("id")),
+        "address": " ".join(x for x in (t.get("addr:street"), t.get("addr:housenumber")) if x),
+        "city": t.get("addr:city", ""), "province": t.get("addr:province") or t.get("addr:state", ""),
+        "phone": t.get("contact:phone") or t.get("phone", ""),
+        "email": (t.get("contact:email") or t.get("email") or "").lower(),
+        "website": t.get("contact:website") or t.get("website", ""),
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=%s,%s" % (lat, lon) if lat else "",
+        "types": t.get("shop") or t.get("craft") or t.get("industrial") or t.get("office") or "",
+        "rubro_fuente": ", ".join(keywords[:3]),
+    }
+
+
+# =========================================================================== Importar archivos
+SYNONYMS = {
+    "name": ["razon social", "razonsocial", "empresa", "nombre", "nombre fantasia", "denominacion", "compania", "cliente", "name", "company",
+             "establecimiento", "nombre establecimiento", "titular", "firma", "nombre comercial"],
+    "email": ["email", "e mail", "mail", "correo", "correo electronico"],
+    "phone": ["telefono", "tel", "telefonos", "celular", "phone", "movil", "whatsapp"],
+    "website": ["web", "sitio", "sitio web", "pagina", "pagina web", "website", "url", "www"],
+    "address": ["direccion", "domicilio", "calle", "address"],
+    "city": ["localidad", "ciudad", "partido", "city", "municipio"],
+    "province": ["provincia", "prov", "estado", "region", "province"],
+    "rubro_fuente": ["rubro", "actividad", "sector", "categoria", "industria", "ciiu", "clae", "descripcion actividad"],
+    "cuit": ["cuit", "cuil", "nro cuit", "tax id"],
+}
+
+
+def _norm(s):
+    return re.sub(r"[^a-z0-9 ]+", " ", _strip(str(s or ""))).strip()
+
+
+def map_columns(headers):
+    mapping, normed = {}, [_norm(h) for h in headers]
+    for field, syns in SYNONYMS.items():
+        for i, h in enumerate(normed):
+            if field != "cuit" and re.search(r"\b(id|codigo|cod|nro|numero|tipo)\b", h):
+                continue  # columnas de códigos, no de datos
+            if (h in syns or any(h.startswith(s + " ") or h == s for s in syns)) and i not in mapping.values():
+                mapping[field] = i
+                break
+    return mapping
+
+
+def parse_table(table, source_label):
+    """table = lista de filas (lista de strings), la arma el navegador desde CSV/Excel."""
+    table = [[str(c or "").strip() for c in r] for r in table if any(str(c or "").strip() for c in r)]
+    if not table:
+        return [], {}
+    head = 0
+    for i, r in enumerate(table[:10]):
+        if len(map_columns(r)) >= 2:
+            head = i
+            break
+    headers = table[head]
+    mapping = map_columns(headers)
+    mapping.setdefault("name", 0)
+    leads = []
+    for r in table[head + 1:]:
+        def g(f):
+            i = mapping.get(f)
+            v = r[i] if i is not None and i < len(r) else ""
+            return "" if re.match(r"^\W*(sin dato|s/d|n/?a|null|none|-)\W*$", v, re.I) else v
+        if not g("name"):
+            continue
+        email = re.split(r"[;,\s/]+", g("email").lower())[0] if g("email") else ""
+        leads.append({"name": g("name"), "source": source_label or "Importado", "email": email if "@" in email else "",
+                      "phone": g("phone"), "website": g("website"), "address": g("address"), "city": g("city"),
+                      "province": g("province"), "rubro_fuente": g("rubro_fuente"), "cuit": g("cuit")})
+    return leads, {f: headers[i] for f, i in mapping.items() if i < len(headers)}
+
+
+# =========================================================================== Búsqueda web
+def web_available():
+    return bool(BRAVE_SEARCH_API_KEY or SERPER_API_KEY)
+
+
+def web(query, zone, max_results=20):
+    """Busca en la web y devuelve resultados crudos (título, url, texto). Brave o Serper (Google)."""
+    q = "%s %s" % (query, zone if zone and zone.lower() != "argentina" else "Argentina")
+    out = []
+    if SERPER_API_KEY:
+        r = http.post("https://google.serper.dev/search", json_body={"q": q, "gl": "ar", "hl": "es", "num": min(max_results, 20)},
+                      headers={"X-API-KEY": SERPER_API_KEY}, timeout=25)
+        if r.status != 200:
+            raise RuntimeError("Búsqueda web %s: %s" % (r.status, r.text[:150]))
+        out = [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")} for x in r.json().get("organic", [])]
+    elif BRAVE_SEARCH_API_KEY:
+        r = http.get("https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode(
+            {"q": q, "country": "AR", "search_lang": "es", "count": min(max_results, 20)}),
+            headers={"X-Subscription-Token": BRAVE_SEARCH_API_KEY, "Accept": "application/json"}, timeout=25)
+        if r.status != 200:
+            raise RuntimeError("Búsqueda web %s: %s" % (r.status, r.text[:150]))
+        out = [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": re.sub(r"<[^>]+>", "", x.get("description", ""))}
+               for x in (r.json().get("web") or {}).get("results", [])]
+    else:
+        raise RuntimeError("Falta BRAVE_SEARCH_API_KEY o SERPER_API_KEY para la búsqueda web.")
+    return out[:max_results]
+
+
+DIRECTORY_HINT = re.compile(r"socios|asociados|directorio|listado|gu[ií]a de|empresas (adheridas|asociadas)|proveedores de|c[aá]mara", re.I)
+
+
+def web_to_leads(results, query):
+    """Separa resultados: empresas (van directo) y directorios/listados (se leen con IA después)."""
+    from . import leads as L
+    companies, directories = [], []
+    for x in results:
+        url, title = x["url"], x["title"]
+        host = L.domain_of(url)
+        if not host:
+            continue
+        if DIRECTORY_HINT.search(title + " " + x["snippet"]) or any(h in host for h in L.DIRECTORY_HOSTS):
+            directories.append(url)
+            continue
+        name = re.split(r"\s[|\-–—:]\s", title)[0].strip()[:80] or host
+        companies.append({"name": name, "source": "Web", "website": "https://" + host, "rubro_fuente": query,
+                          "types": x["snippet"][:120]})
+    return companies, directories[:3]
+
+
+# =========================================================================== Datos abiertos
+CKAN = "https://datos.gob.ar/api/3/action/package_search"
+
+
+def datos_abiertos(keyword, max_rows=300):
+    """Busca datasets públicos (datos.gob.ar) que sean listados de empresas/establecimientos y los importa."""
+    r = http.get(CKAN + "?" + urllib.parse.urlencode({"q": keyword, "rows": 6}), timeout=20)
+    if r.status != 200:
+        raise RuntimeError("datos.gob.ar %s" % r.status)
+    kw = _strip(keyword)
+    found = []
+    for pkg in r.json()["result"]["results"]:
+        title_match = kw[:5] in _strip(pkg.get("title", "") + " " + pkg.get("notes", ""))
+        for res in pkg.get("resources") or []:
+            if (res.get("format") or "").upper() != "CSV" or not res.get("url"):
+                continue
+            try:
+                f = http.get(res["url"], timeout=25, max_bytes=6_000_000)
+            except Exception:
+                continue
+            if f.status != 200:
+                continue
+            text = f.body.decode("utf-8", "ignore") if b"\xc3" in f.body[:20000] else f.body.decode("latin-1", "ignore")
+            first = text.split("\n", 1)[0]
+            delim = max([",", ";", "\t", "|"], key=first.count)
+            import csv as _csv
+            rows = list(_csv.reader(text.splitlines()[:20000], delimiter=delim))
+            if not rows:
+                continue
+            mapping = map_columns(rows[0])
+            if "name" not in mapping or not ({"city", "province", "address"} & set(mapping)):
+                continue  # no es un listado de empresas
+            leads_, _ = parse_table(rows, "datos.gob.ar")
+            if not title_match:
+                leads_ = [l for l in leads_ if kw[:5] in _strip(" ".join(str(v) for v in l.values()))]
+            for l in leads_[:max_rows]:
+                l["rubro_fuente"] = (l.get("rubro_fuente") or pkg.get("title", ""))[:120]
+            found += leads_[:max_rows]
+            break  # un recurso por dataset alcanza
+        if len(found) >= max_rows:
+            break
+    return found[:max_rows]
+
+
+# =========================================================================== Páginas de directorios / cámaras
+def from_page(url):
+    """Lee una página pública (socios de una cámara, directorio, listado) y la IA extrae las empresas."""
+    from . import ai, leads as L
+    if not http.allowed(url):
+        raise RuntimeError("La página no permite lectura automática (robots.txt).")
+    r = http.get(url, headers=L.UA, timeout=20, verify=False, max_bytes=1_500_000)
+    if r.status >= 400:
+        raise RuntimeError("La página respondió %s" % r.status)
+    page = r.text
+    links = " ".join(sorted({h for h in L.HREF_RE.findall(page) if h.startswith("http") and L.domain_of(h) and L.domain_of(h) != L.domain_of(url)})[:150])
+    text = L._text(page)[:9000]
+    out = ai.extract_companies(text, links, url)
+    for c in out:
+        c["source"] = "Directorio: " + (L.domain_of(url) or url)[:40]
+    return out

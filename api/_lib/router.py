@@ -1,0 +1,571 @@
+"""Todas las acciones de /api/prospector?a=<accion>. Solo 'pin_status', 'login' y 'cron'
+son públicas; el resto exige el token que se obtiene con el PIN."""
+import csv
+import io
+import json
+import re
+from pathlib import Path
+
+from . import ai, auth, catalog, emailbuild, leads, sources, stats, store, tasks
+from .config import DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GROQ_API_KEY, SMTP_USER
+
+try:
+    from . import mail
+except ImportError:  # el template público no trae envío de mails
+    mail = None
+
+UI_DIR = Path(__file__).resolve().parent / "ui"
+LIST_COLS = ("id,name,source,city,province,phone,email,website,maps_url,rating,reviews,types,status,tipo,score,"
+             "do_not_contact,created_at,updated_at,contacted_at,last_error,search_id,agenda")
+AGENDA_COLS = LIST_COLS + ",address,whatsapp,instagram,analysis,notes,destacado,foto,rubro_fuente"
+
+
+class ApiError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg)
+        self.status, self.msg = status, msg
+
+
+def _int(v, d=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return d
+
+
+def _lead(id_):
+    lead = store.one("pr_leads", [("id", "eq", _int(id_))])
+    if not lead:
+        raise ApiError(404, "No existe la empresa")
+    return lead
+
+
+# =========================================================================== acciones
+def a_status(b, s):
+    counts = {}
+    for st in ("nuevo", "enriquecido", "analizado", "borrador", "contactado", "respondio", "baja", "descartado"):
+        counts[st] = store.count("pr_leads", [("status", "eq", st)])
+    tipos = {t: store.count("pr_leads", [("tipo", "eq", t), ("source", "neq", "Simulador")]) for t in ("cliente", "competidor", "descartar")}
+    return {
+        "modo_db": store.mode(),
+        "features": {"mail": mail is not None},
+        "keys": {"groq": bool(GROQ_API_KEY), "google": bool(GOOGLE_MAPS_API_KEY), "web": sources.web_available(), "smtp": bool(mail and mail.configured()),
+                 "supabase": store.mode() == "supabase"},
+        "smtp_user": re.sub(r"^(.{2}).*(@.*)$", r"\1***\2", SMTP_USER) if (mail and mail.configured()) else "",
+        "counts": counts, "tipos": tipos,
+        "emails": {st: store.count("pr_emails", [("status", "eq", st)]) for st in ("borrador", "aprobado", "enviado", "error")},
+        "enviados_hoy": store.count("pr_emails", [("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())]),
+        "pendientes": tasks.pending_count(),
+        "ultimo_cron": store.get_kv("ultimo_cron"),
+        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS,
+        "productos": len(catalog.products()),
+    }
+
+
+def a_settings_save(b, s):
+    sec = b.get("section")
+    if sec not in DEFAULT_SETTINGS:
+        raise ApiError(400, "Sección inválida")
+    val = dict(DEFAULT_SETTINGS[sec], **(b.get("value") or {}))
+    store.save_settings(sec, val)
+    if sec == "envio":
+        store.log("Envío automático %s (modo %s)" % ("ACTIVADO" if val.get("activo") else "apagado", val.get("modo")))
+    return {"ok": True, "settings": store.get_settings()}
+
+
+def a_catalog(b, s):
+    return {"productos": catalog.products(force=bool(b.get("refresh")))}
+
+
+def a_suggest(b, s):
+    obj = (b.get("objetivo") or s["busqueda"]["objetivo"]).strip()
+    return ai.suggest(obj, s)
+
+
+def a_search_start(b, s):
+    obj = (b.get("objetivo") or "").strip() or s["busqueda"]["objetivo"]
+    queries = [q.strip() for q in b.get("queries") or [] if q.strip()][:20]
+    keywords = [k.strip() for k in b.get("keywords") or [] if k.strip()][:12]
+    zones = [z for z in b.get("zones") or [] if z][:24] or ["Argentina"]
+    srcs = [x for x in b.get("sources") or [] if x in ("google", "osm", "web", "datos")]
+    if "google" in srcs and not GOOGLE_MAPS_API_KEY:
+        srcs.remove("google")
+    if "web" in srcs and not sources.web_available():
+        srcs.remove("web")
+    if not srcs:
+        raise ApiError(400, "Elegí al menos una fuente disponible.")
+    if not queries and not keywords:
+        raise ApiError(400, "Escribí al menos una búsqueda.")
+    srch = store.insert("pr_searches", {"objetivo": obj, "queries": queries, "zones": zones, "sources": srcs, "status": "corriendo",
+                                        "found": 0, "nuevos": 0, "created_at": store.now_iso()})
+    grp, n = "s%s" % srch["id"], 0
+    for z in zones:
+        if "google" in srcs:
+            for q in queries:
+                tasks.enqueue("search", {"search_id": srch["id"], "source": "google", "query": q, "zone": z,
+                                         "max": _int(b.get("max"), s["busqueda"]["max_por_consulta"]),
+                                         "auto_analyze": b.get("auto_analyze", True)}, grp)
+                n += 1
+        if "web" in srcs:
+            for q in queries:
+                tasks.enqueue("search", {"search_id": srch["id"], "source": "web", "query": q, "zone": z, "max": 20,
+                                         "auto_analyze": b.get("auto_analyze", True)}, grp)
+                n += 1
+        if "osm" in srcs:
+            tasks.enqueue("search", {"search_id": srch["id"], "source": "osm", "query": obj, "keywords": keywords or queries[:4],
+                                     "zone": z, "auto_analyze": b.get("auto_analyze", True)}, grp)
+            n += 1
+    if "datos" in srcs:
+        for kw in (keywords or queries[:2])[:4]:
+            tasks.enqueue("search", {"search_id": srch["id"], "source": "datos", "query": kw, "auto_analyze": b.get("auto_analyze", True)}, grp)
+            n += 1
+    return {"search": srch, "tareas": n}
+
+
+def a_page_import(b, s):
+    url = (b.get("url") or "").strip()
+    if not url.startswith("http"):
+        raise ApiError(400, "Pegá la dirección completa de la página (https://…).")
+    srch = store.insert("pr_searches", {"objetivo": b.get("objetivo") or s["busqueda"]["objetivo"], "queries": ["Página: " + url[:120]],
+                                        "zones": [], "sources": ["pagina"], "status": "corriendo", "found": 0, "nuevos": 0, "created_at": store.now_iso()})
+    tasks.enqueue("page", {"url": url, "search_id": srch["id"], "auto_analyze": True}, "s%s" % srch["id"])
+    return {"search": srch}
+
+
+def a_searches(b, s):
+    return {"searches": store.select("pr_searches", order="id", desc=True, limit=50)}
+
+
+def a_import(b, s):
+    rows = b.get("rows") or []
+    if not rows:
+        raise ApiError(400, "El archivo está vacío.")
+    label = (b.get("source") or "Importado").strip()[:40]
+    found, mapping = sources.parse_table(rows[:20000], label)
+    srch = store.insert("pr_searches", {"objetivo": (b.get("objetivo") or s["busqueda"]["objetivo"]), "queries": ["Archivo: " + label],
+                                        "zones": [], "sources": ["archivo"], "status": "corriendo", "found": len(found), "nuevos": 0,
+                                        "created_at": store.now_iso()})
+    nuevos = 0
+    for f in found:
+        f["search_id"] = srch["id"]
+        lead, is_new = leads.upsert(f)
+        if is_new and lead:
+            nuevos += 1
+            if b.get("auto_analyze", True):
+                tasks.enqueue("analyze", {"lead_id": lead["id"]}, "s%s" % srch["id"])
+    store.update_id("pr_searches", srch["id"], {"nuevos": nuevos})
+    return {"leidas": len(found), "nuevas": nuevos, "columnas": mapping, "search_id": srch["id"]}
+
+
+def _lead_filters(b):
+    w = [("source", "neq", "Simulador")]
+    if b.get("tipo"):
+        w.append(("tipo", "eq", b["tipo"]) if b["tipo"] != "sin" else ("tipo", "is", None))
+    if b.get("status"):
+        w.append(("status", "eq", b["status"]))
+    if b.get("q"):
+        w.append(("name", "ilike", "%" + b["q"].strip() + "%"))
+    if b.get("min_score"):
+        w.append(("score", "gte", _int(b["min_score"])))
+    if b.get("con_mail"):
+        w.append(("email", "neq", ""))
+    if b.get("search_id"):
+        w.append(("search_id", "eq", _int(b["search_id"])))
+    return w
+
+
+def a_leads(b, s):
+    w = _lead_filters(b)
+    page, per = max(_int(b.get("page"), 1), 1), min(max(_int(b.get("per"), 50), 10), 200)
+    order = {"score": "score", "nuevos": "id", "nombre": "name", "actualizados": "updated_at"}.get(b.get("sort"), "score")
+    rows = store.select("pr_leads", w, order=order, desc=order != "name", limit=per, offset=(page - 1) * per, cols=LIST_COLS)
+    return {"leads": rows, "total": store.count("pr_leads", w), "page": page, "per": per}
+
+
+def a_lead(b, s):
+    lead = _lead(b.get("id"))
+    lead["emails_list"] = store.select("pr_emails", [("lead_id", "eq", lead["id"])], order="id", desc=True)
+    lead["productos"] = catalog.by_ids((lead.get("analysis") or {}).get("productos") or [])
+    lead["token"] = leads.token(lead)
+    return {"lead": lead}
+
+
+def a_lead_update(b, s):
+    lead = _lead(b.get("id"))
+    allowed = {"notes", "tipo", "status", "email", "do_not_contact", "phone", "website", "name", "score"}
+    fields = {k: v for k, v in (b.get("fields") or {}).items() if k in allowed}
+    if fields.get("do_not_contact"):
+        store.update("pr_emails", [("lead_id", "eq", lead["id"]), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
+    return {"lead": store.update_id("pr_leads", lead["id"], fields)}
+
+
+def a_leads_bulk(b, s):
+    ids = [_int(i) for i in (b.get("ids") or []) if _int(i)][:500]
+    act = b.get("action")
+    n = 0
+    for i in ids:
+        if act == "analyze":
+            tasks.enqueue("analyze", {"lead_id": i})
+        elif act == "draft":
+            tasks.enqueue("draft", {"lead_id": i, "kind": "inicial"})
+        elif act == "discard":
+            store.update_id("pr_leads", i, {"status": "descartado"})
+        elif act == "dnc":
+            store.update_id("pr_leads", i, {"do_not_contact": True})
+            store.update("pr_emails", [("lead_id", "eq", i), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
+        elif act == "competidor":
+            store.update_id("pr_leads", i, {"tipo": "competidor", "score": 0})
+        elif act == "cliente":
+            store.update_id("pr_leads", i, {"tipo": "cliente"})
+        elif act == "delete":
+            store.delete("pr_emails", [("lead_id", "eq", i)])
+            store.delete("pr_leads", [("id", "eq", i)])
+        else:
+            raise ApiError(400, "Acción inválida")
+        n += 1
+    return {"ok": True, "n": n, "pendientes": tasks.pending_count()}
+
+
+def a_leads_export(b, s):
+    rows = store.select("pr_leads", _lead_filters(b), order="score", desc=True, limit=20000)
+    out = io.StringIO()
+    cols = ["name", "tipo", "score", "status", "email", "phone", "website", "city", "province", "address", "types", "source", "maps_url"]
+    w = csv.writer(out)
+    w.writerow(cols + ["resumen", "productos_recomendados"])
+    for r in rows:
+        a = r.get("analysis") or {}
+        w.writerow([r.get(c) or "" for c in cols] + [a.get("resumen", ""), ", ".join(p["name"] for p in catalog.by_ids(a.get("productos") or []))])
+    return {"csv": "\ufeff" + out.getvalue()}
+
+
+def a_tick(b, s):
+    return tasks.tick(budget_s=min(_int(b.get("budget"), 25), 45))
+
+
+def a_tasks(b, s):
+    return {"pendientes": tasks.pending_count(),
+            "errores": store.select("pr_tasks", [("status", "eq", "error")], order="id", desc=True, limit=20)}
+
+
+def a_tasks_clear(b, s):
+    store.update("pr_tasks", [("status", "in", ["pendiente", "procesando"])], {"status": "cancelada"})
+    return {"ok": True}
+
+
+def a_competitors(b, s):
+    rows = store.select("pr_leads", [("tipo", "eq", "competidor"), ("source", "neq", "Simulador")], order="reviews", desc=True, limit=500)
+    for r in rows:
+        r.pop("site_text", None)
+    rep = store.select("pr_reports", [("kind", "eq", "competencia")], order="id", desc=True, limit=1)
+    return {"competidores": rows, "informe": rep[0] if rep else None}
+
+
+def a_report(b, s):
+    rows = store.select("pr_leads", [("tipo", "eq", "competidor"), ("source", "neq", "Simulador")], order="reviews", desc=True, limit=60)
+    if not rows:
+        raise ApiError(400, "Todavía no hay competidores detectados. Buscá y analizá empresas primero.")
+    content = ai.competitor_report(rows, s)
+    return {"informe": store.insert("pr_reports", {"kind": "competencia", "content": content, "created_at": store.now_iso()})}
+
+
+# ---------- mails ----------
+def a_emails(b, s):
+    w = [("status", "eq", b["status"])] if b.get("status") else [("status", "neq", "prueba")]
+    rows = store.select("pr_emails", w, order="id", desc=True, limit=min(_int(b.get("limit"), 100), 500))
+    names = {}
+    ids = list({r["lead_id"] for r in rows})
+    for i in range(0, len(ids), 150):
+        for l in store.select("pr_leads", [("id", "in", ids[i:i + 150])], cols="id,name,city,province,score"):
+            names[l["id"]] = l
+    for r in rows:
+        r["lead"] = names.get(r["lead_id"])
+    return {"emails": rows}
+
+
+def a_email(b, s):
+    em = store.one("pr_emails", [("id", "eq", _int(b.get("id")))])
+    if not em:
+        raise ApiError(404, "No existe el mail")
+    lead = _lead(em["lead_id"])
+    html, text, links = emailbuild.render(lead, em, s)
+    return {"email": em, "lead": {k: lead.get(k) for k in ("id", "name", "email", "emails", "city", "province", "score", "tipo")},
+            "html": html, "text": text, "links": links}
+
+
+def a_email_update(b, s):
+    em = store.one("pr_emails", [("id", "eq", _int(b.get("id")))])
+    if not em or em["status"] == "enviado":
+        raise ApiError(400, "Ese mail no se puede editar.")
+    allowed = {"subject", "body", "products", "wa_text", "to_addr", "status"}
+    f = {k: v for k, v in (b.get("fields") or {}).items() if k in allowed}
+    if "status" in f and f["status"] not in ("borrador", "aprobado", "cancelado"):
+        raise ApiError(400, "Estado inválido")
+    return {"email": store.update_id("pr_emails", em["id"], f)}
+
+
+def a_email_regen(b, s):
+    em = store.one("pr_emails", [("id", "eq", _int(b.get("id")))])
+    if not em or em["status"] == "enviado":
+        raise ApiError(400, "Ese mail no se puede regenerar.")
+    lead = _lead(em["lead_id"])
+    out = ai.write_email(lead, lead.get("analysis") or {}, catalog.by_ids(em.get("products") or []), em.get("kind"), s)
+    return {"email": store.update_id("pr_emails", em["id"], {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"]})}
+
+
+def a_draft_now(b, s):
+    lead = _lead(b.get("id"))
+    if lead.get("do_not_contact"):
+        raise ApiError(400, "Esta empresa está marcada para no contactar.")
+    if not lead.get("analysis"):
+        tasks.analyze_lead(lead["id"], s)
+        lead = _lead(lead["id"])
+    return {"email": emailbuild.make_draft(lead, b.get("kind") or "inicial", s)}
+
+
+def a_analyze_now(b, s):
+    lead = _lead(b.get("id"))
+    if b.get("refetch"):
+        store.update_id("pr_leads", lead["id"], {"site_text": None})
+    tasks.analyze_lead(lead["id"], s)
+    return a_lead({"id": lead["id"]}, s)
+
+
+def _need_mail():
+    if mail is None:
+        raise ApiError(400, "Esta versión no incluye envío de mails.")
+
+
+def a_email_send(b, s):
+    _need_mail()
+    try:
+        return mail.send_email(_int(b.get("id")), s)
+    except (RuntimeError, ValueError) as e:
+        raise ApiError(400, str(e))
+
+
+def a_email_test(b, s):
+    _need_mail()
+    to = [x.strip() for x in re.split(r"[,;\s]+", b.get("to") or "") if "@" in x][:10]
+    if not to:
+        raise ApiError(400, "Poné al menos un mail de destino.")
+    for t in to:
+        mail.send_email(_int(b.get("id")), s, test_to=t)
+    return {"ok": True, "enviados": to}
+
+
+def a_mail_test(b, s):
+    _need_mail()
+    ok, msg = mail.test_connection()
+    return {"ok": ok, "msg": msg}
+
+
+def a_check_replies(b, s):
+    _need_mail()
+    return mail.check_replies()
+
+
+def a_autopilot_run(b, s):
+    """Ejecuta UN paso del piloto ahora (respeta todo: si está apagado no hace nada)."""
+    _need_mail()
+    return mail.autopilot_step(s)
+
+
+def a_stats(b, s):
+    return stats.mail_stats(days=_int(b.get("days"), 30) if b.get("days") not in (None, "", 0, "0") else None)
+
+
+def a_log(b, s):
+    return {"log": store.select("pr_log", order="id", desc=True, limit=100)}
+
+
+# ---------- simulador ----------
+def a_sim_generate(b, s):
+    """Empresa ficticia + intereses concretos -> análisis + borrador. Nunca entra al piloto automático."""
+    name = (b.get("name") or "").strip() or "Empresa de prueba"
+    site_text = ""
+    if b.get("website"):
+        try:
+            site_text = leads.scrape(b["website"]).get("site_text", "")
+        except Exception:
+            site_text = ""
+    interes = (b.get("intereses") or "").strip()
+    lead = store.insert("pr_leads", {
+        "dedupe_key": "sim:%s:%s" % (leads.slugify(name), store.now_iso()), "name": name, "source": "Simulador",
+        "city": b.get("city") or "", "province": b.get("province") or "", "types": b.get("rubro") or "",
+        "rubro_fuente": b.get("rubro") or "", "website": b.get("website") or "", "email": "",
+        "site_text": ("Intereses y contexto: %s\n%s" % (interes, site_text)).strip(), "status": "prueba",
+        "do_not_contact": False, "created_at": store.now_iso(), "updated_at": store.now_iso()})
+    s2 = json.loads(json.dumps(s))
+    if b.get("tono"):
+        s2["negocio"]["tono"] = b["tono"]
+    if b.get("n_productos"):
+        s2["envio"]["productos_por_mail"] = max(1, min(_int(b["n_productos"], 3), 6))
+    analysis = ai.analyze(lead, b.get("objetivo") or s["busqueda"]["objetivo"], s2)
+    if b.get("productos"):
+        analysis["productos"] = [p["id"] for p in catalog.by_ids(b["productos"])]
+    lead = store.update_id("pr_leads", lead["id"], {"analysis": analysis, "tipo": analysis["tipo"], "score": analysis["score"]})
+    variants = []
+    for _ in range(max(1, min(_int(b.get("variantes"), 1), 3))):
+        em = emailbuild.make_draft(lead, b.get("kind") or "inicial", s2)
+        em = store.update_id("pr_emails", em["id"], {"status": "prueba", "campaign": "prueba"})
+        html, text, links = emailbuild.render(lead, em, s)
+        variants.append({"email": em, "html": html, "links": links})
+    store.update_id("pr_leads", lead["id"], {"status": "prueba"})
+    return {"lead": lead, "analysis": analysis, "productos": catalog.by_ids(analysis.get("productos") or []), "variantes": variants}
+
+
+def a_sim_history(b, s):
+    rows = store.select("pr_leads", [("source", "eq", "Simulador")], order="id", desc=True, limit=30,
+                        cols="id,name,types,city,province,score,tipo,created_at")
+    return {"sims": rows}
+
+
+def a_sim_analyze_url(b, s):
+    url = (b.get("url") or "").strip()
+    if not url:
+        raise ApiError(400, "Pegá la web de la empresa.")
+    info = leads.scrape(url)
+    fake = {"name": b.get("name") or leads.domain_of(url) or url, "website": url, "site_text": info.get("site_text", ""), "source": "Simulador"}
+    a = ai.analyze(fake, b.get("objetivo") or s["busqueda"]["objetivo"], s)
+    return {"analysis": a, "productos": catalog.by_ids(a.get("productos") or []), "emails": info.get("emails", []),
+            "whatsapp": info.get("whatsapp"), "instagram": info.get("instagram"), "leido": (info.get("site_text") or "")[:600]}
+
+
+def a_sim_reply(b, s):
+    msg = (b.get("mensaje") or "").strip()
+    if not msg:
+        raise ApiError(400, "Pegá el mensaje del cliente.")
+    lead = _lead(b["lead_id"]) if b.get("lead_id") else {"name": b.get("name") or ""}
+    out = ai.reply_draft(msg, lead, s)
+    out["productos_info"] = catalog.by_ids(out.get("productos") or [])
+    return out
+
+
+def a_sim_clear(b, s):
+    sims = store.select("pr_leads", [("source", "eq", "Simulador")], cols="id", limit=2000)
+    for r in sims:
+        store.delete("pr_emails", [("lead_id", "eq", r["id"])])
+    store.delete("pr_leads", [("source", "eq", "Simulador")])
+    return {"ok": True, "borrados": len(sims)}
+
+
+# ---------- agenda (tarjetero) ----------
+COLUMNS = ("sugeridos", "agenda", "contactado", "descartado")
+
+
+def _col_where(col, b, s):
+    if col == "sugeridos":
+        w = [("agenda", "is", None), ("tipo", "eq", "cliente"), ("score", "gte", max(_int(s["recoleccion"].get("agenda_score"), 60), _int(b.get("min_score")))),
+             ("do_not_contact", "eq", False), ("status", "neq", "contactado")]
+    else:
+        w = [("agenda", "eq", {"agenda": "si", "contactado": "contactado", "descartado": "no"}[col])]
+        if b.get("min_score"):
+            w.append(("score", "gte", _int(b["min_score"])))
+    w.append(("source", "neq", "Simulador"))
+    if b.get("q"):
+        w.append(("name", "ilike", "%" + b["q"].strip() + "%"))
+    if b.get("province"):
+        w.append(("province", "ilike", "%" + b["province"].strip() + "%"))
+    if b.get("con_mail"):
+        w.append(("email", "neq", ""))
+    if b.get("con_tel"):
+        w.append(("phone", "neq", ""))
+    if b.get("destacadas"):
+        w.append(("destacado", "eq", True))
+    if b.get("rubro"):
+        w.append(("types", "ilike", "%" + b["rubro"].strip() + "%")) if store.mode() == "local" else w.append(("analysis->>rubro", "ilike", "%" + b["rubro"].strip() + "%"))
+    if b.get("producto"):
+        w.append(("analysis", "ilike", '%' + str(_int(b["producto"])) + '%')) if store.mode() == "local" else w.append(("analysis->productos", "cs", "[%s]" % _int(b["producto"])))
+    return w
+
+
+def a_board(b, s):
+    """Una columna por pantalla (paginada) + los totales de todas, para no cargar todo junto."""
+    col = b.get("columna") if b.get("columna") in COLUMNS else "sugeridos"
+    page, per = max(_int(b.get("page"), 1), 1), min(max(_int(b.get("per"), 12), 6), 48)
+    w = _col_where(col, b, s)
+    order = "score" if col == "sugeridos" else "updated_at"
+    if b.get("orden") == "puntaje":
+        order = "score"
+    elif b.get("orden") == "nombre":
+        order = "name"
+    rows = store.select("pr_leads", w, order=order, desc=order != "name", limit=per, offset=(page - 1) * per, cols=AGENDA_COLS)
+    for r in rows:
+        r["productos"] = catalog.by_ids((r.get("analysis") or {}).get("productos") or [])
+        r["token"] = leads.token(r)
+    return {"columna": col, "items": rows, "page": page, "per": per, "total": store.count("pr_leads", w),
+            "totales": {c: store.count("pr_leads", _col_where(c, b, s)) for c in COLUMNS},
+            "ultima_recoleccion": store.get_kv("ultima_recoleccion"), "recoleccion": s["recoleccion"], "pendientes": tasks.pending_count()}
+
+
+def a_agenda_set(b, s):
+    lead = _lead(b.get("id"))
+    fields = {}
+    if "columna" in b:
+        col = b["columna"]
+        if col not in COLUMNS:
+            raise ApiError(400, "Columna inválida")
+        fields["agenda"] = {"sugeridos": None, "agenda": "si", "contactado": "contactado", "descartado": "no"}[col]
+        if col == "contactado" and lead.get("status") not in ("contactado", "respondio", "baja"):
+            fields.update(status="contactado", contacted_at=store.now_iso())
+    if "destacado" in b:
+        fields["destacado"] = bool(b["destacado"])
+    if "notes" in b:
+        fields["notes"] = str(b["notes"])[:4000]
+    if not fields:
+        raise ApiError(400, "Nada para cambiar")
+    return {"lead": store.update_id("pr_leads", lead["id"], fields)}
+
+
+def a_lead_add(b, s):
+    name = (b.get("name") or "").strip()
+    if not name:
+        raise ApiError(400, "Poné al menos el nombre de la empresa.")
+    lead, is_new = leads.upsert({"name": name, "source": "Manual", "phone": (b.get("phone") or "").strip(),
+                                 "email": (b.get("email") or "").strip().lower(), "website": (b.get("website") or "").strip(),
+                                 "city": (b.get("city") or "").strip(), "province": (b.get("province") or "").strip(),
+                                 "address": (b.get("address") or "").strip(), "rubro_fuente": (b.get("rubro") or "").strip()})
+    store.update_id("pr_leads", lead["id"], {"agenda": "si", "notes": (b.get("notes") or "").strip() or lead.get("notes")})
+    if b.get("analizar", True):
+        tasks.enqueue("analyze", {"lead_id": lead["id"]})
+    return {"lead": lead, "nueva": is_new, "pendientes": tasks.pending_count()}
+
+
+def a_harvest_now(b, s):
+    return tasks.harvest_step(s, force=True)
+
+
+def a_ui(b, s):
+    """La interfaz completa solo se entrega con un token válido: no está en los archivos públicos del sitio."""
+    js = (UI_DIR / "prospector.js").read_text(encoding="utf-8")
+    css = (UI_DIR / "prospector.css").read_text(encoding="utf-8")
+    return {"js": js, "css": css}
+
+
+ACTIONS = {k[2:]: v for k, v in globals().items() if k.startswith("a_")}
+
+
+# =========================================================================== entrada
+def handle(method, query, body, headers, ip):
+    a = (query.get("a") or body.get("a") or "").strip()
+    try:
+        if a == "pin_status":
+            return 200, auth.status(headers.get("x-device", ""), ip)
+        if a == "login":
+            return auth.login(body.get("pin"), headers.get("x-device", "") or body.get("device", ""), ip)
+        if a == "cron":
+            if not auth.is_cron(headers):
+                return 401, {"error": "cron no autorizado"}
+            return 200, tasks.tick(budget_s=45, cron=True)
+        tok = headers.get("authorization", "")[7:] if headers.get("authorization", "").startswith("Bearer ") else ""
+        if not auth.check_token(tok):
+            return 401, {"error": "Sesión vencida. Ingresá el PIN de nuevo.", "need_pin": True}
+        fn = ACTIONS.get(a)
+        if not fn:
+            return 404, {"error": "Acción desconocida: " + a}
+        return 200, fn(body, store.get_settings())
+    except ApiError as e:
+        return e.status, {"error": e.msg}
+    except Exception as e:  # nunca devolvemos un 500 mudo: el panel muestra el motivo
+        store.log("Error en %s: %s" % (a, e), "error")
+        return 500, {"error": str(e)[:400]}

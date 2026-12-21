@@ -5,3 +5,11 @@ node_modules/
 *.log
 .prerender/
 .serve.ps1
+
+# Prospector
+.env
+.env.*
+!.env.example
+.local/
+__pycache__/
+*.pyc
