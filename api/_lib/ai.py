@@ -152,10 +152,19 @@ JSON:
         out["score"] = 0
     if not lead.get("site_text") and not lead.get("website") and not lead.get("reviews"):
         out["score"] = min(out["score"], 65)  # sin web ni reseñas sabemos poco: que no pase a los que sí tienen evidencia
-    for k in ("nota", "whatsapp_msg"):
-        v = re.sub(r"\s*\[[^\]]{2,30}\]", "", str(out.get(k) or ""))
-        out[k] = re.sub(r"\s*\((?:(?:ids?|modelos?|productos?|n[°º]?|#)\s*)?\d{1,5}(?:\s*(?:,|y|e)\s*\d{1,5})*\)", "", v, flags=re.I).strip()  # "(179)": ids del catálogo que no le sirven al vendedor
-    return out
+    return clean_analysis(out)
+
+
+_IDS_RE = re.compile(r"\s*\((?:(?:ids?|modelos?|productos?|n[°º]?|#)\s*)?\d{1,5}(?:\s*(?:,|y|e)\s*\d{1,5})*\)", re.I)
+
+
+def clean_analysis(a):
+    """Saca de la nota y del WhatsApp los huecos tipo [Tu Nombre] y los ids del catálogo tipo (179)."""
+    if isinstance(a, dict):
+        for k in ("nota", "whatsapp_msg"):
+            if a.get(k):
+                a[k] = _IDS_RE.sub("", re.sub(r"\s*\[[^\]]{2,30}\]", "", str(a[k]))).strip()
+    return a
 
 
 def write_email(lead, analysis, products, kind, s):

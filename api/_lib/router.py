@@ -187,6 +187,7 @@ def a_leads(b, s):
 def a_lead(b, s):
     lead = _lead(b.get("id"))
     lead["emails_list"] = store.select("pr_emails", [("lead_id", "eq", lead["id"])], order="id", desc=True)
+    ai.clean_analysis(lead.get("analysis"))
     lead["productos"] = catalog.by_ids((lead.get("analysis") or {}).get("productos") or [])
     lead["token"] = leads.token(lead)
     return {"lead": lead}
@@ -493,6 +494,7 @@ def a_board(b, s):
         order = "name"
     rows = store.select("pr_leads", w, order=order, desc=order != "name", limit=per, offset=(page - 1) * per, cols=AGENDA_COLS)
     for r in rows:
+        ai.clean_analysis(r.get("analysis"))
         r["productos"] = catalog.by_ids((r.get("analysis") or {}).get("productos") or [])
         r["token"] = leads.token(r)
     return {"columna": col, "items": rows, "page": page, "per": per, "total": store.count("pr_leads", w),
