@@ -65,7 +65,7 @@ class _Rest:
     def __init__(self):
         self.base = SUPABASE_URL + "/rest/v1/"
         # Claves nuevas (sb_secret_...) van solo en "apikey"; las viejas (JWT service_role) también como Bearer.
-        self.h = {"apikey": SUPABASE_SERVICE_KEY}
+        self.h = {"apikey": SUPABASE_SERVICE_KEY, "User-Agent": "ebtools-prospector-server/1.0"}
         if not SUPABASE_SERVICE_KEY.startswith("sb_"):
             self.h["Authorization"] = "Bearer " + SUPABASE_SERVICE_KEY
 
