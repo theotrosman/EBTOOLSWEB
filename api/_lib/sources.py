@@ -149,9 +149,13 @@ def _photon(keywords, zone, max_results):
         except Exception:
             pass  # sin detalles igual sirven nombre y ubicación
     out = []
+    zs = _strip(zone or "")
     for key, f in hits.items():
         pr, d = f["properties"], details.get(key) or {}
         t, a = d.get("extratags") or {}, d.get("address") or {}
+        state = _strip(a.get("state") or pr.get("state") or "")
+        if zs and zs != "argentina" and state and zs not in state and state not in zs:
+            continue  # el rectángulo de la provincia toma pedazos de las vecinas
         lon, lat = (f.get("geometry") or {}).get("coordinates") or [None, None]
         out.append({
             "name": pr["name"], "source": "OpenStreetMap",

@@ -109,7 +109,9 @@ JSON con:
 
 def analyze(lead, objetivo, s):
     system = ("Sos analista comercial B2B en Argentina. Evaluás si una empresa es buen cliente potencial o es competencia. "
-              "Sos estricto: sin evidencia, bajá el puntaje. Respondé SOLO JSON.")
+              "Sos estricto: sin evidencia, bajá el puntaje. NUNCA inventes datos: no afirmes a qué sector vende, qué productos "
+              "tiene o no tiene, ni su tamaño, si no está en los datos. Si solo tenés el nombre y el tipo de comercio, decilo "
+              "(\"por el nombre parece…\") y razoná solo con eso. Respondé SOLO JSON.")
     datos = {k: lead.get(k) for k in ("name", "types", "rubro_fuente", "address", "city", "province", "website", "rating", "reviews", "source")}
     user = """NUESTRA EMPRESA:
 %s
@@ -132,7 +134,7 @@ JSON:
  "por_que": "por qué nos compraría o no, concreto",
  "productos": [hasta 4 ids del catálogo, del más al menos relevante],
  "angulo": "gancho comercial para el mail",
- "nota": "2-3 oraciones para el vendedor, en primera persona: por qué elegiste esta empresa y qué productos le mandarías (por NOMBRE, nunca por número de id) y por qué",
+ "nota": "2-3 oraciones para el vendedor, en primera persona: por qué elegiste esta empresa y qué productos le mandarías (por NOMBRE, sin números ni ids entre paréntesis) y por qué",
  "whatsapp_msg": "mensaje corto y natural que NOSOTROS (%s) le mandaríamos por WhatsApp para abrir la charla. Sin links, sin precios y SIN huecos para completar tipo [Tu Nombre]",
  "competencia": {"vende_lo_mismo": true/false, "productos_similares": ["..."], "fortalezas": "...", "notas": "precios, marcas, alcance"}}""" % (
         _negocio(s), objetivo or "clientes que puedan usar o revender nuestros productos", catalog.compact_for_ai(),
@@ -148,8 +150,11 @@ JSON:
         out["tipo"] = "cliente" if out["score"] >= 40 else "descartar"
     if out["tipo"] == "competidor":
         out["score"] = 0
+    if not lead.get("site_text") and not lead.get("website") and not lead.get("reviews"):
+        out["score"] = min(out["score"], 65)  # sin web ni reseñas sabemos poco: que no pase a los que sí tienen evidencia
     for k in ("nota", "whatsapp_msg"):
-        out[k] = re.sub(r"\s*\[[^\]]{2,30}\]", "", str(out.get(k) or "")).strip()
+        v = re.sub(r"\s*\[[^\]]{2,30}\]", "", str(out.get(k) or ""))
+        out[k] = re.sub(r"\s*\((?:(?:ids?|modelos?|productos?|n[°º]?|#)\s*)?\d{1,5}(?:\s*(?:,|y|e)\s*\d{1,5})*\)", "", v, flags=re.I).strip()  # "(179)": ids del catálogo que no le sirven al vendedor
     return out
 
 
