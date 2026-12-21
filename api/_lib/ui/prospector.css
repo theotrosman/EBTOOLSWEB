@@ -246,7 +246,7 @@ textarea.pr-in{resize:vertical;line-height:1.45}
 .pr-ag-filters #ag-q{flex:2 1 240px}
 .pr-ag-more{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
 .pr-ag-more[hidden]{display:none}
-.pr-bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px;align-items:start}
+.pr-bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px;align-items:start;grid-auto-flow:row dense}
 @media(max-width:420px){.pr-bcards{grid-template-columns:1fr}}
 .pr-bcard{position:relative;border-radius:18px}
 .pr-bcard.dragging{opacity:.4}
