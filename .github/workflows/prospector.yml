@@ -1,7 +1,7 @@
 name: Prospección · recolectar clientes
 
-# Cada 2 horas junta y analiza empresas nuevas (van a /panel → Prospección → Agenda → Sugeridos).
-# No contacta a nadie: el envío de mails solo se prende a mano desde el panel.
+# Reloj de respaldo: el principal es el de Vercel ("crons" en vercel.json). GitHub suele atrasarse o saltearse vueltas.
+# En cada vuelta busca empresas y, solo si prendiste la campaña desde el panel, manda el mail que toque.
 # Necesita el secret CRON_SECRET (Settings → Secrets and variables → Actions) con el MISMO valor
 # que la variable CRON_SECRET de Vercel.
 on:

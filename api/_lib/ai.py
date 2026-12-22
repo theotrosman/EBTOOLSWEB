@@ -237,6 +237,27 @@ def write_email(lead, analysis, products, kind, s, estricto=False):
     return best
 
 
+def sin_tipeos(text, products, lead):
+    """'Clapeadoras' -> 'Clipeadoras': corrige una letra cambiada en las palabras de tus propios productos."""
+    words = lambda t: set(re.findall(r"[a-záéíóúñü]{8,}", (t or "").lower()))
+    vocab = words(" ".join("%s %s" % (p["name"], p.get("short") or "") for p in products))
+    vocab |= {w + "s" for w in vocab if w[-1] in "aeo"}
+    propias = words(lead.get("name"))
+
+    def fix(m):
+        w = m.group(0)
+        lo = w.lower()
+        if lo in vocab or lo in propias:
+            return w
+        for v in sorted(vocab):
+            if len(v) == len(lo):
+                dif = [i for i in range(len(v)) if v[i] != lo[i]]
+                if len(dif) == 1 and dif[0] < len(v) - 3:  # las últimas letras cambian por género o número: no es error
+                    return v.upper() if w.isupper() else v.capitalize() if w[0].isupper() else v
+        return w
+    return re.sub(r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü]{8,}", fix, text or "")
+
+
 def revisar(lead, analysis, products, s, subject, body):
     """Segunda IA: compara el mail con los datos reales, saca lo que no tenga respaldo y dice si quedó en condiciones.
     Devuelve (asunto, cuerpo, ok). Si no hay cupo de IA, lanza error: nadie lo revisó."""
@@ -287,6 +308,7 @@ JSON: {"graves": ["frase exacta"]}  (lista vacía si no hay)"""
         body = "\n\n".join(x for x in paras if x.strip())
     if PROMESAS.search(subject):
         subject = "%s para %s" % (n["nombre"], lead["name"])
+    subject, body = sin_tipeos(subject, products, lead), sin_tipeos(body, products, lead)
     return subject, body, not graves and len(body.split()) >= 20
 
 

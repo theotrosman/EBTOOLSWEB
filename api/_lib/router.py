@@ -670,6 +670,8 @@ ACTIONS = {k[2:]: v for k, v in globals().items() if k.startswith("a_")}
 # =========================================================================== entrada
 def handle(method, query, body, headers, ip):
     a = (query.get("a") or body.get("a") or "").strip()
+    if not a and auth.is_cron(headers):  # el reloj de Vercel llama a la ruta pelada, con la clave en el encabezado
+        a = "cron"
     try:
         if a == "pin_status":
             return 200, auth.status(headers.get("x-device", ""), ip)

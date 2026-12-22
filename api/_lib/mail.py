@@ -14,7 +14,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import ai, cerebro, emailbuild, http, leads, ritmo, store
+from . import ai, catalog, cerebro, emailbuild, http, leads, ritmo, store
 from .config import (CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -363,6 +363,57 @@ def campaign_state(s):
     return say("trabaja", "El bot está trabajando", "Escribe cada mail distinto y lo manda a una hora sorteada.", nxt)
 
 
+NO_PASO = "El control del bot no lo aprobó"
+REHACER = "El bot lo está rehaciendo"
+
+
+def _resolver_borrador(s):
+    """En automático nadie revisa borradores: el bot rehace uno, lo aprueba si pasa el control y lo descarta si no pasa en 2 intentos.
+    No toca los de contactos del celular ni los que escribiste vos. Devuelve True si trabajó en alguno."""
+    for d in store.select("pr_emails", [("status", "eq", "borrador"), ("kind", "in", ["inicial", "seguimiento"])], order="created_at", limit=30):
+        lead = store.one("pr_leads", [("id", "eq", d["lead_id"])]) or {}
+        if not cerebro.es_objetivo(lead) or lead.get("tipo") != "cliente":
+            continue
+        cancelar = lambda why: store.update_id("pr_emails", d["id"], {"status": "cancelado", "error": why})
+        if lead.get("do_not_contact") or lead.get("status") in ("respondio", "baja", "descartado"):
+            cancelar("La empresa pidió no ser contactada, ya respondió o está descartada.")
+            continue
+        to = leads.mail_valido(lead)
+        if not to:
+            cancelar("Su mail no recibe correo")
+            store.update_id("pr_leads", lead["id"], {"email": None, "last_error": "Su mail no recibe correo: " + (lead.get("email") or "")})
+            continue
+        if d["kind"] == "inicial" and store.count("pr_emails", [("to_addr", "eq", to), ("status", "eq", "enviado")]):
+            cancelar("A esa casilla ya se le escribió")
+            continue
+        antes = d.get("error")
+        m = re.search(r"intento (\d)", antes or "")
+        n = int(m.group(1)) + 1 if m else 1
+        if not store.update("pr_emails", [("id", "eq", d["id"]), ("status", "eq", "borrador"), ("error", "eq", antes) if antes else ("error", "is", None)],
+                            {"error": "%s (intento %d)" % (REHACER, n)}):
+            continue  # lo tomó otra vuelta
+        try:
+            out = ai.write_email(lead, lead.get("analysis") or {}, catalog.by_ids(d.get("products") or []), d["kind"], s, True)
+        except Exception:
+            store.update_id("pr_emails", d["id"], {"error": antes})  # sin cupo de IA: no gasta intento
+            raise
+        f = {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"], "to_addr": to}
+        if to != lead["email"]:
+            store.update_id("pr_leads", lead["id"], {"email": to})
+        if out.get("revisado"):
+            store.update_id("pr_emails", d["id"], dict(f, status="aprobado", error=None))
+            if out.get("estilo_v"):
+                cerebro.anotar_estilo(d["id"], out["estilo_v"])
+            store.log("Revisé y aprobé el mail para %s" % lead["name"])
+        elif n >= 2:
+            store.update_id("pr_emails", d["id"], dict(f, status="cancelado", error=NO_PASO))
+            store.log("Descarté el mail para %s: no quedó bien ni rehaciéndolo" % lead["name"], "warn")
+        else:
+            store.update_id("pr_emails", d["id"], f)
+        return True
+    return False
+
+
 def _prepare(s, auto):
     """Deja mails listos: en automático, uno aprobado por adelantado; si revisás vos, hasta 10 borradores esperándote."""
     e = s["envio"]
@@ -378,6 +429,8 @@ def _prepare(s, auto):
                 if auto and d["revisado"]:
                     store.update_id("pr_emails", d["id"], {"status": "aprobado"})
                 break
+    if auto and _resolver_borrador(s):
+        return
     waiting = store.count("pr_emails", [("status", "eq", "aprobado" if auto else "borrador")])
     if waiting >= (1 if auto else min(10, int(e["max_por_dia"]))):
         return
@@ -402,8 +455,8 @@ def _prepare(s, auto):
             raise
         if auto and d["revisado"]:
             store.update_id("pr_emails", d["id"], {"status": "aprobado"})
-        elif auto:  # el control no lo dejó pasar: queda en Para revisar y sigue con otra empresa
-            store.log("El control frenó el mail para %s: quedó en Para revisar" % lead["name"], "warn")
+        elif auto:  # el control no lo dejó pasar: lo rehace solo en la próxima vuelta
+            store.log("El mail para %s no quedó bien: lo voy a rehacer" % lead["name"], "warn")
         return
 
 
@@ -430,6 +483,9 @@ def autopilot_step(s):
     nxt = store.select("pr_emails", [("status", "eq", "aprobado")], order="created_at", limit=1)
     if not nxt:
         return {"accion": "nada", "motivo": "No hay mails aprobados para enviar"}
+    if cerebro.reciente("enviando", minutes=3):  # el reloj de Vercel y el de GitHub pueden caer juntos
+        return {"accion": "nada", "motivo": "Ya se está mandando uno"}
+    store.set_kv("enviando", store.now_iso())
     em = nxt[0]
     # Se reserva antes de mandarlo: si hay dos pestañas abiertas o se corta en el medio, nunca sale dos veces.
     if not store.update("pr_emails", [("id", "eq", em["id"]), ("status", "eq", "aprobado")],

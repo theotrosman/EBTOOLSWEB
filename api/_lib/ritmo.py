@@ -13,7 +13,7 @@ from .config import SESSION_SECRET, TZ_OFFSET_H
 
 PRIMER_DIA = 5       # mails del primer día
 CRECE = 1.3          # cuánto sube por cada día que mandó
-VENTANA_MIN = 40     # minutos que tiene un turno para usarse (el reloj de GitHub se suele atrasar)
+VENTANA_MIN = 75     # minutos que tiene un turno para usarse (los relojes gratuitos no son puntuales)
 SEPARACION_MIN = 5
 # Qué tan activa es cada hora para una empresa. Cada día se deforma al azar, así dos días nunca son iguales.
 ACTIVIDAD = {7: .5, 8: .8, 9: 1.1, 10: 1.5, 11: 1.4, 12: .7, 13: .3, 14: .7, 15: 1.3, 16: 1.2, 17: .8, 18: .5, 19: .3}

@@ -193,11 +193,36 @@ def set_paused(on):
     store.set_kv("cola_pausada", bool(on))
 
 
+def _campania(s):
+    """Respuestas y campaña. Van antes que las búsquedas: si el tiempo se acaba, que lo que falte sea buscar y no mandar."""
+    store.set_kv("ultimo_cron", {"at": store.now_iso()})
+    try:
+        from . import mail
+    except ImportError:
+        return {}
+    out = {}
+    last = store.get_kv("ultimo_chequeo_respuestas")
+    if not last or store.parse_iso(last) < store.parse_iso(store.ago_iso(minutes=30)):
+        try:
+            out["respuestas"] = mail.check_replies()
+        except Exception as e:
+            out["respuestas"] = {"error": str(e)[:200]}
+        store.set_kv("ultimo_chequeo_respuestas", store.now_iso())
+    try:
+        out["piloto"] = mail.autopilot_step(s)
+    except Exception as e:
+        out["piloto"] = {"accion": "error", "motivo": str(e)[:200]}
+        store.log("Campaña: %s" % str(e)[:150], "error")
+    store.set_kv("ultimo_cron", {"at": store.now_iso(), "piloto": out["piloto"]})
+    return out
+
+
 def tick(budget_s=40, cron=False):
     t0 = time.time()
     s = store.get_settings()
     # tareas trabadas (una función que murió a mitad de camino) vuelven a la cola
     store.update("pr_tasks", [("status", "eq", "procesando"), ("claimed_at", "lt", store.ago_iso(minutes=5))], {"status": "pendiente"})
+    camp = _campania(s) if cron else {}
     done = errors = 0
     failed = set()  # si una tarea falla, no la reintentamos en esta misma pasada (que avancen las demás)
     stop = paused()
@@ -240,7 +265,7 @@ def tick(budget_s=40, cron=False):
             failed.add(task["id"])
         stop = paused()  # se mira después de cada tarea: al pausar, termina la que está haciendo y frena
     _finish_searches()
-    out = {"hechas": done, "errores": errors, "pendientes": pending_count(), "pausada": stop, "ia_descansa": sin_ia}
+    out = {"hechas": done, "errores": errors, "pendientes": pending_count(), "pausada": stop, "ia_descansa": sin_ia, **camp}
     if stop and not out["pendientes"]:
         set_paused(False)  # no queda nada: que la próxima búsqueda no arranque pausada
         out["pausada"] = False
@@ -252,18 +277,4 @@ def tick(budget_s=40, cron=False):
                 store.log("Tarea de fondo: %s" % str(e)[:150], "warn")
         out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s)
         out["pendientes"] = pending_count()
-        try:
-            from . import mail
-        except ImportError:
-            mail = None
-        if mail:
-            last = store.get_kv("ultimo_chequeo_respuestas")
-            if not last or store.parse_iso(last) < store.parse_iso(store.ago_iso(minutes=30)):
-                try:
-                    out["respuestas"] = mail.check_replies()
-                except Exception as e:
-                    out["respuestas"] = {"error": str(e)[:200]}
-                store.set_kv("ultimo_chequeo_respuestas", store.now_iso())
-            out["piloto"] = mail.autopilot_step(s)
-        store.set_kv("ultimo_cron", {"at": store.now_iso(), "piloto": out.get("piloto")})
     return out

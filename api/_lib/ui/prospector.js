@@ -312,7 +312,8 @@ VIEWS.inicio = async () => {
       ${kpi('Empresas encontradas', total, `${fmtN(c.nuevo + c.enriquecido)} sin analizar`, 'empresas')}
       ${kpi('Clientes potenciales', t.cliente, 'según la IA', 'empresas')}
       ${kpi('Competidores', t.competidor, 'detectados', 'competencia')}
-      ${kpi('Mails para revisar', e.borrador, `${fmtN(e.aprobado)} aprobados`, 'mails')}
+      ${botAprueba(st) ? kpi('Mails listos para salir', e.aprobado, e.borrador ? `${fmtN(e.borrador)} los está revisando el bot` : 'los revisó el bot', 'mails')
+        : kpi('Mails para revisar', e.borrador, `${fmtN(e.aprobado)} aprobados`, 'mails')}
       ${kpi('Enviados hoy', st.enviados_hoy, `${fmtN(e.enviado)} en total`, 'estadisticas')}
       ${kpi('Respondieron', c.respondio, `${fmtN(c.baja)} pidieron baja`, 'estadisticas')}
     </div>
@@ -1073,17 +1074,21 @@ VIEWS.competencia = async () => {
 };
 
 // ---------------------------------------------------------------- Mails
+// en automático los borradores los revisa y aprueba el bot
+const botAprueba = st => !!(st.features.mail && st.settings.envio.activo && st.settings.envio.modo === 'auto');
 VIEWS.mails = async () => {
   const st = S.status || await refreshStatus();
-  const e = st.emails;
-  const tabs = [['borrador', 'Para revisar', e.borrador], ['aprobado', 'Aprobados (en cola)', e.aprobado], ['enviado', 'Enviados', e.enviado], ['error', 'Con error', e.error]];
+  const e = st.emails, solo = botAprueba(st);
+  if (solo && S.mailsFilter === 'borrador' && !S.mailsElegido) S.mailsFilter = 'aprobado';
+  const tabs = [['borrador', solo ? 'Los revisa el bot' : 'Para revisar', e.borrador], ['aprobado', 'Aprobados (en cola)', e.aprobado], ['enviado', 'Enviados', e.enviado], ['error', 'Con error', e.error]];
   $('#pr-view').innerHTML = `
     ${st.features.mail ? '<div class="pr-row between wrap"><span class="pr-muted sm">Mails que arma la IA para las empresas. También podés escribir uno vos y mandarlo a quien quieras.</span><span class="pr-row" style="margin:0"><button class="pr-btn ghost" id="pr-report">¿Llegó? Revisar envíos</button><button class="pr-btn" id="pr-write">Escribir un mail</button></span></div>' : ''}
     <div class="pr-seg">${tabs.map(([k, l, n]) => `<button data-f="${k}" class="${S.mailsFilter === k ? 'active' : ''}">${l} <span>${fmtN(n)}</span></button>`).join('')}</div>
     ${!st.keys.smtp && st.features.mail ? '<div class="pr-note">El mail todavía no está conectado: podés generar, revisar y aprobar, pero no enviar. Se conecta en Vercel con SMTP_USER y SMTP_PASS.</div>' : ''}
-    ${S.mailsFilter === 'borrador' && e.borrador ? '<div class="pr-row"><button class="pr-btn ghost sm" id="pr-approve-all">Aprobar todos los borradores</button><span class="pr-muted sm">Aprobado = listo para que el envío automático lo mande (si está prendido) o para mandarlo vos.</span></div>' : ''}
+    ${S.mailsFilter === 'borrador' && solo ? '<div class="pr-note">No tenés que hacer nada: el bot los corrige, los aprueba o los descarta solo. Únicamente te esperan a vos los de contactos de tu celular.</div>' : ''}
+    ${S.mailsFilter === 'borrador' && e.borrador && !solo ? '<div class="pr-row"><button class="pr-btn ghost sm" id="pr-approve-all">Aprobar todos los borradores</button><span class="pr-muted sm">Aprobado = listo para que el envío automático lo mande (si está prendido) o para mandarlo vos.</span></div>' : ''}
     <div class="pr-card flush"><div id="pr-mails">${loadingHTML('Trayendo los mails…')}</div></div>`;
-  $$('.pr-seg button').forEach(b => b.addEventListener('click', () => { S.mailsFilter = b.dataset.f; rerender('mails'); }));
+  $$('.pr-seg button').forEach(b => b.addEventListener('click', () => { S.mailsFilter = b.dataset.f; S.mailsElegido = true; rerender('mails'); }));
   $('#pr-write') && $('#pr-write').addEventListener('click', writeMail);
   $('#pr-report') && $('#pr-report').addEventListener('click', mailReport);
   const aa = $('#pr-approve-all');
