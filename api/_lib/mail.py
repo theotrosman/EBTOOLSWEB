@@ -14,7 +14,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import emailbuild, http, ritmo, store
+from . import emailbuild, http, leads, ritmo, store
 from .config import (CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -238,8 +238,8 @@ def check_replies(days=10):
 
 # =========================================================================== piloto automático
 def _is_target(r):
-    """Afuera: las descartadas, el simulador y los contactos del celular (a esos les escribís vos)."""
-    return bool(r.get("email")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
+    """Afuera: las descartadas, el simulador, los contactos del celular (a esos les escribís vos) y las que no tienen un nombre de verdad."""
+    return bool(r.get("email")) and leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
 
 
 def _gate(s, r=None):
@@ -280,7 +280,7 @@ def campaign_state(s):
     cnt = lambda st, *w: (lambda: store.count("pr_emails", [("status", "eq", st), *w]))
     d = store.parallel(
         clientes=lambda: store.select("pr_leads", [("tipo", "eq", "cliente"), ("do_not_contact", "eq", False)], order="score", desc=True, limit=1000,
-                                      cols="id,email,phone,agenda,source,score,status"),
+                                      cols="id,name,email,phone,agenda,source,score,status"),
         aprobados=cnt("aprobado"), borradores=cnt("borrador"),
         ultimos=lambda: store.select("pr_emails", [("status", "eq", "enviado")], order="sent_at", desc=True, limit=3, cols="id,lead_id,to_addr,sent_at"),
         cron=lambda: store.get_kv("ultimo_cron"), ritmo=lambda: ritmo.hoy(s), freno=lambda: store.get_kv("campania_frenada"))

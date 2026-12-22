@@ -42,6 +42,12 @@ def analyze_lead(lead_id, s):
     lead = leads.enrich(lead)
     a = ai.analyze(lead, _objetivo(lead, s), s)
     extra = {}
+    # En los resultados web el nombre sale del título de la página: si la IA encontró el verdadero en la web, queda ese
+    nombre = str(a.pop("nombre", None) or "").strip()
+    if (lead.get("source") or "").startswith("Web") and leads.nombre_ok(nombre):
+        visto = leads.slugify("%s %s" % (lead.get("site_text") or "", lead.get("website") or ""), 9000).replace("-", "")
+        if leads.slugify(nombre, 80).replace("-", "") in visto:
+            extra["name"] = nombre
     # Solo pedimos la foto de Google (tiene costo) para las que van a aparecer en la Agenda
     if a["tipo"] == "cliente" and a["score"] >= int(s["recoleccion"].get("agenda_score") or 60) and lead.get("foto_ref") \
             and not (lead.get("foto") or "").startswith("https://lh"):

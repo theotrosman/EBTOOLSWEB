@@ -369,8 +369,7 @@ def web_to_leads(results, query):
         if DIRECTORY_HINT.search(title + " " + x["snippet"]) or any(h in host for h in L.DIRECTORY_HOSTS):
             directories.append(url)
             continue
-        name = re.split(r"\s[|\-–—:]\s", title)[0].strip()[:80] or host
-        companies.append({"name": name, "source": "Web", "website": "https://" + host, "rubro_fuente": query,
+        companies.append({"name": L.nombre_de_titulo(title, host), "source": "Web", "website": "https://" + host, "rubro_fuente": query,
                           "types": x["snippet"][:120]})
     return companies, directories[:3]
 

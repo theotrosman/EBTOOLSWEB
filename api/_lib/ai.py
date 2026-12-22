@@ -127,7 +127,8 @@ EMPRESA:
 Texto de su web: %s
 
 JSON:
-{"tipo": "cliente" | "competidor" | "descartar",
+{"nombre": "nombre comercial de la empresa tal como figura en su web (nunca el título de una sección, un producto ni una nota); null si no se ve",
+ "tipo": "cliente" | "competidor" | "descartar",
  "score": 0-100 (probabilidad de que nos compre; competidor = 0),
  "rubro": "rubro concreto",
  "es_mayorista": true/false,

@@ -1,4 +1,5 @@
 """Empresas (leads): alta sin duplicados y enriquecimiento leyendo su web pública."""
+from concurrent.futures import ThreadPoolExecutor
 import html as htmllib
 import re
 import unicodedata
@@ -121,41 +122,86 @@ def _best_email(emails, website):
                                          next((i for i, p in enumerate(prefs) if e.startswith(p)), 9)))[0]
 
 
-def scrape(website, budget_pages=3):
+# Títulos de página que no son el nombre de nadie: con uno de estos no se le puede escribir a la empresa.
+NO_ES_NOMBRE = re.compile(r"^\W*(?:(?:sobre|acerca de|qui[eé]nes somos|conoc[eé]\w*)\b.*|(?:la |nuestra )?empresa|nosotros|inicio|home|index|contacto\w*|bienvenid\w*|"
+                          r"productos?|servicios|tienda|cat[aá]logo|proveedores\b.*|insumos para\b.*|producci[oó]n de\b.*|industria (?:de|del|frigor)\b.*|"
+                          r"venta de\b.*|mayoristas? de\b.*|sin t[ií]tulo|untitled)\W*$", re.I)
+
+
+def nombre_ok(name):
+    name = (name or "").strip()
+    return 2 < len(name) <= 70 and not NO_ES_NOMBRE.match(name)
+
+
+def nombre_de_titulo(title, host):
+    """De "Sobre nosotros | Distribuidora Cingolani" se queda con la parte que coincide con el dominio; si ninguna, usa el dominio."""
+    flat = lambda t: slugify(t, 80).replace("-", "")
+    stem = flat(re.sub(r"^www\.", "", host or "").split(".")[0])
+    best, score = "", 0
+    for part in re.split(r"\s+[|\-–—:·»]+\s+|:\s+", title or ""):
+        f = flat(part)
+        words = [w for w in slugify(part, 80).split("-") if len(w) > 3 and w in stem]
+        sc = 100 if f and (f in stem or stem in f) and len(f) > 3 else sum(map(len, words))
+        if sc > score and nombre_ok(part):
+            best, score = part.strip()[:70], sc
+    return best or stem.capitalize()
+
+
+def _cf_email(code):
+    """Mails que Cloudflare esconde en la página (data-cfemail)."""
+    try:
+        k = int(code[:2], 16)
+        return "".join(chr(int(code[i:i + 2], 16) ^ k) for i in range(2, len(code), 2))
+    except ValueError:
+        return ""
+
+
+def _fetch(url):
+    try:
+        if not http.allowed(url):
+            return ""
+        r = http.get(url, headers=UA, timeout=9, verify=False, max_bytes=800_000)
+        return r.text if r.status < 400 else ""
+    except Exception:
+        return ""
+
+
+def scrape(website, budget_pages=4):
+    """Lee la portada y, a la vez, las páginas de contacto/nosotros."""
     base = website.strip()
     if not base:
         return {}
     if not base.startswith("http"):
         base = "http://" + base
-    queue, seen, emails, texts = [base], set(), set(), []
-    wa = ig = og = ""
-    while queue and len(seen) < budget_pages:
-        url = queue.pop(0)
-        if url in seen:
+    home = _fetch(base)
+    site, more = urllib.parse.urlparse(base).netloc.replace("www.", ""), []
+    for href in HREF_RE.findall(home):
+        full = urllib.parse.urljoin(base, htmllib.unescape(href))
+        u = urllib.parse.urlparse(full)
+        if u.scheme.startswith("http") and u.netloc.replace("www.", "") == site and full not in more and full != base \
+                and any(h in u.path.lower() for h in CONTACT_HINTS):
+            more.append(full)
+    more.sort(key=lambda x: 0 if "contact" in x.lower() else 1)  # donde suele estar el mail
+    if home and not any("contact" in x.lower() for x in more):
+        more.insert(0, urllib.parse.urljoin(base, "/contacto"))
+    more = more[:budget_pages - 1]
+    pages = [home] + (list(ThreadPoolExecutor(3).map(_fetch, more)) if more else [])
+    emails, texts, wa, ig, og, tel = set(), [], "", "", "", ""
+    for url, page in zip([base] + more, pages):
+        if not page:
             continue
-        seen.add(url)
-        if not http.allowed(url):
-            continue
-        try:
-            r = http.get(url, headers=UA, timeout=10, verify=False, max_bytes=800_000)
-        except Exception:
-            continue
-        if r.status >= 400:
-            continue
-        page = r.text
-        for e in EMAIL_RE.findall(page) + re.findall(r"mailto:([^\"'?>\s]+)", page, re.I):
+        found = EMAIL_RE.findall(page) + re.findall(r"mailto:([^\"'?>\s]+)", page, re.I) + [_cf_email(c) for c in re.findall(r"(?:data-cfemail=[\"']|email-protection#)([0-9a-f]{10,})", page, re.I)]
+        for e in found:
             e = urllib.parse.unquote(e).strip(".").lower()
-            if not BAD_EMAIL.search(e) and len(e) < 80:
+            if EMAIL_RE.fullmatch(e) and not BAD_EMAIL.search(e) and len(e) < 80:
                 emails.add(e)
         for href in HREF_RE.findall(page):
             if not wa and ("wa.me/" in href or "api.whatsapp.com" in href):
                 wa = htmllib.unescape(href)
             if not ig and "instagram.com/" in href and "/p/" not in href:
                 ig = href
-            if len(seen) == 1:
-                full = urllib.parse.urljoin(url, href)
-                if urllib.parse.urlparse(full).netloc == urllib.parse.urlparse(url).netloc and any(h in full.lower() for h in CONTACT_HINTS):
-                    queue.append(full)
+            if not tel and href.lower().startswith("tel:") and 8 <= len(re.sub(r"\D", "", href)) <= 14:
+                tel = urllib.parse.unquote(href[4:]).strip()
         if not og:
             m = re.search(r"""(?is)<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)""", page) or \
                 re.search(r"""(?is)<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']""", page)
@@ -165,8 +211,8 @@ def scrape(website, budget_pages=3):
         desc = re.search(r"""(?is)<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)""", page)
         texts.append(" ".join(x for x in ((title.group(1).strip() if title else ""), (desc.group(1) if desc else ""), _text(page)[:2500]) if x))
     em = sorted(emails)
-    return {"emails": em, "email": _best_email(em, website), "whatsapp": wa, "instagram": ig, "foto_web": og if og.startswith("http") else "",
-            "site_text": " | ".join(texts)[:6000]}
+    return {"emails": em, "email": _best_email(em, website), "whatsapp": wa, "instagram": ig, "phone": tel,
+            "foto_web": og if og.startswith("http") else "", "site_text": " | ".join(texts)[:6000]}
 
 
 def enrich(lead):
@@ -180,7 +226,7 @@ def enrich(lead):
             fields["emails"] = info["emails"]
         if info.get("email") and not lead.get("email"):
             fields["email"] = info["email"]
-        for k in ("whatsapp", "instagram", "site_text"):
+        for k in ("whatsapp", "instagram", "phone", "site_text"):
             if info.get(k) and not lead.get(k):
                 fields[k] = info[k]
         if info.get("foto_web") and not lead.get("foto"):
