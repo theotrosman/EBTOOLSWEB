@@ -347,7 +347,7 @@ def _armar(lead, plan, products, linea, fichas, kind, s, recent):
     for rx, pid in linea.get("segun") or []:  # el producto de la línea que va con lo que ellos hacen
         if re.search(rx, ellos, re.I):
             products = catalog.by_ids([pid]) or products
-            fichas = dict(fichas, **{products[0]["id"]: lindo(products[0])})
+            fichas = {**fichas, products[0]["id"]: lindo(products[0])}
             p = products[0]
             break
     usados = {(r.get("subject") or "").lower() for r in recent[:12]}
