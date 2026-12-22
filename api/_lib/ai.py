@@ -344,6 +344,12 @@ def _armar(lead, plan, products, linea, fichas, kind, s, recent):
     ellos = ellos[:1].lower() + ellos[1:]
     ellos = re.sub(r"\b(?:comercializan|ofrecen)\b", "venden", ellos) if DE_ELLOS.match(ellos) else ""
     hay_web = bool(web_limpia(lead.get("site_text")))
+    for rx, pid in linea.get("segun") or []:  # el producto de la línea que va con lo que ellos hacen
+        if re.search(rx, ellos, re.I):
+            products = catalog.by_ids([pid]) or products
+            fichas = dict(fichas, **{products[0]["id"]: lindo(products[0])})
+            p = products[0]
+            break
     usados = {(r.get("subject") or "").lower() for r in recent[:12]}
     cap = lambda t: t[:1].upper() + t[1:]
     best = None
