@@ -66,6 +66,38 @@ def mismo_lugar(lead, text, fuerte=False):
     return en(prov)  # sin ciudad ni provincia no hay forma de saber si es la misma: no
 
 
+# Características telefónicas por provincia: sirven cuando la ficha de Google no trae la ciudad.
+CARACTERISTICAS = {k: set(v.split()) for k, v in {
+    "buenos-aires": "11 220 221 222 223 2221 2223 2224 2225 2226 2227 2229 2241 2242 2243 2244 2245 2246 2252 2254 2255 2257 2261 2262 2264 2265 2266 2267 2268 2271 2272 2273 2274 "
+                    "2281 2283 2284 2285 2286 2291 2292 2296 2297 230 2314 2316 2317 2320 2323 2324 2325 2326 2337 2342 2343 2344 2345 2346 2352 2353 2354 2355 2356 2357 2358 236 237 "
+                    "2392 2393 2394 2395 2396 2473 2474 2475 2477 2478 249 291 2921 2922 2923 2924 2925 2926 2927 2928 2929 2932 2933 2935 2936 2982 2983 3327 3329 3388 3407 336 3461 3487 3489",
+    "la-pampa": "2302 2331 2333 2334 2335 2338 2952 2953 2954", "mendoza": "260 261 263 2622 2624 2625 2626", "san-luis": "266 2651 2655 2656 2657 2658",
+    "san-juan": "264 2646 2647 2648", "neuquen": "299 294 2942 2948", "rio-negro": "294 298 299 2920 2931 2934 2940 2946", "chubut": "280 297 2945 2903",
+    "santa-cruz": "297 2902 2962 2963 2966", "tierra-del-fuego": "2901 2964",
+    "santa-fe": "341 342 3382 3400 3401 3402 3404 3405 3406 3408 3409 3460 3462 3464 3465 3466 3469 3471 3476 3482 3483 3491 3492 3493 3496 3497 3498",
+    "cordoba": "351 353 358 3385 3467 3468 3472 3521 3522 3524 3525 3532 3533 3537 3541 3542 3543 3544 3546 3547 3548 3549 3562 3563 3564 3571 3572 3573 3574 3575 3576 3582 3583 3584 3585",
+    "entre-rios": "343 345 3435 3436 3437 3438 3442 3444 3445 3446 3447 3454 3455 3456 3458", "corrientes": "379 3756 3772 3773 3774 3775 3777 3781 3782 3786",
+    "misiones": "376 3741 3743 3751 3754 3755 3757 3758", "chaco": "362 364 3721 3725 3731 3734 3735", "formosa": "370 3711 3715 3716 3717 3718",
+    "santiago-del-estero": "385 3841 3843 3844 3845 3846 3854 3855 3856 3857 3858 3861", "tucuman": "381 3862 3863 3865 3891 3892 3894",
+    "catamarca": "383 3835 3837 3838", "la-rioja": "380 3821 3825 3826 3827", "salta": "387 3868 3876 3877 3878", "jujuy": "388 3884 3885 3886 3887"}.items()}
+
+
+def _provincias_de(tel):
+    d = re.sub(r"^(?:54)?9?0?", "", re.sub(r"\D", "", tel or ""))
+    for n in (4, 3, 2):
+        hit = {p for p, cs in CARACTERISTICAS.items() if d[:n] in cs}
+        if hit:
+            return hit
+    return set()
+
+
+def _ficha_es_de_ahi(lead, x, fuerte):
+    if mismo_lugar(lead, "%s %s" % (x["title"], x["address"]), fuerte):
+        return True
+    # ficha con la calle y nada más ("Ameghino 778"): decide la característica del teléfono
+    return "," not in x["address"] and bool(set(_lugares(lead)[1]) & _provincias_de(x["phone"]))
+
+
 def _host_propio(name, host):
     """baudracco.com.ar o distribuidorabaudracco.com.ar sí; correoargentino.com.ar no es "Argentino"."""
     stem = re.sub(r"[^a-z0-9]", "", (host or "").split(".")[0])
@@ -123,7 +155,7 @@ def buscar(lead, vistos=None):
         for x in sources.lugares("%s %s" % (name, zona)):
             vistos.append("%s · %s · %s · %s" % (x["title"], x["address"], x["phone"], x["website"]))
             suya = dom and leads.domain_of(x["website"]) == dom  # la ficha lleva a la misma web: es ella, esté donde esté
-            if suya or (mismo_nombre(name, x["title"]) and mismo_lugar(lead, x["address"], fuerte)):
+            if suya or (mismo_nombre(name, x["title"]) and _ficha_es_de_ahi(lead, x, fuerte)):
                 pistas.append("Google: %s · %s" % (x["title"], x["address"]))
                 out.update({k: v for k, v in (("phone", x["phone"]), ("address", x["address"])) if v and not lead.get(k)})
                 if x["website"] and not web:
@@ -156,7 +188,7 @@ def buscar(lead, vistos=None):
         pistas.append("Su web: " + leads.domain_of(web))
     elif propias(name):
         hallados = []
-        for x in sources.web("%s %s mail contacto" % (name, zona), lead.get("province") or "Argentina", 10, contactos=True):
+        for x in sources.web('"%s" %s email' % (name.replace('"', ""), zona), lead.get("province") or "Argentina", 10, contactos=True):
             host, text = leads.domain_of(x["url"]), "%s %s" % (x["title"], x["snippet"])
             vistos.append("%s · %s" % (x["url"], text[:300]))
             suyo = (host == dom if dom else _host_propio(name, host)) and not _de_directorio(host)
