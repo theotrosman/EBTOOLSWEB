@@ -54,18 +54,22 @@ def rendimiento(s):
     rows = store.select("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("email", "neq", "")], order="id", desc=True, limit=1000,
                         cols="id,name,rubro_fuente,email,tipo,score,agenda,source")
     ok = Counter(r["rubro_fuente"] for r in rows if r.get("tipo") == "cliente" and (r.get("score") or 0) >= int(s["envio"]["score_minimo"]) and es_objetivo(r))
-    qs = list(dict.fromkeys((s["recoleccion"].get("consultas") or []) + (store.get_kv("consultas_ia") or [])))
-    return {q: {"n": sum((usos.get(q) or {}).values()), "ok": ok.get(q, 0), "zonas": usos.get(q) or {}} for q in qs}
+    from . import rubros
+    fijas, no = rubros.consultas(), rubros.apagadas()
+    qs = [q for q in dict.fromkeys((s["recoleccion"].get("consultas") or []) + list(fijas) + (store.get_kv("consultas_ia") or [])) if q not in no]
+    return {q: {"n": sum((usos.get(q) or {}).values()), "ok": ok.get(q, 0), "zonas": dict(usos.get(q) or {}), "fija": fijas.get(q) or ""} for q in qs}
 
 
 def elegir_busquedas(s, zonas, cuantas, rng=random):
     """Elige (consulta, provincia): la consulta con mejor pinta y, para ella, la provincia menos explorada."""
     rend, out = rendimiento(s), []
     for _ in range(cuantas):
+        # las que son de un solo lugar (el Mercado Central) se agotan: a la segunda vez Google devuelve lo mismo
+        rend = {q: r for q, r in rend.items() if not r["fija"] or (r["fija"] in zonas and r["zonas"].get(r["fija"], 0) < 2)}
         if not rend:
             break
         q = max(rend, key=lambda x: rng.gammavariate(1 + rend[x]["ok"], 1 / (0.7 + rend[x]["n"])))
-        z = min(zonas, key=lambda x: ((rend[q]["zonas"].get(x, 0) + rng.random() * .5) / PESO.get(x, 1), rng.random()))
+        z = rend[q]["fija"] or min(zonas, key=lambda x: ((rend[q]["zonas"].get(x, 0) + rng.random() * .5) / PESO.get(x, 1), rng.random()))
         rend[q]["zonas"][z] = rend[q]["zonas"].get(z, 0) + 1
         rend[q]["n"] += 1
         out.append((q, z))

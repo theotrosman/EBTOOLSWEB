@@ -174,7 +174,7 @@ VARIANTES = {
     "arranque": ["con una pregunta concreta sobre su trabajo", "contando en una oración por qué les escribís a ellos", "por el problema que resuelve el producto",
                  "presentándote en media oración y yendo al grano", "por el producto y para qué sirve en su rubro", "por lo que más les puede convenir de comprarle a un importador directo"],
     "largo": ["muy corto: entre 35 y 55 palabras, 1 o 2 párrafos", "corto: entre 60 y 85 palabras, 2 párrafos", "medio: entre 90 y 125 palabras, 3 párrafos"],
-    "cierre": ["con una pregunta fácil de contestar en una línea", "ofreciendo pasar precios mayoristas si responden", "invitando a escribirnos por WhatsApp",
+    "cierre": ["con una pregunta fácil de contestar en una línea", "ofreciendo mandarles más información si les sirve", "invitando a escribirnos por WhatsApp",
                "preguntando quién se ocupa de las compras", "dejando la puerta abierta, sin pedir nada concreto"],
     "asunto": ["una pregunta corta", "el producto y para qué les sirve", "que nombre a la empresa o a su rubro", "simple y bien concreto, como entre conocidos", "que cuente el beneficio principal sin exagerar"],
 }
@@ -192,11 +192,23 @@ def parecido(a, b):
 
 
 # Cosas que la IA no puede saber y a veces afirma igual: stock, plazos, descuentos, garantías, ahorros, otros clientes, porcentajes o precios.
-PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\bde inmediato\b|\ben el acto\b|\botr[oa]s (?:plantas|empresas|clientes|frigor|carnicer|distribuid|locales|colegas)|\b(?:nuestros|muchos|varios) clientes\b|\bconsumo energ|\bahorr\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
+PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\bde inmediato\b|\ben el acto\b|\botr[oa]s (?:plantas|empresas|clientes|frigor|carnicer|distribuid|locales|colegas)|\b(?:nuestros|muchos|varios) clientes\b|\bconsumo energ|\bahorr|\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
 
 
 # muletillas que deja el corrector: ", tal como indica su ficha técnica"
 FICHA = re.compile(r",?\s*(?:que cumplen? con|tal como|seg[uú]n|como)\s[^.,;\n]*\bfichas?\b[^.,;\n]*", re.I)
+
+
+# Palabras de folleto: en el asunto son lo primero que mira Gmail para mandarlo a Promociones
+PUBLI = re.compile(r"\b(?:ofert|promo|descuent|precio|mayorist|gratis|oportunidad|exclusiv|eficien|soluci|optimi|potenci|calidad|importador|profesional|l[ií]der|r[aá]pid|m[aá]xim|mejor)\w*|[!¡%$]", re.I)
+
+
+def asunto_limpio(subject, products, lead, negocio):
+    if not PUBLI.search(subject) and not PROMESAS.search(subject):
+        return subject
+    p = products[0] if products else {}
+    linea = (p.get("subcategoria") or p.get("categoria") or "").split(",")[0].split(" Manuales")[0].strip()
+    return ("%s para %s" % (linea, lead["name"]) if linea else "%s y %s" % (negocio, lead["name"]))[:90]
 
 
 def sin_promesas(text):
@@ -287,7 +299,7 @@ Asunto: %s
 
 Devolvé el mismo mail, corregido:
 1. Sacá lo que afirme algo que no esté en los HECHOS: stock, repuestos, plazos, ahorros, resultados, otros clientes, experiencia, trato previo o datos de ellos.
-2. Arreglá errores y frases que no se entiendan. Español rioplatense, tratándolos de "ustedes". Sin exagerar.
+2. Arreglá errores y frases que no se entiendan. Español rioplatense, tratándolos de "ustedes". Si algo suena a folleto ("alta eficiencia", "soluciones", "les ofrecemos", "a precio de importador"), decilo como lo diría una persona.
 3. No agregues nada nuevo ni cambies lo que está bien. Mantené el saludo y los párrafos. NUNCA menciones "fichas", "hechos" ni que algo está comprobado.
 JSON: {"asunto": "...", "cuerpo": "mail completo, párrafos separados por una línea en blanco"}"""
     juzgar = """HECHOS:
@@ -318,8 +330,7 @@ JSON: {"graves": ["frase exacta"]}  (lista vacía si no hay)"""
         # lo que el verificador señaló con frase exacta se saca; el resto se vuelve a corregir
         paras = [" ".join(x for x in re.split(r"(?<=[.!?])\s+", para) if not any(str(g).strip(' ".') in x for g in graves)) for para in body.split("\n\n")]
         body = "\n\n".join(x for x in paras if x.strip())
-    if PROMESAS.search(subject):
-        subject = "%s para %s" % (n["nombre"], lead["name"])
+    subject = asunto_limpio(subject, products, lead, n["nombre"])
     subject, body = sin_tipeos(subject, products, lead), sin_tipeos(body, products, lead)
     return subject, body, not graves and len(body.split()) >= 20
 
@@ -354,8 +365,9 @@ Reglas:
 - Explicá por qué esos productos les sirven a ELLOS.
 - No firmes. Afirmá SOLO lo que figura arriba. PROHIBIDO mencionar stock, disponibilidad, plazos, descuentos, garantías, ahorros, otros clientes, porcentajes o precios con número.
 - Tratalos de "ustedes" en tono rioplatense (escríbannos, cuéntennos), nunca de usted.
+- Que se lea como un mail de una persona a otra y no como un folleto: sin "les ofrecemos", "alta eficiencia", "soluciones", "precio de importador", "oferta", "calidad", ni signos de exclamación, listas o mayúsculas.
 
-JSON: {"asunto": "máx 60 caracteres",
+JSON: {"asunto": "2 a 6 palabras, como le pondrías a un mail para un conocido del rubro. Sin precio, mayorista, oferta, mejor, calidad ni exclamaciones",
        "cuerpo": "texto del mail, párrafos separados por una línea en blanco",
        "wa_texto": "mensaje corto que ELLOS nos mandarían por WhatsApp al tocar el botón, en primera persona, con el nombre de su empresa y los productos"}""" % (
         n["nombre"], lead["name"], lead.get("city") or lead.get("province") or "Argentina", extra, n["descripcion"],
@@ -401,6 +413,27 @@ Proponé 6 búsquedas nuevas para Google, de 3 a 6 palabras, que encuentren webs
 Pensá en rubros vecinos, tipos de comercio y formas en que se llaman a sí mismas. Sin nombres de provincias ni marcas.
 JSON: {"consultas": ["..."]}""" % (_negocio(s), s["recoleccion"].get("objetivo") or "", "; ".join(buenas) or "(todavía ninguna)", "; ".join(usadas)), temperature=0.8, max_tokens=500)
     return [str(q).strip().lower()[:70] for q in out.get("consultas") or [] if 2 <= len(str(q).split()) <= 8][:6]
+
+
+def rubro_nuevo(texto, s):
+    """De una idea suelta ("sushi", "empresas tipo Palta Sagrada") arma un rubro: nombre, búsquedas y productos."""
+    out = _json("Sos experto en prospección B2B en Argentina. Respondé SOLO JSON.", """%s
+
+CATÁLOGO (línea: id producto; id producto...):
+%s
+
+El dueño quiere buscar clientes de este tipo: "%s"
+
+JSON:
+{"rubro": "nombre corto del rubro, 1 a 4 palabras",
+ "buscar": [5 búsquedas para Google, de 2 a 6 palabras, como se llaman a sí mismas esas empresas en Argentina, sin provincias ni marcas],
+ "productos": [hasta 8 ids del catálogo que ese rubro usaría en su trabajo o revendería, del más al menos útil; vacío si ninguno les sirve]}""" % (
+        _negocio(s), catalog.compact_for_ai(), str(texto).strip()[:200]), temperature=0.4, max_tokens=700)
+    qs = list(dict.fromkeys(str(q).split("|")[0].strip().lower()[:70] for q in out.get("buscar") or [] if 1 <= len(str(q).split()) <= 8))[:6]
+    if not qs:
+        raise RuntimeError("La IA no entendió ese rubro. Probá escribirlo de otra forma.")
+    valid = {str(p["id"]): p["id"] for p in catalog.products()}
+    return {"rubro": str(out.get("rubro") or texto).strip()[:40], "buscar": qs, "ids": [valid[str(i)] for i in out.get("productos") or [] if str(i) in valid][:8]}
 
 
 def competitor_report(competitors, s):

@@ -40,7 +40,7 @@ const ACT = {
   sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
   email_test: 'Enviando el mail', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
   autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
-  contacto: 'Buscando su mail y teléfono en Google y en la web', contactos_buscar: 'Preparando la búsqueda de contactos', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
+  registro: 'Trayendo el registro', registro_anotar: 'Anotando', registro_verificar: 'Comparando cada renglón con tu Gmail', registro_export: 'Armando el archivo', rubros: 'Trayendo los rubros', rubro_agregar: 'La IA está pensando cómo encontrarlos', rubro_cambiar: 'Guardando', contacto: 'Buscando su mail y teléfono en Google y en la web', contactos_buscar: 'Preparando la búsqueda de contactos', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
   email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
 };
 const W = { list: [], btn: null, t: 0, timer: null };
@@ -190,7 +190,7 @@ const prodById = id => S.products.find(p => String(p.id) === String(id));
 
 const NAV = [
   ['inicio', 'Inicio'], ['agenda', 'Agenda de clientes'], ['buscar', 'Buscar'], ['empresas', 'Empresas'], ['competencia', 'Competencia'],
-  ['mails', 'Mails'], ['simulador', 'Simulador'], ['estadisticas', 'Estadísticas'], ['ajustes', 'Ajustes'],
+  ['mails', 'Mails'], ['registro', 'Registro'], ['simulador', 'Simulador'], ['estadisticas', 'Estadísticas'], ['ajustes', 'Ajustes'],
 ];
 
 root.innerHTML = `
@@ -416,7 +416,9 @@ function cardHTML(l, open) {
           <div class="pr-bcard-prods">${l.productos.map(p => `<a href="https://www.ebtools.com.ar/producto?id=${p.id}" target="_blank" rel="noopener" title="${esc(p.name)}"><img src="${esc(p.img)}" alt="" loading="lazy"><span>${esc(p.name)}</span></a>`).join('') || '<span class="pr-muted sm">Ninguno</span>'}</div>
         </div>
       </div>
-      <div class="pr-mini-h">Notas</div>
+      <div class="pr-mini-h">Qué pasó con esta empresa <button class="pr-btn ghost sm" data-anotar="${l.id}">Anotar contacto</button></div>
+      <div data-hist="${l.id}">${skel('rows')}</div>
+      <div class="pr-mini-h">Notas tuyas</div>
       <textarea class="pr-in" data-notes="${l.id}" rows="2" placeholder="Qué hablaste, con quién, cuándo volver a llamar…">${esc(l.notes || '')}</textarea>
       <div class="pr-row wrap">
         <button class="pr-btn ghost sm" data-savenotes="${l.id}">Guardar notas</button>
@@ -507,6 +509,7 @@ function drawBoard() {
     AG.page = Number(b.dataset.pg); AG.open = null; loadBoard(true);
     $('#ag-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
+  if (AG.open) pintarHistorial($('#pr-view'));
 }
 
 const findLead = id => (AG.data ? AG.data.items.find(l => String(l.id) === String(id)) : null);
@@ -544,12 +547,20 @@ function bindBoard() {
     if (mv) return moveCard(mv.dataset.mid, mv.dataset.move);
     const sv = e.target.closest('[data-savenotes]');
     if (sv) { const l = findLead(sv.dataset.savenotes); l.notes = $(`[data-notes="${l.id}"]`).value; await api('agenda_set', { id: l.id, notes: l.notes }); return toast('Notas guardadas'); }
+    const an = e.target.closest('[data-anotar]');
+    if (an) return anotarContacto(findLead(an.dataset.anotar), '', () => { loadBoard(); });
     const full = e.target.closest('[data-full]');
     if (full) return openLead(full.dataset.full);
     const mai = e.target.closest('[data-mailai]');
     if (mai) { mai.disabled = true; mai.querySelector('span').textContent = 'Escribiendo…'; try { const r = await api('draft_now', { id: mai.dataset.mailai }); openEmail(r.email.id); } finally { mai.disabled = false; mai.querySelector('span').textContent = 'Mail con IA'; } return; }
-    if (e.target.closest('a')) {
-      if (e.target.closest('.pr-bcard-actions') && (AG.col === 'sugeridos' || AG.col === 'agenda')) setTimeout(() => toast('¿Ya lo contactaste? Arrastralo a "Contactados" para llevar la cuenta.'), 900);
+    const lk = e.target.closest('a');
+    if (lk) {
+      const canal = lk.closest('.pr-bcard-actions') && (/wa\.me|whatsapp/.test(lk.href) ? 'whatsapp' : lk.protocol === 'tel:' ? 'llamada' : '');
+      if (canal) {
+        const lead = findLead(lk.closest('[data-id]').dataset.id), texto = canal === 'whatsapp' ? (new URL(lk.href).searchParams.get('text') || '') : '';
+        api('registro_toque', { id: lead.id, canal, texto }, true).catch(() => {});
+        setTimeout(() => anotarContacto(lead, canal, () => { loadBoard(); }, texto), 900);
+      }
       return;
     }
     const tg = e.target.closest('[data-toggle]');
@@ -722,12 +733,39 @@ function batchLoad(m, { items, size, msg, who, send, done, okLabel }) {
 }
 
 // ---------------------------------------------------------------- Buscar
+// Los rubros que el bot busca solo: cada uno con sus búsquedas y los productos que mejor le van.
+const RB = { d: null, open: null };
+function drawRubros() {
+  const el = $('#rb'); if (!el || !RB.d) return;
+  const rs = RB.d.rubros, on = rs.filter(r => r.activo), max = Math.max(1, ...rs.map(r => r.ok));
+  el.innerHTML = `<div class="pr-row between wrap" style="margin-top:0"><div><h3 style="margin:0">A quién busca el bot solo</h3>
+      <p class="pr-muted sm" style="margin:4px 0 0">${fmtN(on.length)} rubros y ${fmtN(on.reduce((a, r) => a + r.buscar.length, 0))} búsquedas prendidas. Prueba todas y repite más las que mejor rinden.</p></div>
+      <form class="pr-rb-add" id="rb-add"><input class="pr-in" id="rb-t" maxlength="200" placeholder="Tirá un rubro: sushi, heladerías…" aria-label="Rubro nuevo"><button class="pr-btn">Sumar</button></form></div>
+    <div class="pr-rb-g">${rs.map(r => { const op = RB.open === r.rubro; return `<article class="pr-rb ${r.activo ? '' : 'off'} ${op ? 'open' : ''}">
+      <div class="pr-rb-h"><button class="pr-rb-t" data-rb="${esc(r.rubro)}" aria-expanded="${op}"><b>${esc(r.rubro)}</b><small>${plural(r.buscar.length, 'búsqueda')} · ${r.n ? `${plural(r.ok, 'cliente')} con mail` : 'todavía sin probar'}</small></button>
+        <label class="pr-switch"><input type="checkbox" data-rbon="${esc(r.rubro)}" ${r.activo ? 'checked' : ''} aria-label="Buscar ${esc(r.rubro)}"><span></span></label></div>
+      <div class="pr-rb-p">${r.productos.slice(0, op ? 8 : 5).map(p => `<img src="${esc(p.img || '')}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy" onerror="this.remove()">`).join('') || '<span class="pr-muted sm">La IA elige los productos empresa por empresa</span>'}</div>
+      <div class="pr-load-bar sm quiet"><i style="width:${r.ok / max * 100}%"></i></div>
+      ${op ? `<ul>${r.buscar.map(q => `<li><span>${esc(q.q)}${q.zona ? ` <em>${esc(q.zona)}</em>` : ''}</span><b>${q.n ? `${fmtN(q.ok)} de ${plural(q.n, 'vez', 'veces')}` : '—'}</b></li>`).join('')}</ul>
+        <p class="pr-muted sm">Le recomienda: ${esc(r.productos.map(p => p.name).join(', ') || 'lo que la IA vea en su web')}.</p>${r.propio ? `<button class="pr-btn ghost sm" data-rbdel="${esc(r.rubro)}">Borrar rubro</button>` : ''}` : ''}</article>`; }).join('')}</div>`;
+  $('#rb-add').addEventListener('submit', async e => {
+    e.preventDefault(); const t = $('#rb-t').value.trim(); if (!t) return;
+    const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Pensando…';
+    try { RB.d = await api('rubro_agregar', { texto: t }); RB.open = RB.d.nuevo; toast(`Listo, ya busca ${RB.d.nuevo}`); drawRubros(); } catch (_) { b.disabled = false; b.textContent = 'Sumar'; }
+  });
+  $$('[data-rb]', el).forEach(b => b.addEventListener('click', () => { RB.open = RB.open === b.dataset.rb ? null : b.dataset.rb; drawRubros(); }));
+  $$('[data-rbon]', el).forEach(c => c.addEventListener('change', async () => { RB.d = await api('rubro_cambiar', { rubro: c.dataset.rbon, activo: c.checked }); drawRubros(); }));
+  $$('[data-rbdel]', el).forEach(b => b.addEventListener('click', async () => { if (await confirmBox('Borrar rubro', 'Deja de buscar ese tipo de empresas. Las que ya encontró quedan.', 'Borrar', true)) { RB.d = await api('rubro_cambiar', { rubro: b.dataset.rbdel, borrar: true }); drawRubros(); } }));
+}
 VIEWS.buscar = async () => {
+  api('rubros').then(d => { RB.d = d; drawRubros(); }).catch(e => { const el = $('#rb'); if (el) el.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; });
   const st = S.status || await refreshStatus();
   await loadProducts();
   const b = st.settings.busqueda, sug = S.suggestion;
   const hasG = st.keys.google;
   $('#pr-view').innerHTML = `
+    <section class="pr-card" id="rb">${skel('rows')}</section>
+    <h3 class="pr-sec">Hacer una búsqueda puntual</h3>
     <div class="pr-grid2 wide-left">
       <div class="pr-card">
         <h3>1. ¿Qué clientes buscás?</h3>
@@ -1026,6 +1064,8 @@ async function openLead(id) {
             : `<p class="pr-muted">Todavía no se analizó.${l.last_error ? ' Último error: ' + esc(l.last_error) : ''}</p>`}
         </div>
       </div>
+      <div class="pr-row between" style="margin:18px 0 8px"><h4 style="margin:0">Historial</h4><button class="pr-btn ghost sm" id="pr-l-anotar">Anotar contacto</button></div>
+      <div data-hist="${l.id}">${skel('rows')}</div>
       <h4>Mails</h4>
       ${l.emails_list.length ? `<table class="pr-table compact"><tbody>${l.emails_list.map(e => `<tr><td>${badge(ESTADO_MAIL, e.status)} ${e.kind === 'seguimiento' ? '<span class="pr-badge gray">seguimiento</span>' : ''}</td><td>${esc(e.subject)}</td><td class="pr-muted sm">${fmtDate(e.sent_at || e.created_at)}</td><td class="r"><button class="pr-btn ghost sm" data-em="${e.id}">Abrir</button></td></tr>`).join('')}</tbody></table>` : '<p class="pr-muted">Ninguno todavía.</p>'}
       <div class="pr-row end wrap sticky">
@@ -1034,6 +1074,8 @@ async function openLead(id) {
         <button class="pr-btn" id="pr-l-draft" ${l.do_not_contact ? 'disabled' : ''}>Generar mail con IA</button>
       </div>`;
     $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { notes: $('#pr-l-notes', m.el).value, email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
+    pintarHistorial(m.el);
+    $('#pr-l-anotar', m.el).addEventListener('click', () => anotarContacto(l, '', () => draw()));
     const lc = $('#pr-l-contacto', m.el);
     lc && lc.addEventListener('click', async () => { const r = await api('contacto', { id }), h = r.hallado; toast(h.email ? 'Encontré su mail' : h.phone ? 'No publica su mail, pero encontré el teléfono' : 'No tiene el mail publicado'); draw(); });
     $('#pr-l-dnc', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { do_not_contact: !l.do_not_contact } }); draw(); });
@@ -1396,6 +1438,108 @@ async function simHist() {
   const c = $('#h-clear');
   c && c.addEventListener('click', async () => { if (await confirmBox('Borrar pruebas', 'Se borran todas las empresas y mails del simulador.', 'Borrar', true)) { await api('sim_clear'); simHist(); } });
 }
+
+// ---------------------------------------------------------------- Registro
+const HECHO = {
+  mail: ['Le escribí', 'mail'], seguimiento: ['Le volví a escribir', 'mail'], mano: ['Mail escrito a mano', 'mail'], gmail: ['Mail desde Gmail', 'mail'],
+  respuesta: ['Respondió', 'ellos'], auto: ['Respuesta automática', 'gris'], baja: ['Pidió la baja', 'mal'], rebote: ['El mail rebotó', 'mal'], web: ['Entró a la web', 'web'],
+  whatsapp: ['WhatsApp', 'wa'], llamada: ['Llamada', 'tel'], visita: ['Visita', 'tel'], nota: ['Nota', 'gris'], abrio: ['Se abrió el contacto', 'gris'],
+};
+const RESULT = { hable: 'Hablé con ellos', interesa: 'Le interesa', no_interesa: 'No le interesa', no_atendio: 'No contestó', despues: 'Volver a llamar' };
+const INTERES = { alto: ['Interés alto', 'green'], medio: ['Interés medio', 'blue'], bajo: ['Interés bajo', 'gray'], ninguno: ['Sin interés', 'red'] };
+const REG = { dias: 30, grupo: '', q: '', page: 1, corte: 'canal', d: null };
+const horaDe = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' });
+const diaDe = iso => new Date(iso).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
+
+/** Un renglón: qué pasó, la nota, y abajo el texto original con su comprobante. */
+function hechoHTML(e, conEmpresa) {
+  const h = e.hecho, n = e.nota || {}, d = h.datos || {}, [tit, cls] = HECHO[h.tipo] || [h.tipo, 'gris'];
+  const quien = h.quien === 'bot' ? (BOT || 'el bot') : h.quien === 'vos' ? 'vos' : '';
+  const prueba = [d.message_id && `ID en Gmail: ${d.message_id}`, `Renglón ${e.id}`, `Huella ${String(e.huella).slice(0, 12)}`].filter(Boolean).join(' · ');
+  return `<li class="k-${cls}"><time>${horaDe(h.at)}</time><div class="pr-h-c">
+    <div class="pr-h-t">${conEmpresa ? `<button class="pr-h-e" data-lead="${h.lead_id}">${esc(h.empresa)}</button>` : `<b>${esc(diaDe(h.at))}</b>`}<span class="pr-h-k">${tit}${quien ? ` · ${esc(quien)}` : ''}</span>${n.interes ? badge(INTERES, n.interes) : ''}${d.resultado ? `<span class="pr-badge blue">${esc(RESULT[d.resultado] || d.resultado)}</span>` : ''}</div>
+    <p>${n.texto ? esc(n.texto) : h.texto ? '<span class="pr-muted">Todavía sin resumir. Abajo está el texto completo.</span>' : ''}</p>
+    ${n.pide || n.proximo ? `<p class="pr-h-x">${n.pide ? `<b>Pidió:</b> ${esc(n.pide)}` : ''}${n.pide && n.proximo ? '<br>' : ''}${n.proximo ? `<b>Sigue:</b> ${esc(n.proximo)}` : ''}</p>` : ''}
+    <details><summary>${h.texto ? 'Ver el texto original' : 'Ver comprobante'}</summary>${h.asunto ? `<b>${esc(h.asunto)}</b>` : ''}${h.texto ? `<div class="pr-h-o">${esc(h.texto)}</div>` : ''}<small>${esc(prueba)}</small></details></div></li>`;
+}
+async function pintarHistorial(el) {
+  const box = $('[data-hist]', el || root); if (!box) return;
+  try {
+    const r = await api('registro', { lead_id: box.dataset.hist }, true);
+    box.innerHTML = r.items.length ? `<ol class="pr-hist">${r.items.map(e => hechoHTML(e)).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hubo contacto. Cuando le escriban o conteste, queda anotado acá solo.</p>';
+  } catch (e) { box.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
+}
+/** Lo que hiciste vos. Se abre sola después de tocar WhatsApp o Llamar. */
+function anotarContacto(lead, canal, listo, texto) {
+  if (!lead) return;
+  const opt = (name, o, sel) => Object.entries(o).map(([k, l]) => `<label class="pr-opt"><input type="radio" name="${name}" value="${k}" ${k === sel ? 'checked' : ''}><span>${l}</span></label>`).join('');
+  const m = modal(`¿Qué pasó con ${lead.name}?`, `
+    <div class="pr-mini-h">Cómo fue</div><div class="pr-opts">${opt('an-c', { whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita', nota: 'Solo una nota' }, canal || 'whatsapp')}</div>
+    <div class="pr-mini-h">Cómo terminó</div><div class="pr-opts">${opt('an-r', Object.assign({ '': 'Le escribí, espero respuesta' }, RESULT), '')}</div>
+    <label class="pr-label">Qué le dijiste o qué te dijo<textarea class="pr-in" id="an-t" rows="3" placeholder="Hablé con Juan, de compras. Quiere precio de la eléctrica.">${esc(texto || '')}</textarea></label>
+    <div class="pr-row end"><button class="pr-btn ghost" id="an-no">No lo contacté</button><button class="pr-btn" id="an-ok">Guardar en el registro</button></div>`);
+  $('#an-no', m.el).addEventListener('click', () => m.close());
+  $('#an-ok', m.el).addEventListener('click', async e => {
+    const v = n => { const x = m.el.querySelector(`[name="${n}"]:checked`); return x ? x.value : ''; }, c = v('an-c');
+    const t = $('#an-t', m.el).value.trim(), r = c === 'nota' ? '' : v('an-r');
+    if (!t && !r) return toast('Contá qué pasó, aunque sea en una línea', 'err');
+    e.target.disabled = true;
+    try { await api('registro_anotar', { id: lead.id, canal: c, resultado: r, texto: t }); m.close(); toast('Anotado'); listo && listo(); } catch (_) { e.target.disabled = false; }
+  });
+}
+const verifHTML = v => {
+  if (!v) return '<span class="pr-muted sm">Todavía no se verificó.</span>';
+  const g = v.gmail, bien = v.ok && (!g || !g.faltan.length);
+  return `<div class="pr-verif ${bien ? 'ok' : 'mal'}"><b>${bien ? 'Registro verificado' : 'Hay algo para mirar'}</b><span>${plural(v.renglones, 'renglón', 'renglones')} sin cambios${v.problemas.length ? `, salvo ${v.problemas.length}` : ''}${g ? `. ${fmtN(g.estan)} de ${plural(g.mails, 'mail')} están en tus Enviados de Gmail` : ''}. ${fmtDate(v.at)}</span>
+    ${v.problemas.length || (g && g.faltan.length) ? `<ul>${v.problemas.map(p => `<li>${esc([p.empresa, p.por, p.id && `renglón ${p.id}`].filter(Boolean).join(' · '))}</li>`).join('')}${g ? g.faltan.map(x => `<li>${esc(x.empresa)} · el mail del ${fmtDate(x.at)} no aparece en Enviados</li>`).join('') : ''}</ul>` : ''}</div>`;
+};
+function drawCortes() {
+  const el = $('#rg-cortes'), m = REG.d && REG.d.metricas; if (!el || !m) return;
+  const DIM = { canal: 'Canal', rubro: 'Rubro', provincia: 'Provincia', dia: 'Día', hora: 'Hora', arranque: 'Cómo arranca el mail', largo: 'Largo' }, xs = m.cortes[REG.corte] || [];
+  el.innerHTML = `<h3>Quiénes contestan más</h3><div class="pr-seg">${Object.entries(DIM).map(([k, l]) => `<button data-c="${k}" class="${REG.corte === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+    ${xs.length ? `<div class="pr-corte">${xs.map(x => `<div><span>${esc(x.k)}</span><div class="pr-load-bar sm quiet"><i style="width:${x.ok / x.n * 100}%"></i></div><b>${Math.round(x.ok / x.n * 100)}%</b><small>${fmtN(x.ok)} de ${fmtN(x.n)}</small></div>`).join('')}</div>${m.pasos.contactadas < 30 ? '<p class="pr-muted sm">Con menos de 30 empresas contactadas, tomalo como una pista y no como una conclusión.</p>' : ''}` : '<p class="pr-muted sm">Cuando haya contactos en este período, acá vas a ver qué funciona mejor.</p>'}`;
+  $$('[data-c]', el).forEach(b => b.addEventListener('click', () => { REG.corte = b.dataset.c; drawCortes(); }));
+}
+function drawRegistro() {
+  const r = REG.d, el = $('#rg-list'); if (!el || !r) return;
+  const p = r.metricas.pasos, w = n => p.contactadas ? Math.max(n ? 3 : 0, n / p.contactadas * 100) : 0, pc = n => p.contactadas ? `${Math.round(n / p.contactadas * 100)}%` : '';
+  const paso = (k, l, n) => `<div class="pr-emb-p"><div><b>${fmtN(n)}</b><span>${l}</span><em>${k ? pc(n) : ''}</em></div><i style="width:${w(n)}%" class="e${k}"></i></div>`;
+  $('#rg-emb').innerHTML = `<h3>Del primer contacto al interés</h3><div class="pr-emb">${paso(0, 'empresas contactadas', p.contactadas)}${paso(1, 'entraron a la web', p.web)}${paso(2, 'respondieron', p.respondieron)}${paso(3, 'mostraron interés', p.interesadas)}</div>
+    <p class="pr-muted sm">${plural(r.metricas.mensajes, 'mensaje')} en total${r.metricas.demora_h != null ? `. La mitad contesta en menos de ${r.metricas.demora_h < 1 ? 'una hora' : plural(Math.round(r.metricas.demora_h), 'hora')}` : ''}. ${plural(p.bajas, 'baja')} y ${plural(p.rebotes, 'rebote')}.</p>`;
+  $('#rg-ver').innerHTML = verifHTML(r.verificado);
+  drawCortes();
+  let dia = '';
+  el.innerHTML = r.items.length ? r.items.map(e => { const d = diaDe(e.hecho.at), cab = d !== dia ? `${dia ? '</ol>' : ''}<h4 class="pr-h-d">${esc(d)}</h4><ol class="pr-hist">` : ''; dia = d; return cab + hechoHTML(e, true); }).join('') + '</ol>'
+    : `<div class="pr-empty">${REG.q || REG.grupo ? 'No hay nada con ese filtro.' : 'Todavía no hay contactos en este período. Cada mail, respuesta o llamada va a quedar anotado acá solo.'}</div>`;
+  $('#rg-pager').innerHTML = r.total > r.per ? pagerHTML(r.page, r.total, r.per, 'renglón').replace(/renglóns/g, 'renglones') : '';
+}
+async function loadRegistro() {
+  const el = $('#rg-list'); if (!el) return;
+  const seq = REG.seq = (REG.seq || 0) + 1;
+  if (REG.d) el.classList.add('dim'); else el.innerHTML = skel('rows');
+  try { const d = await api('registro', { dias: REG.dias, grupo: REG.grupo, q: REG.q, page: REG.page }); if (seq !== REG.seq) return; REG.d = d; drawRegistro(); }
+  catch (e) { if (seq === REG.seq) el.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
+  el.classList.remove('dim');
+}
+VIEWS.registro = async () => {
+  if (!S.status) await refreshStatus();
+  $('#pr-view').innerHTML = `
+    <div class="pr-row between wrap"><div class="pr-seg" id="rg-dias">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [0, 'Siempre']].map(([d, l]) => `<button data-d="${d}" class="${REG.dias === d ? 'active' : ''}">${l}</button>`).join('')}</div>
+      <span class="pr-row" style="margin:0"><button class="pr-btn ghost" id="rg-csv">Descargar planilla</button><button class="pr-btn" id="rg-check">Verificar</button></span></div>
+    <div id="rg-ver"></div>
+    <div class="pr-grid2"><div class="pr-card" id="rg-emb">${skel('rows')}</div><div class="pr-card" id="rg-cortes">${skel('rows')}</div></div>
+    <div class="pr-card"><div class="pr-row between wrap" style="margin-top:0"><div class="pr-seg" id="rg-g" style="margin:0">${[['', 'Todo'], ['mails', 'Mails'], ['respuestas', 'Respuestas'], ['vos', 'Lo que hiciste vos'], ['web', 'Visitas a la web'], ['problemas', 'Problemas']].map(([k, l]) => `<button data-g="${k}" class="${REG.grupo === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+      <input class="pr-in" id="rg-q" type="search" placeholder="Buscar empresa o palabra" value="${esc(REG.q)}" aria-label="Buscar en el registro" style="max-width:260px;margin:0"></div>
+      <div id="rg-list"></div><div id="rg-pager"></div></div>`;
+  $$('#rg-dias button').forEach(b => b.addEventListener('click', () => { REG.dias = Number(b.dataset.d); REG.page = 1; rerender('registro'); }));
+  $$('#rg-g button').forEach(b => b.addEventListener('click', () => { REG.grupo = b.dataset.g; REG.page = 1; $$('#rg-g button').forEach(x => x.classList.toggle('active', x === b)); loadRegistro(); }));
+  let t; $('#rg-q').addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { REG.q = e.target.value.trim(); REG.page = 1; loadRegistro(); }, 350); });
+  $('#rg-csv').addEventListener('click', async () => { const r = await api('registro_export', { dias: REG.dias }); download('registro-de-contactos.csv', r.csv, 'text/csv'); });
+  $('#rg-check').addEventListener('click', async () => { const r = await api('registro_verificar'); if (REG.d) REG.d.verificado = r.verificado; $('#rg-ver').innerHTML = verifHTML(r.verificado); });
+  $('#rg-pager').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (b && !b.disabled) { REG.page = Number(b.dataset.pg); loadRegistro(); $('#rg-g').scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
+  $('#rg-list').addEventListener('click', e => { const b = e.target.closest('[data-lead]'); if (b) openLead(b.dataset.lead); });
+  await loadRegistro();
+};
 
 // ---------------------------------------------------------------- Estadísticas
 VIEWS.estadisticas = async () => {

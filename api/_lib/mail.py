@@ -8,13 +8,13 @@ import imaplib
 import re
 import smtplib
 import ssl
-from datetime import timedelta
+from datetime import timedelta, timezone
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import ai, catalog, cerebro, contactos, emailbuild, http, leads, ritmo, store
+from . import ai, catalog, cerebro, contactos, emailbuild, http, leads, registro, ritmo, store
 from .config import (con_nombre, CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -97,7 +97,9 @@ def build_message(lead, em, s, to_addr=None):
     msg["Message-ID"] = make_msgid(domain=SMTP_USER.split("@")[-1] or "mail.local")
     if em.get("ref"):  # el segundo mail va en el mismo hilo que el primero
         msg["In-Reply-To"] = msg["References"] = em["ref"]
-    msg["List-Unsubscribe"] = "<mailto:%s?subject=BAJA>" % SMTP_USER
+    # Marca propia para reconocerlos después en Enviados. Cómo darse de baja va escrito en el mail; el encabezado de lista
+    # (List-Unsubscribe) es para envíos masivos y a este volumen solo sirve para que lo tomen por publicidad.
+    msg["X-Contacto"] = str(em.get("kind") or "libre")
     return msg
 
 
@@ -105,9 +107,13 @@ def send_custom(lead, em, s, to):
     """Mail escrito a mano desde el panel. No toca la agenda ni cuenta para el envío automático."""
     if not configured():
         raise RuntimeError("Todavía no conectaste el mail (faltan SMTP_USER y SMTP_PASS en Vercel).")
+    out = []
     with _smtp() as smtp:
         for t in to:
-            smtp.send_message(build_message(lead, em, s, to_addr=t))
+            msg = build_message(lead, em, s, to_addr=t)
+            smtp.send_message(msg)
+            out.append((t, msg["Message-ID"]))
+    return out
 
 
 def send_email(email_id, s, test_to=None):
@@ -145,6 +151,10 @@ def send_email(email_id, s, test_to=None):
     store.update_id("pr_emails", em["id"], {"status": "enviado", "sent_at": store.now_iso(), "to_addr": to, "message_id": msg["Message-ID"], "error": None})
     store.update_id("pr_leads", lead["id"], {"status": "contactado", "contacted_at": store.now_iso(),
                                              "agenda": "contactado" if lead.get("agenda") != "no" else "no"})
+    try:
+        registro.mail_enviado(lead, dict(em, to_addr=to, sent_at=store.now_iso(), message_id=msg["Message-ID"]))
+    except Exception as e:  # el mail ya salió: completar() lo anota en la próxima vuelta
+        store.log("No pude anotar en el registro: %s" % str(e)[:150], "warn")
     store.log("Le escribí a %s" % lead["name"] if em["kind"] != "seguimiento" else "Le volví a escribir a %s" % lead["name"])
     return {"ok": True}
 
@@ -154,9 +164,54 @@ def _hdr(msg, name):
     return " ".join(str(email.header.make_header(email.header.decode_header(msg.get(name, "")))).split())
 
 
+def _enviados(m):
+    """Abre la carpeta Enviados, se llame como se llame en cada idioma."""
+    box = "Sent"
+    for line in m.list()[1] or []:
+        g = re.match(rb'\(([^)]*)\) (?:"[^"]*"|NIL) (.+)$', line or b"")
+        if g and b"\\Sent" in g.group(1):
+            box = g.group(2).decode("ascii", "ignore")
+    return m.select(box, readonly=True)[0] == "OK"
+
+
+def _nuestro(h):
+    return bool(h.get("X-Contacto")) or "BAJA" in (h.get("List-Unsubscribe") or "")
+
+
+def _cabeceras(m, ids, campos):
+    """Encabezados de muchos mails en un solo pedido: {número: mensaje}"""
+    if not ids:
+        return {}
+    _, parts = m.fetch(b",".join(ids), "(BODY.PEEK[HEADER.FIELDS (%s)])" % campos)
+    return {p[0].split()[0]: email.message_from_bytes(p[1]) for p in parts if isinstance(p, tuple)}
+
+
+def _fecha(msg):
+    try:
+        return email.utils.parsedate_to_datetime(msg["Date"]).astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (TypeError, ValueError):
+        return store.now_iso()
+
+
+def enviados_ids(days=90):
+    """Los Message-ID que figuran en Enviados de los mails que mandó esta herramienta: la prueba de que salieron."""
+    since = store.local_now() - timedelta(days=days)
+    m = imaplib.IMAP4_SSL(IMAP_HOST, 993, timeout=25)
+    try:
+        m.login(SMTP_USER, SMTP_PASS)
+        ids = m.search(None, "SINCE", since.strftime("%d-%b-%Y"))[1][0].split() if _enviados(m) else []
+        out = {(h.get("Message-ID") or "").strip() for h in _cabeceras(m, ids[-2000:], "MESSAGE-ID").values()}
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass
+    return {"ids": out, "desde": store.ago_iso(days=days)}
+
+
 def delivery_report(days=2):
     """Qué pasó con los últimos mails: cuáles figuran en Enviados y cuáles rebotaron (y por qué).
-    De la casilla solo mira los que mandó esta herramienta (llevan el aviso de BAJA) y los avisos de rebote a esas direcciones."""
+    De la casilla solo mira los que mandó esta herramienta (llevan la marca X-Contacto) y los avisos de rebote a esas direcciones."""
     if not configured():
         raise RuntimeError("Todavía no conectaste el mail (faltan SMTP_USER y SMTP_PASS en Vercel).")
     since = (store.local_now() - timedelta(days=days)).strftime("%d-%b-%Y")
@@ -164,16 +219,10 @@ def delivery_report(days=2):
     m = imaplib.IMAP4_SSL(IMAP_HOST, 993, timeout=25)
     try:
         m.login(SMTP_USER, SMTP_PASS)
-        box = "Sent"
-        for line in m.list()[1] or []:
-            g = re.match(rb'\(([^)]*)\) (?:"[^"]*"|NIL) (.+)$', line or b"")
-            if g and b"\\Sent" in g.group(1):
-                box = g.group(2).decode("ascii", "ignore")
-        if m.select(box, readonly=True)[0] == "OK":
-            _, data = m.search(None, "SINCE", since, "HEADER", "List-Unsubscribe", "BAJA")
-            for i in (data[0] or b"").split()[-25:]:
-                _, parts = m.fetch(i, "(BODY.PEEK[HEADER.FIELDS (TO SUBJECT DATE)])")
-                msg = email.message_from_bytes(b"".join(p[1] for p in parts if isinstance(p, tuple)))
+        if _enviados(m):
+            _, data = m.search(None, "SINCE", since)
+            nuestros = [x for x in _cabeceras(m, (data[0] or b"").split()[-300:], "TO SUBJECT DATE LIST-UNSUBSCRIBE X-CONTACTO").values() if _nuestro(x)]
+            for msg in nuestros[-25:]:
                 d = email.utils.parsedate_to_datetime(msg["Date"]) if msg.get("Date") else None
                 sent.append({"to": parseaddr(msg.get("To", ""))[1].lower(), "subject": _hdr(msg, "Subject"), "at": d.isoformat() if d else None})
         mine = {x["to"] for x in sent}
@@ -229,45 +278,60 @@ def check_replies(days=10):
     if not by_addr:
         return {"checked": 0}
     since = (store.local_now() - timedelta(days=days)).strftime("%d-%b-%Y")
-    found = []
+    vistos = {e["hecho"].get("ref") for e in registro._todas()}
+    found, propios = [], []
     m = imaplib.IMAP4_SSL(IMAP_HOST, 993, timeout=30)
+    cuerpo = lambda i: email.message_from_bytes(b"".join(p[1] for p in m.fetch(i, "(BODY.PEEK[]<0.60000>)")[1] if isinstance(p, tuple)))
     try:
         m.login(SMTP_USER, SMTP_PASS)
         m.select("INBOX", readonly=True)
         _, data = m.search(None, "SINCE", since)
-        for i in (data[0] or b"").split()[-300:]:
-            _, parts = m.fetch(i, "(BODY.PEEK[HEADER.FIELDS (FROM IN-REPLY-TO REFERENCES)])")
-            head = email.message_from_bytes(b"".join(p[1] for p in parts if isinstance(p, tuple)))
+        for i, head in _cabeceras(m, (data[0] or b"").split()[-300:], "FROM IN-REPLY-TO REFERENCES MESSAGE-ID").items():
             addr = parseaddr(head.get("From", ""))[1].lower()
             if addr == SMTP_USER.lower() or re.match(r"mailer-daemon|postmaster", addr):
                 continue
             refs = re.findall(r"<[^>]+>", "%s %s" % (head.get("In-Reply-To", ""), head.get("References", "")))
             lead_id = next((by_id[x] for x in refs if x in by_id), None) or by_addr.get(addr)  # también si contesta otra persona de la empresa
-            if lead_id:
-                _, parts = m.fetch(i, "(BODY.PEEK[]<0.60000>)")
-                found.append((lead_id, email.message_from_bytes(b"".join(p[1] for p in parts if isinstance(p, tuple)))))
+            mid = "resp:" + (head.get("Message-ID") or "%s %s" % (addr, i.decode())).strip()
+            if lead_id and mid not in vistos:
+                found.append((lead_id, mid, addr, cuerpo(i)))
+        # lo que les contestaste vos a mano desde Gmail: solo mira a quién va, y abre únicamente los que son para empresas ya contactadas
+        if _enviados(m):
+            _, data = m.search(None, "SINCE", since)
+            for i, head in _cabeceras(m, (data[0] or b"").split()[-300:], "TO MESSAGE-ID LIST-UNSUBSCRIBE X-CONTACTO").items():
+                to, mid = parseaddr(head.get("To", ""))[1].lower(), "gmail:" + (head.get("Message-ID") or "").strip()
+                if to in by_addr and not _nuestro(head) and mid != "gmail:" and mid not in vistos:
+                    propios.append((by_addr[to], mid, to, cuerpo(i)))
     finally:
         try:
             m.logout()
         except Exception:
             pass
     news = 0
-    for lead_id, msg in found:
+    for lead_id, ref, addr, msg in found:
         lead = store.one("pr_leads", [("id", "eq", lead_id)])
-        if not lead or lead["status"] in ("respondio", "baja"):
+        if not lead:
             continue
         subj, body = _hdr(msg, "Subject"), texto_respuesta(msg)
+        dato = dict(at=_fecha(msg), asunto=subj, texto=body, de=addr, message_id=ref[5:])
         if (msg.get("Auto-Submitted") or "no").lower() != "no" or msg.get("X-Autoreply") or AUTO.search(subj + " " + body[:200]):
+            registro.intentar(lead, "auto", "empresa", ref, nota="Contestó un mensaje automático.", **dato)
             continue
         baja = bool(PIDE_BAJA.search(body[:600]) or re.match(r"\W*(?:re:\s*)?baja\W*$", subj, re.I))
-        nota = "%s (%s): %s" % ("Pidió la baja" if baja else "Respondió", store.local_now().strftime("%d/%m"), body[:500] or subj)
-        store.update_id("pr_leads", lead_id, {"status": "baja" if baja else "respondio", "replied_at": store.now_iso(),
-                                               "notes": ((lead.get("notes") or "") + "\n" + nota).strip(),
-                                               "do_not_contact": True if baja else lead.get("do_not_contact")})
-        store.update("pr_emails", [("lead_id", "eq", lead_id), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
+        primera = lead["status"] not in ("respondio", "baja")
+        if primera or (baja and lead["status"] != "baja"):
+            store.update_id("pr_leads", lead_id, {"status": "baja" if baja else "respondio", "replied_at": lead.get("replied_at") or store.now_iso(),
+                                                  "do_not_contact": True if baja else lead.get("do_not_contact")})
+            store.update("pr_emails", [("lead_id", "eq", lead_id), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
+        # se anota al final: si algo de arriba falla, en la próxima vuelta se vuelve a procesar entera
+        registro.intentar(lead, "baja" if baja else "respuesta", "empresa", ref, nota="Pidió no recibir más mails." if baja else None, **dato)
         news += 1
-        store.log("%s pidió no recibir más mails" % lead["name"] if baja else "¡%s respondió! %s" % (lead["name"], body[:120]))
+        store.log("%s pidió no recibir más mails" % lead["name"] if baja else ("¡%s respondió! %s" if primera else "%s volvió a escribir: %s") % (lead["name"], body[:120]))
         notify(("🚫 %s pidió la BAJA" if baja else "📩 %s respondió tu mail: %s") % ((lead["name"],) if baja else (lead["name"], subj)))
+    for lead_id, ref, to, msg in propios:
+        lead = store.one("pr_leads", [("id", "eq", lead_id)])
+        if lead:
+            registro.intentar(lead, "gmail", "vos", ref, at=_fecha(msg), asunto=_hdr(msg, "Subject"), texto=texto_respuesta(msg), para=to, message_id=ref[6:])
     return {"checked": len(found), "nuevas": news}
 
 
@@ -298,6 +362,10 @@ def _health(s):
     for to, why in bad.items():
         store.update("pr_emails", [("to_addr", "eq", to), ("status", "eq", "enviado")], {"error": "Rebotó: " + why})
         store.update("pr_leads", [("email", "eq", to)], {"last_error": "El mail rebotó: " + why})
+        for em in store.select("pr_emails", [("to_addr", "eq", to), ("status", "eq", "enviado")], limit=5):
+            lead = store.one("pr_leads", [("id", "eq", em["lead_id"])])
+            if lead:
+                registro.intentar(lead, "rebote", "empresa", "rebote:%s" % em["id"], asunto=em["subject"], texto=why, para=to, nota="El mail no llegó: la casilla lo rechazó.")
     if len(bad) >= 2 and len(bad) / len({x["to"] for x in rep}) >= 0.15:
         store.set_kv("campania_frenada", "Rebotaron %s mails de los últimos %s." % (len(bad), len({x["to"] for x in rep})))
         store.log("Campaña frenada sola: demasiados rebotes", "error")

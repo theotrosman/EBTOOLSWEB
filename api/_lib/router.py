@@ -4,9 +4,10 @@ import csv
 import io
 import json
 import re
+import secrets
 from pathlib import Path
 
-from . import ai, auth, catalog, contactos, emailbuild, leads, sources, stats, store, tasks
+from . import ai, auth, catalog, cerebro, contactos, emailbuild, leads, registro, rubros, sources, stats, store, tasks
 from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -363,6 +364,102 @@ def a_contactos_buscar(b, s):
     return {"en_cola": tasks.contactos_step(s, min(max(_int(b.get("n"), 40), 1), contactos.POR_DIA))}
 
 
+def a_registro(b, s):
+    """Todo lo que pasó, del más nuevo al más viejo. Con lead_id, solo lo de esa empresa."""
+    if b.get("lead_id"):
+        evs = sorted(registro.de_empresa(_int(b["lead_id"])), key=lambda e: (e["hecho"].get("at") or "", e["id"]), reverse=True)
+        return {"items": evs, "total": len(evs)}
+    if _int(b.get("page"), 1) == 1:
+        try:
+            registro.completar()
+        except Exception as e:
+            store.log("Registro: %s" % str(e)[:150], "warn")
+    return registro.listar(_int(b.get("dias"), 30), str(b.get("grupo") or ""), str(b.get("q") or "").strip(), max(_int(b.get("page"), 1), 1))
+
+
+def a_registro_anotar(b, s):
+    """Lo que hiciste vos: WhatsApp, llamada, visita o una nota suelta."""
+    lead, canal, res = _lead(b.get("id")), b.get("canal"), b.get("resultado") or None
+    texto = (b.get("texto") or "").strip()[:4000]
+    if canal not in ("whatsapp", "llamada", "visita", "nota") or (res and res not in registro.RESULTADOS):
+        raise ApiError(400, "Elegí cómo fue el contacto.")
+    if not texto and not res:
+        raise ApiError(400, "Contá qué pasó, aunque sea en una línea.")
+    ev = registro.anotar(lead, canal, "vos", "vos:%s:%s" % (store.now_iso(), secrets.token_hex(4)), texto=texto, resultado=res,
+                         nota=None if texto else registro.RESULTADOS[res] + ".")
+    if canal != "nota":
+        f = {"agenda": "contactado"} if lead.get("agenda") != "no" else {}
+        if lead.get("status") not in ("respondio", "baja"):
+            f["status"] = "contactado" if res in (None, "no_atendio") else "respondio"
+            f["contacted_at" if f["status"] == "contactado" else "replied_at"] = store.now_iso()
+        if res in ("hable", "interesa", "no_interesa", "despues"):  # ya están hablando con vos: que no le caiga además un mail automático
+            store.update("pr_emails", [("lead_id", "eq", lead["id"]), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
+        if f:
+            store.update_id("pr_leads", lead["id"], f)
+    if texto:
+        try:
+            registro.poner_notas(3)
+        except Exception:
+            pass  # sin cupo de IA la nota se escribe en la próxima vuelta
+    return a_registro({"lead_id": lead["id"]}, s) if ev else {"items": [], "total": 0}
+
+
+def a_registro_toque(b, s):
+    """Tocaste WhatsApp o Llamar desde el panel. No prueba que hayas hablado: por eso no cuenta como contacto."""
+    lead, canal = _lead(b.get("id")), "WhatsApp" if b.get("canal") == "whatsapp" else "Llamada"
+    registro.intentar(lead, "abrio", "vos", "abrio:%s:%s" % (canal, store.now_iso()[:15]), texto=str(b.get("texto") or "")[:1000], canal=canal,
+                      nota="Abriste WhatsApp con un mensaje listo." if canal == "WhatsApp" else "Tocaste Llamar.")
+    return {"ok": True}
+
+
+def a_registro_verificar(b, s):
+    gmail = None
+    if mail and mail.configured():
+        registro.completar()
+        gmail = mail.enviados_ids()
+    return {"verificado": registro.verificar(gmail)}
+
+
+def a_registro_export(b, s):
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(registro.COLUMNAS)
+    for f in registro.filas(_int(b.get("dias"), 0)):
+        w.writerow([registro.limpiar_celda(x) for x in f])
+    return {"csv": "\ufeff" + out.getvalue()}
+
+
+def a_rubros(b, s):
+    """Los rubros que busca solo, con lo que rindió cada uno."""
+    rend = cerebro.rendimiento(s)
+    out = []
+    for r in rubros.todos():
+        xs = [rend.get(q) or {"n": 0, "ok": 0} for q, _ in r["buscar"]]
+        out.append({"rubro": r["rubro"], "activo": r["activo"], "propio": bool(r.get("propio")), "n": sum(x["n"] for x in xs), "ok": sum(x["ok"] for x in xs),
+                    "buscar": [{"q": q, "zona": z, "n": x["n"], "ok": x["ok"]} for (q, z), x in zip(r["buscar"], xs)],
+                    "productos": [{"id": p["id"], "name": p["name"], "img": p.get("img")} for p in rubros.productos(r, por_linea=2, tope=8)]})
+    return {"rubros": out}
+
+
+def a_rubro_agregar(b, s):
+    t = (b.get("texto") or "").strip()
+    if len(t) < 3:
+        raise ApiError(400, "Escribí qué tipo de empresa querés buscar.")
+    try:
+        r = rubros.agregar(t, s)
+    except ValueError as e:
+        raise ApiError(400, str(e))
+    return dict(a_rubros(b, s), nuevo=r["rubro"])
+
+
+def a_rubro_cambiar(b, s):
+    if b.get("borrar"):
+        rubros.borrar(b.get("rubro"))
+    else:
+        rubros.prender(b.get("rubro"), bool(b.get("activo")))
+    return a_rubros(b, s)
+
+
 def _need_mail():
     if mail is None:
         raise ApiError(400, "Esta versión no incluye envío de mails.")
@@ -422,10 +519,13 @@ def a_mail_custom(b, s):
     if bajas:
         raise ApiError(400, "Pidieron no recibir más mails: %s" % ", ".join(bajas))
     try:
-        mail.send_custom(lead, em, s, to)
+        salieron = mail.send_custom(lead, em, s, to)
     except Exception as e:
         raise ApiError(400, "No se pudo enviar: %s" % str(e)[:200])
     store.log("Mail a mano enviado a %s: %s" % (", ".join(to), em["subject"]))
+    for t, mid in salieron or []:
+        for x in store.select("pr_leads", [("email", "eq", t), ("source", "neq", "Simulador")], limit=1):
+            registro.intentar(x, "mano", "vos", "mano:" + mid, asunto=em["subject"], texto=body, para=t, message_id=mid, productos=[p["name"] for p in catalog.by_ids(prods)])
     return {"ok": True, "enviados": to}
 
 

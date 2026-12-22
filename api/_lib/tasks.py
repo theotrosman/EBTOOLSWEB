@@ -6,7 +6,7 @@
 import random
 import time
 
-from . import ai, cerebro, contactos, emailbuild, leads, sources, store
+from . import ai, cerebro, contactos, emailbuild, leads, registro, rubros, sources, store
 from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
@@ -44,7 +44,7 @@ def analyze_lead(lead_id, s):
     if (lead.get("source") or "").startswith("Web") and not any(lead.get(k) for k in ("email", "phone", "whatsapp")):
         store.update_id("pr_leads", lead_id, {"status": "enriquecido", "last_error": "Sin datos de contacto en su web"})
         return  # sin forma de contactarla no vale gastar cupo de IA
-    a = ai.analyze(lead, _objetivo(lead, s), s)
+    a = ai.analyze(lead, rubros.objetivo(lead.get("rubro_fuente")) or _objetivo(lead, s), s)
     extra = {}
     # En los resultados web el nombre sale del título de la página: si la IA encontró el verdadero en la web, queda ese
     nombre = str(a.pop("nombre", None) or "").strip()
@@ -211,6 +211,7 @@ def set_paused(on):
 
 def _campania(s):
     """Respuestas y campaña. Van antes que las búsquedas: si el tiempo se acaba, que lo que falte sea buscar y no mandar."""
+    t0 = time.time()
     store.set_kv("ultimo_cron", {"at": store.now_iso()})
     try:
         from . import mail
@@ -230,6 +231,11 @@ def _campania(s):
         out["piloto"] = {"accion": "error", "motivo": str(e)[:200]}
         store.log("Campaña: %s" % str(e)[:150], "error")
     store.set_kv("ultimo_cron", {"at": store.now_iso(), "piloto": out["piloto"]})
+    if time.time() - t0 < 25:
+        try:
+            registro.al_dia()
+        except Exception as e:
+            store.log("Registro: %s" % str(e)[:150], "warn")
     return out
 
 

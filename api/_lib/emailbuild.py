@@ -22,7 +22,7 @@ def make_links(lead, product_ids, wa_text, s, campaign):
 def make_draft(lead, kind, s, estricto=False):
     """Crea un borrador con la IA. No envía nada."""
     analysis = lead.get("analysis") or {}
-    n = 1 if s["envio"].get("estilo") == "personal" else int(s["envio"].get("productos_por_mail") or 3)
+    n = 1 if s["envio"].get("estilo") == "personal" else int(s["envio"].get("productos_por_mail") or 1)
     ids = (analysis.get("productos") or [])[:n]
     prods = catalog.by_ids(ids)
     out = ai.write_email(lead, analysis, prods, kind, s, estricto)
@@ -61,10 +61,35 @@ def _render_personal(lead, em, s):
     return html, text, links
 
 
+def _render_campania(lead, em, s, cid_for):
+    """El mail de la campaña: se lee como uno escrito a mano, con una foto, un botón y la firma con el logo.
+    Las plantillas con encabezado, varias tarjetas y muchos links son lo que más manda un mail a Promociones."""
+    n = s["negocio"]
+    tope = 99 if em.get("campaign") == "prueba" else max(1, int(s["envio"].get("productos_por_mail") or 1))
+    prods = [] if em.get("kind") == "seguimiento" else catalog.by_ids(em.get("products") or [])[:tope]  # el segundo mail sigue el hilo: solo texto
+    links = make_links(lead, [p["id"] for p in prods], em.get("wa_text"), s, em.get("campaign"))
+    foto = lambda u: (cid_for(u) if cid_for else u) if u else ""
+    cards = "".join("""<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;border:1px solid #e8e8e8;border-radius:10px"><tr>%s
+<td style="padding:12px 18px 12px 14px;vertical-align:middle;font-size:14px;line-height:1.45"><b>%s</b><br><a href="%s" style="color:#1a56a8">Verlo en la web</a></td></tr></table>""" % (
+        '<td style="padding:10px;vertical-align:middle"><img src="%s" width="110" alt="%s" style="display:block;width:110px;height:auto;border-radius:6px"></td>' % (foto(p["img"]), htmllib.escape(p["name"])) if p.get("img") else "",
+        htmllib.escape(p["name"]), links["productos"][str(p["id"])]) for p in prods)
+    boton = """<p style="margin:16px 0 20px"><a href="%s" style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:10px 18px;border-radius:8px">Escribirnos por WhatsApp</a></p>""" % links["whatsapp"] if prods else ""
+    logo = '<img src="%s" alt="%s" height="26" style="display:block;height:26px;margin:0 0 8px">' % (foto(n["logo"]), htmllib.escape(n["nombre"])) if n.get("logo") and prods else ""
+    firma, baja = n.get("firma") or n["nombre"], 'Si prefieren que no les escribamos más, respondan "baja" y listo.'
+    html = """<!DOCTYPE html><html><body style="margin:0;padding:0"><div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#222;max-width:600px">
+%s%s%s<div style="font-size:14px;color:#444;line-height:1.5">%s%s</div>
+<p style="margin:16px 0 0;font-size:12px;color:#888">%s</p></div></body></html>""" % (_p(em.get("body")), cards, boton, logo, htmllib.escape(firma).replace("\n", "<br>"), htmllib.escape(baja))
+    text = "\n\n".join(x for x in (em.get("body") or "", "\n".join("%s: %s" % (p["name"], links["productos"][str(p["id"])]) for p in prods),
+                                   "WhatsApp: " + links["whatsapp"] if prods else "", firma, baja) if x)
+    return html, text, links
+
+
 def render(lead, em, s, cid_for=None):
     """Devuelve (html, texto, links). cid_for(url) -> 'cid:...' para fotos adjuntas; None = fotos por URL."""
     if (em.get("estilo") or s["envio"].get("estilo")) == "personal":
         return _render_personal(lead, em, s)
+    if em.get("kind") in ("inicial", "seguimiento"):
+        return _render_campania(lead, em, s, cid_for)
     n = s["negocio"]
     color = n.get("color") or "#F47B20"
     prods = catalog.by_ids(em.get("products") or [])

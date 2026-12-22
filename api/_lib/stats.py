@@ -26,6 +26,28 @@ def _events(since_iso, types, session_ids=None):
                         cols="created_at,session_id,type,product_id,meta")
 
 
+def visitas(days=7):
+    """Cada visita a la web que empezó en un mail: {sesion, lead_id, at, vio: [productos], wa}. Sin bots."""
+    since = store.ago_iso(days=days)
+    por = defaultdict(list)
+    for c in _events(since, ["mail_click"]):
+        if c.get("session_id"):
+            por[c["session_id"]].append(c)
+    sigue = defaultdict(list)
+    for e in _events(since, ["product_view", "whatsapp_click", "consult_list", "geo"], por) if por else []:
+        sigue[e["session_id"]].append(e)
+    pmap = {str(p["id"]): p["name"] for p in catalog.products()} if por else {}
+    out = []
+    for sid, cs in por.items():
+        evs = sigue[sid]
+        lid = next((x for x in (leads.lead_id_from_token((c.get("meta") or {}).get("lead")) for c in cs) if x), None)
+        if lid is None or any(e["type"] == "geo" and BOT_ISP_RE.search((e.get("meta") or {}).get("isp") or "") for e in evs):
+            continue
+        vio = dict.fromkeys(pmap[str(x["product_id"])] for x in cs + evs if str(x.get("product_id")) in pmap)
+        out.append({"sesion": sid, "lead_id": lid, "at": min(c["created_at"] for c in cs), "vio": list(vio), "wa": any(e["type"] in ("whatsapp_click", "consult_list") for e in evs)})
+    return out
+
+
 def mail_stats(days=30):
     since = store.ago_iso(days=days) if days else None
     w_sent = [("status", "eq", "enviado")] + ([("sent_at", "gte", since)] if since else [])

@@ -90,6 +90,53 @@ def con_nombre(text):
 
 
 # Valores por defecto de la configuración editable desde el panel (tabla pr_settings).
+# --- A quién buscar. "búsqueda | Provincia" = solo ahí; sin barra va rotando por todo el país.
+# "productos" son líneas del catálogo (categoría o subcategoría), de la más a la menos indicada.
+RUBROS = [
+    {"rubro": "Frigoríficos", "productos": ["Clipeadoras", "Picadoras", "Delantales", "Mezcladoras"], "buscar": [
+        "frigorífico venta mayorista de carne", "matadero frigorífico regional", "frigorífico de cerdos", "frigorífico avícola", "sala de desposte de carne vacuna", "frigorífico de cordero y carnes exóticas"]},
+    {"rubro": "Carnicerías", "productos": ["Picadoras", "Tiernizadores", "Hamburguesas", "Delantales", "Embutidoras"], "buscar": [
+        "cadena de carnicerías sucursales", "carnicería con envíos a domicilio", "carnicería premium cortes seleccionados", "carnicería mayorista", "venta de carne por mayor para restaurantes", "carnes envasadas al vacío venta online"]},
+    {"rubro": "Chacinados y embutidos", "productos": ["Embutidoras", "Clipeadoras", "Atadoras de Embutidos", "Mezcladoras", "Pinzas Manuales"], "buscar": [
+        "fábrica de chacinados", "fábrica de embutidos artesanales", "elaboración de salames y jamones", "fábrica de chorizos y morcillas", "productor de salame artesanal", "fábrica de salchichas"]},
+    {"rubro": "Fiambrerías y queserías", "productos": ["Cortadoras de Fiambre", "Ralladores", "Clipeadoras"], "buscar": [
+        "fiambrería y quesería", "cadena de fiambrerías", "distribuidora de fiambres y quesos", "picadas y tablas de fiambres a domicilio", "rotisería y fiambrería", "fábrica de quesos venta mayorista"]},
+    {"rubro": "Charcuterías", "productos": ["Cortadoras de Fiambre", "Embutidoras", "Atadoras de Embutidos"], "buscar": [
+        "charcutería artesanal", "charcutería gourmet tienda online", "delicatessen jamones y quesos importados", "ahumados y curados artesanales"]},
+    {"rubro": "Hamburguesas y milanesas", "productos": ["Hamburguesas", "Picadoras", "Tiernizadores", "Mezcladoras"], "buscar": [
+        "fábrica de hamburguesas", "hamburguesas congeladas mayorista", "fábrica de milanesas y rebozados", "cadena de hamburgueserías", "elaboración de medallones de carne"]},
+    {"rubro": "Pollerías y granjas", "productos": ["Clipeadoras", "Picadoras", "Delantales"], "buscar": [
+        "distribuidora de pollos por mayor", "pollo trozado mayorista", "cadena de pollerías granja", "granja de productos frescos con delivery"]},
+    {"rubro": "Verdulerías y fruterías", "productos": ["Clipeadora", "Exprimidores", "Peladoras", "Multiprocesadoras"], "buscar": [
+        "verdulería con envíos a domicilio", "cadena de verdulerías", "frutas y verduras por mayor", "bolsón de verduras agroecológicas", "frutería mayorista"]},
+    # tipo Palta Sagrada: mayoristas de frutas, verduras e insumos que abastecen restaurantes, catering y cocinas grandes
+    {"rubro": "Proveedores de restaurantes", "productos": ["Peladoras", "Multiprocesadoras", "Exprimidores", "Clipeadora"], "buscar": [
+        "distribuidora de frutas y verduras para restaurantes", "proveedor de verduras para hoteles y catering", "distribuidora de paltas", "mayorista de insumos para sushi",
+        "verduras peladas y cortadas para gastronomía", "papas peladas para restaurantes", "proveedor gastronómico integral restaurantes", "distribuidora de alimentos para grandes cocinas"]},
+    {"rubro": "Mercados concentradores", "productos": ["Peladoras", "Clipeadora", "Cortadoras de Fiambre", "Multiprocesadoras"], "buscar": [
+        "distribuidor gastronómico mercado central | Buenos Aires", "puesto frutas y verduras mercado central tapiales | Buenos Aires", "distribuidora de carnes mercado central | Buenos Aires",
+        "fiambres y quesos mayorista mercado central | Buenos Aires", "puestos mercado regional la plata frutihortícola | Buenos Aires", "mercado de productores rosario distribuidora | Santa Fe",
+        "mercado de abasto córdoba distribuidora | Córdoba", "mercofrut puestos mayoristas | Tucumán", "mercado cooperativo guaymallén mayorista | Mendoza"]},
+    {"rubro": "Bazares y equipamiento gastronómico", "productos": ["Picadoras", "Embutidoras", "Cortadoras de Fiambre", "Peladoras", "Exprimidores"], "buscar": [
+        "bazar gastronómico", "bazar gastronómico mayorista", "equipamiento para carnicerías", "máquinas para gastronomía venta", "equipamiento para restaurantes y hoteles", "maquinaria para industria alimenticia"]},
+    {"rubro": "Insumos, tripas y envases", "productos": ["Clipeadoras", "Clips", "Atadoras de Embutidos", "Pinzas Manuales"], "buscar": [
+        "tripas y condimentos para embutidos", "distribuidora de bolsas y envases", "envases descartables mayorista", "mallas y redes para alimentos", "bolsas para vacío y film mayorista", "especias y aditivos para la industria cárnica"]},
+    {"rubro": "Catering, viandas y comedores", "productos": ["Peladoras", "Multiprocesadoras", "Cortadoras de Fiambre", "Exprimidores"], "buscar": [
+        "servicio de catering para empresas", "concesionario de comedores industriales", "viandas congeladas saludables", "cocina industrial elaboración de comidas", "cadena de parrillas restaurante"]},
+    {"rubro": "Papas, congelados y pastas", "productos": ["Peladoras", "Multiprocesadoras", "Picadoras", "Ralladores"], "buscar": [
+        "distribuidora de papas fritas congeladas", "fábrica de snacks papas fritas", "fábrica de empanadas mayorista", "fábrica de pastas frescas"]},
+    {"rubro": "Supermercados y mayoristas", "productos": ["Cortadoras de Fiambre", "Picadoras", "Clipeadoras"], "buscar": [
+        "supermercado mayorista", "distribuidora de alimentos por mayor", "cadena de supermercados regional"]},
+    {"rubro": "Viñedos, huertas y viveros", "productos": ["Atadoras", "Injertadora", "Tijeras", "Serruchos"], "buscar": [
+        "vivero de frutales", "insumos para viñedos y frutales", "productor de tomate bajo invernadero", "agropecuaria insumos para huerta y poda", "empaque de frutas en malla"]},
+    {"rubro": "Ferreterías y compresores", "productos": ["Llaves Pistola", "Sopletes", "Acoples", "Mangueras", "Pistolas para Pintar"], "buscar": [
+        "ferretería mayorista", "distribuidora de herramientas", "herramientas neumáticas venta", "repuestos de compresores de aire", "bulonera y herramientas"]},
+    {"rubro": "Talleres y gomerías", "productos": ["Llaves Pistola", "Graseras", "Pistolas para Pintar", "Arenadoras"], "buscar": [
+        "gomería de camiones", "lubricentro sucursales", "arenado y granallado de metales"]},
+    {"rubro": "Alambrados, jaulas y construcción", "productos": ["Abrochadoras", "Gaviones", "Revocadoras", "Clips"], "buscar": [
+        "fábrica de alambrados perimetrales", "fábrica de jaulas", "fábrica de gaviones", "empresa de revoque proyectado"]},
+]
+
 DEFAULT_SETTINGS = {
     "negocio": {
         "nombre": "EBTOOLS",
@@ -140,6 +187,6 @@ DEFAULT_SETTINGS = {
         "campania": "prospeccion",
         "estilo": "diseno",         # diseno = logo, fotos y botones | personal = solo texto corto
         "adjuntar_fotos": True,
-        "productos_por_mail": 3,
+        "productos_por_mail": 1,      # con uno se parece más a un mail escrito a mano que a una publicidad
     },
 }
