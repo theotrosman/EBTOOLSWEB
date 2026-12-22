@@ -6,7 +6,7 @@
 import random
 import time
 
-from . import ai, cerebro, contactos, emailbuild, leads, registro, rubros, sources, store
+from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, store
 from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
@@ -46,6 +46,9 @@ def analyze_lead(lead_id, s):
         return  # sin forma de contactarla no vale gastar cupo de IA
     a = ai.analyze(lead, rubros.objetivo(lead.get("rubro_fuente")) or _objetivo(lead, s), s)
     extra = {}
+    por = filtro.por_su_web(lead) if a["tipo"] == "cliente" else ""
+    if por:  # la IA mira el rubro; esto mira qué vende de verdad
+        a.update(tipo="competidor", score=0, por_que="Es competencia: %s." % por)
     # En los resultados web el nombre sale del título de la página: si la IA encontró el verdadero en la web, queda ese
     nombre = str(a.pop("nombre", None) or "").strip()
     if (lead.get("source") or "").startswith("Web"):

@@ -87,7 +87,7 @@ def _render_campania(lead, em, s, cid_for):
         foto(n["logo"]), e(n["nombre"]), color) if n.get("logo") and prods else ""
     boton = """<p style="margin:20px 0 26px"><a href="%s" style="display:inline-block;background:#1fa855;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:999px">Escríbannos por WhatsApp</a></p>""" % links["whatsapp"] if prods else ""
     texto = "".join('<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#222222">%s</p>' % e(x.strip()).replace("\n", "<br>") for x in (em.get("body") or "").split("\n\n") if x.strip())
-    firma, baja = n.get("firma") or n["nombre"], 'Si prefieren que no les escribamos más, respondan "baja" y listo.'
+    firma, baja = n.get("firma") or n["nombre"], 'Si no desean recibir más mensajes nuestros, respondan este mail con la palabra BAJA.'
     f1, _, f2 = firma.partition("\n")
     html = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#ffffff">
 <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td style="padding:22px 18px"><div style="max-width:580px;%s">

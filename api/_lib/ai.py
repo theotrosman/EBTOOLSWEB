@@ -6,7 +6,7 @@ import re
 import time
 
 from . import catalog, cerebro, http, store
-from .config import EJEMPLOS_MAIL, FICHAS, LINEAS, GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
+from .config import FICHAS, GIRO, LINEAS, GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 _last = [0.0]
@@ -116,7 +116,8 @@ def analyze(lead, objetivo, s):
               "Sos estricto: sin evidencia, bajá el puntaje. NUNCA inventes datos: no afirmes a qué sector vende, qué productos "
               "tiene o no tiene, ni su tamaño, si no está en los datos. Si solo tenés el nombre y el tipo de comercio, decilo "
               "(\"por el nombre parece…\") y razoná solo con eso. Si la web es una revista, blog, nota, portal, marketplace, cámara, "
-              "software o no es de Argentina, es \"descartar\". Respondé SOLO JSON.")
+              "software o no es de Argentina, es \"descartar\". Si vende, importa o fabrica máquinas o herramientas como las del catálogo, "
+              "es \"competidor\", aunque además venda insumos. Respondé SOLO JSON.")
     datos = {k: lead.get(k) for k in ("name", "types", "rubro_fuente", "address", "city", "province", "website", "rating", "reviews", "source")}
     user = """NUESTRA EMPRESA:
 %s
@@ -174,23 +175,20 @@ def clean_analysis(a):
 
 
 VARIANTES = {
-    "saludo": ["Hola, ¿cómo andan?", "Buen día.", "Hola, ¿cómo va?", "Buenas, ¿cómo están?"],
-    "arranque": ["por lo que ellos hacen o venden", "con una pregunta", "diciendo de entrada quiénes somos y qué traemos"],
-    "largo": ["corto: lo justo, menos de 50 palabras", "medio: con un dato más del producto, menos de 80 palabras"],
-    "cierre": ["con una pregunta sobre su trabajo", "preguntando quién ve las compras", "ofreciendo mandar fotos y medidas"],
-    "asunto": ["una pregunta corta", "el producto, en pocas palabras", "el trabajo que resuelve, en pocas palabras"],
+    "saludo": ["Buen día:", "Estimados:", "Buen día, equipo de {n}:", "Estimado equipo de {n}:"],
+    "arranque": ["presentándonos y después lo que vimos de ellos", "explicando de entrada por qué les escribimos", "por lo que ellos hacen, según su sitio web"],
+    "largo": ["corto: qué es y qué modelos hay", "medio: con un dato comercial más"],
+    "cierre": ["ofreciendo precios y pidiendo con quién coordinar", "preguntando quién está a cargo de las compras", "quedando a disposición"],
+    "asunto": ["el producto y el nombre de la empresa", "nuestro nombre y el producto", "presentación de la empresa"],
 }
+
+
+class Compite(Exception):
+    """Vende lo mismo que nosotros, o es un proveedor más grande: es competencia."""
 
 
 class NoEncaja(Exception):
     """La empresa no tiene un motivo real para comprar esto: mejor no escribirle."""
-
-
-# Frases de folleto: nadie habla así. Con más de una, el mail se rehace.
-FOLLETO = re.compile(r"\b(?:ideal(?:es)? para|(?:les |le )?permit\w+|optimiz\w+|eficien\w+|soluci[oó]n\w*|sin complicaciones|cadena de suministro|se traduce\w*|experiencia|esencial\w*|fundamental\w*|es clave|"
-                     r"diseñad[oa]s? para|pensad[oa]s? para|de (?:manera|forma) \w+|agiliz\w+|consistencia|acabado|a (?:su )?disposici[oó]n|no dud\w+|sin compromisos?|creemos que|potenci\w+|integr(?:ar|arla|arlas|ación)|"
-                     r"alta calidad|profesional\w*|l[ií]der\w*|variedad|amplia gama|reduc\w+|mejor(?:ar|ando|a) (?:la|el|su|los|las)|simplific\w+|facilit\w+|colaborar|nos complace|nos dirigimos|esperamos que|"
-                     r"importador(?:es)? directos?|herramientas industriales|productos? c[aá]rnicos|garantiz\w+|asegur\w+|disponemos|contamos con|actualmente|brind\w+|ofrecemos|nuestr[oa]s? (?:equipos?|productos?|empresa)|m[eé]todo|equipamiento|cuentan con|proceso|procesos|apreciar[aá]n|valor agregado|necesidades)\b", re.I)
 
 
 def web_limpia(text, n=1300):
@@ -257,157 +255,88 @@ def parecido(a, b):
 PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\bde inmediato\b|\ben el acto\b|\botr[oa]s (?:plantas|empresas|clientes|frigor|carnicer|distribuid|locales|colegas)|\b(?:nuestros|muchos|varios) clientes\b|\bconsumo energ|\bahorr|\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
 
 
-# muletillas que deja el corrector: ", tal como indica su ficha técnica"
-FICHA = re.compile(r",?\s*(?:que cumplen? con|tal como|seg[uú]n|como)\s[^.,;\n]*\bfichas?\b[^.,;\n]*", re.I)
-
-
-# Palabras de folleto: en el asunto son lo primero que mira Gmail para mandarlo a Promociones
-PUBLI = re.compile(r"\b(?:ofert|promo|descuent|precio|mayorist|gratis|oportunidad|exclusiv|eficien|soluci|optimi|potenci|calidad|importador|profesional|l[ií]der|r[aá]pid|m[aá]xim|mejor)\w*|[!¡%$]", re.I)
-
-
 # escribe una empresa a otra: ni tuteo ni una persona suelta que "es importador"
 TUTEO = re.compile(r"\b(?:tu|tus|te|vos|ti|contigo|soy|me|mi|mis|escribinos|contanos|avisanos|llamanos|(?:presentar|contar|mostrar|ofrecer|acercar|escribir|enviar|pasar)te)\b", re.I)
-
-
-def asunto_limpio(subject, products, lead, negocio):
-    if not PUBLI.search(subject) and not PROMESAS.search(subject):
-        return subject
-    p = products[0] if products else {}
-    linea = (p.get("subcategoria") or p.get("categoria") or "").split(",")[0].split(" Manuales")[0].strip()
-    return ("%s para %s" % (linea, lead["name"]) if linea else "%s y %s" % (negocio, lead["name"]))[:90]
-
-
-def sin_promesas(text):
-    """Saca las oraciones que prometen algo de eso; el resto del mail queda igual."""
-    paras = []
-    for para in (text or "").split("\n\n"):
-        keep = [x for x in re.split(r"(?<=[.!?])\s+", para) if not PROMESAS.search(x)]
-        if keep:
-            paras.append(" ".join(keep) if len(keep) < len(re.split(r"(?<=[.!?])\s+", para)) else para)
-    return "\n\n".join(paras)
 
 
 MEJOR = "openai/gpt-oss-120b"
 
 
 def write_email(lead, analysis, products, kind, s, estricto=False):
-    """Tres pasos: 1) ver si hay un motivo real para escribirle y cuál; 2) escribir varias versiones; 3) otra IA las compara con los
-    datos y elige. Nadie reescribe lo elegido: corregir con IA lo volvía duro y le agregaba cosas.
+    """La IA decide si hay un motivo real para escribirle, con qué producto y qué se puede nombrar de ellos. El texto está escrito a mano
+    (config.LINEAS) y se arma con combinaciones sorteadas: cuando lo escribía la IA quedaba duro y agregaba cosas que no eran.
     Con estricto (envío automático), si no hay un motivo claro lanza NoEncaja en vez de escribirle igual."""
     recent = store.select("pr_emails", [], order="id", desc=True, limit=25, cols="id,subject,body")
     prods = products[:4]
     fichas = lindos(prods)
     plan = _plan(lead, analysis, prods, fichas, s, estricto)
+    if estricto and plan["compite"]:
+        raise Compite(plan["motivo"] or "vende equipos como los nuestros")
     if estricto and plan["encaja"] != "si":
         raise NoEncaja(plan["motivo"] or "no se ve para qué usaría estos productos")
     usa = [p for i in plan["productos"] for p in prods if p["id"] == i][:2] or prods[:1]
-    linea = _linea(usa[0]) if usa else None
-    if linea:
-        return _armar(lead, plan, usa, linea, fichas, kind, s, recent)
-    todas = []
-    for _ in range(2):
-        out = _versiones(lead, plan, usa, fichas, kind, s, recent, estricto)
-        todas += [dict(v, estilo_v=out["estilo_v"], wa_text=out["wa_text"]) for v in out["versiones"]]
-        for v in todas:
-            v["nota"] = _puntaje(v, recent, kind) + (0 if kind == "seguimiento" or not plan["de_ellos"] or _los_nombra(v["body"], plan["de_ellos"]) else 4)
-        todas.sort(key=lambda v: v["nota"])
-        try:
-            ok = _elegir(lead, analysis, usa, s, [v for v in todas if v["nota"] < 4 and "graves" not in v][:4], estricto)
-        except Exception:
-            if estricto:  # en automático, sin control no hay mail: se reintenta más tarde
-                raise
-            ok = None
-            break
-        if ok:
-            break
-    if not todas:
-        raise RuntimeError("La IA no logró escribir el mail. Probá de nuevo.")
-    best = ok or todas[0]
-    return {"subject": sin_tipeos(asunto_limpio(best["subject"], usa, lead, s["negocio"]["nombre"]), usa, lead), "body": sin_tipeos(best["body"], usa, lead), "wa_text": best["wa_text"],
-            "estilo_v": best["estilo_v"], "productos": [p["id"] for p in usa], "revisado": bool(ok)}
+    if not usa:
+        raise RuntimeError("La IA no encontró un producto para ofrecerle. Volvé a analizar la empresa.")
+    return _armar(lead, plan, usa, fichas, kind, s, recent)
 
 
 def _linea(p):
     sub = (p.get("subcategoria") or "").lower()
-    return next((v for k, v in LINEAS.items() if k.lower() in sub), None)
+    return next((v for k, v in LINEAS.items() if k.lower() in sub), None) or {"que": sub or (p.get("categoria") or "herramientas").lower(), "giro": GIRO, "hace": [""], "modelos": "", "vende": ""}
 
 
 # "Vimos que venden tripas y especias para embutidos": un verbo en plural y poco más
 DE_ELLOS = re.compile(r"^(?:venden|hacen|fabrican|elaboran|producen|distribuyen|abastecen|equipan|importan|exportan|preparan|procesan|faenan|reparten|cultivan|cosechan|atienden|trabajan|reparan|arreglan|ofrecen|envasan|tienen|cocinan|arman|proveen|comercializan)\b[^.;:()\"]{6,110}$", re.I)
 
 
-def _armar(lead, plan, products, linea, fichas, kind, s, recent):
-    """Arma el mail con textos escritos a mano y combinaciones sorteadas. De la IA sale solo lo que se nombra de la empresa, ya comprobado."""
-    neg, p = s["negocio"]["nombre"], products[0]
-    revende = plan["relacion"] == "revende"
+def _armar(lead, plan, products, fichas, kind, s, recent):
+    neg, revende, linea = s["negocio"]["nombre"], plan["relacion"] == "revende", _linea(products[0])
     ellos = plan["de_ellos"].strip().rstrip(".")
-    ellos = ellos[:1].lower() + ellos[1:]
-    ellos = re.sub(r"\b(?:comercializan|ofrecen)\b", "venden", ellos) if DE_ELLOS.match(ellos) else ""
+    ellos = ellos[:1].lower() + ellos[1:] if DE_ELLOS.match(ellos) else ""
     hay_web = bool(web_limpia(lead.get("site_text")))
     for rx, pid in linea.get("segun") or []:  # el producto de la línea que va con lo que ellos hacen
         if re.search(rx, ellos, re.I):
             products = catalog.by_ids([pid]) or products
-            fichas = {**fichas, products[0]["id"]: lindo(products[0])}
-            p = products[0]
             break
+    corto = re.sub(r"[ ,]+(?:S\.?\s?R\.?\s?L|S\.?\s?A\.?(?:\s?S)?|S\.?\s?H)\.?$", "", lead["name"], flags=re.I)
+    que, giro = linea["que"], linea["giro"]
+    precios = "precios mayoristas" if revende else "precios"
     usados = {(r.get("subject") or "").lower() for r in recent[:12]}
-    cap = lambda t: t[:1].upper() + t[1:]
+    unir = lambda *xs: " ".join(x for x in xs if x)
     best = None
-    for _ in range(12):
+    for _ in range(12):  # sortea varias combinaciones y se queda con la menos parecida a los últimos mails
         v = cerebro.elegir_estilo(VARIANTES)
+        saludo = VARIANTES["saludo"][v["saludo"]].format(n=corto)
         if kind == "seguimiento":
-            por = ("las " if linea["art"] == "Las" else "los ") + linea["que"]
-            cuerpo = [VARIANTES["saludo"][v["saludo"]], random.choice(["Les escribimos hace unos días por %s y no sabemos si lo llegaron a ver." % por, "¿Pudieron ver lo que les mandamos sobre %s?" % por]),
-                      random.choice(["Si les sirve, les mandamos fotos y medidas. Si no es para ustedes, avísennos y no los molestamos más.", "Si les interesa, les mandamos fotos y medidas. Y si no, con un \"no, gracias\" alcanza."])]
-            asunto = cap(linea["que"])
+            cuerpo = [saludo, random.choice(["Días atrás les escribimos para presentarles nuestra línea de %s y quisiéramos saber si pudieron verlo." % que,
+                                             "Nos comunicamos nuevamente por nuestra línea de %s, que les presentamos días atrás." % que]),
+                      random.choice(["Si les resulta de interés, con gusto les enviamos precios, fotos y medidas. En caso contrario, les agradecemos que nos lo indiquen y no volveremos a escribirles.",
+                                     "Quedamos a disposición para enviarles precios y más información. Si no fuera de su interés, basta con que nos lo indiquen."])]
         else:
-            hace, detalle = random.choice(linea["hace"]), linea["detalle"] if v["largo"] == 1 else ""
-            final = [random.choice(linea["usa"]), "¿Quién ve las compras ahí?", random.choice(["Si quieren, les mandamos fotos y medidas.", "Si les interesa, les mandamos fotos y medidas. ¿A quién se las pasamos?"])]
-            if revende:
-                final = [random.choice(linea["vende"]) + " " + x for x in ("¿Les interesa verlas?" if linea["art"] == "Las" else "¿Les interesa verlos?", "¿Quién ve las compras ahí?", "¿A quién le mandamos fotos y medidas?")]
-            vimos = random.choice(["Vimos que %s.", "Vimos en su web que %s.", "Estuvimos mirando su web y vimos que %s."] if hay_web else ["Vimos que %s."]) % ellos if ellos else ""
-            traemos = random.choice(["Nosotros traemos %s: %s.", "En " + neg + " traemos %s: %s."])
-            if v["arranque"] == 1:
-                preg = "¿venden %s?" % linea["que"] if revende else random.choice(linea["usa"])
-                preg = preg[0] + preg[1:2].lower() + preg[2:]
-                uno = "%s: %s" % (random.choice(["Una consulta", "Una pregunta", "Les hacemos una pregunta"]), preg)
-                dos = ("Se lo preguntamos porque vimos que %s. " % ellos if ellos else "") + ("Nosotros %s traemos: %s." % (linea["art"].lower(), hace) if revende else traemos % (linea["que"], hace))
-                fin = final[2] if revende else random.choice(["Si les sirve, les mandamos fotos y medidas.", "Si les interesa, les mandamos fotos y medidas. ¿A quién se las pasamos?"])
-            elif v["arranque"] == 2:
-                uno = "Somos %s y traemos %s.%s" % (neg, linea["que"], " Les escribimos porque vimos que %s." % ellos if ellos else "")
-                dos, fin = "%s %s." % (("Las nuestras" if linea["art"] == "Las" else "Los nuestros") if hace.split()[0] not in ("la", "se", "hay", "las") else "", hace), final[v["cierre"]]
-                dos = cap(dos.strip())
+            motivo = random.choice(["complementar lo que hoy ofrecen a sus clientes", "sumarse a su catálogo", "acompañar los productos que ya comercializan"] if revende
+                                   else ["resultarles útil en su trabajo", "serles de utilidad en el día a día"])
+            if not ellos:
+                uno = "Nos comunicamos de %s, %s. Queremos presentarles nuestra línea de %s." % (neg, giro, que)
+            elif v["arranque"] == 1:
+                uno = "Les escribimos porque vimos que %s, y consideramos que nuestra línea de %s puede %s. En %s somos %s." % (ellos, que, motivo, neg, giro)
+            elif v["arranque"] == 2 and hay_web:
+                uno = "Visitamos su sitio web y vimos que %s. Somos %s, %s, y queremos presentarles nuestra línea de %s, que puede %s." % (ellos, neg, giro, que, motivo)
             else:
-                uno, fin = (vimos + " " + traemos % (linea["que"], hace)).strip(), final[v["cierre"]]
-                dos = ""
-            cuerpo = [VARIANTES["saludo"][v["saludo"]], uno, " ".join(x for x in (dos, detalle) if x), fin]
-            pregs, resto = [x for x in linea["asunto"] if "?" in x], [x for x in linea["asunto"] if "?" not in x]
-            op = {0: ["¿Venden %s?" % linea["que"]] if revende else pregs or resto, 1: [cap(linea["que"])], 2: resto or pregs}[v["asunto"]]
-            if revende and v["asunto"] == 2:
-                corto = re.sub(r"[ ,]+(?:S\.?\s?R\.?\s?L|S\.?\s?A\.?(?:\s?S)?|S\.?\s?H)\.?$", "", lead["name"], flags=re.I)
-                op = [cap(linea["que"])] + ([] if " para " in linea["que"] else ["%s para su catálogo" % cap(linea["que"]), "%s para %s" % (cap(linea["que"]), corto)])
-            asunto = random.choice(op)
-        m = {"subject": asunto[:90], "body": "\n\n".join(x for x in cuerpo if x), "estilo_v": v}
+                uno = "Nos comunicamos de %s, %s. Vimos que %s y consideramos que nuestra línea de %s puede %s." % (neg, giro, ellos, que, motivo)
+            dos = unir(random.choice(linea["hace"]), linea["modelos"], linea["vende"] if revende and v["largo"] == 1 else "")
+            tres = ["Si les resulta de interés, con gusto les enviamos %s, fotos y medidas. ¿Podrían indicarnos con quién coordinarlo?" % precios,
+                    "¿Podrían indicarnos quién está a cargo de las compras? Con gusto le enviamos %s y toda la información." % precios,
+                    "Quedamos a disposición para enviarles %s, fotos y medidas, y para responder cualquier consulta." % precios][v["cierre"]]
+            cuerpo = [saludo, uno, dos, tres]
+        asunto = [que[:1].upper() + que[1:] + ("" if " para " in que else " para " + corto), "%s: %s" % (neg, que), "Presentación de %s: %s" % (neg, que)][v["asunto"]]
+        m = {"subject": asunto[:90], "body": "\n\n".join(x for x in cuerpo + ["Saludos cordiales,"] if x), "estilo_v": v}
         m["repite"] = max([parecido(m["body"], x.get("body")) for x in recent] or [0]) + (.2 if asunto.lower() in usados else 0)
         if best is None or m["repite"] < best["repite"]:
             best = m
     limpio = not PROMESAS.search(best["body"]) and not TUTEO.search(best["body"])
     return {"subject": best["subject"], "body": best["body"], "estilo_v": best["estilo_v"], "productos": [x["id"] for x in products],
-            "wa_text": "Hola %s! Soy de %s. Recibí su mail y quiero consultar por %s." % (neg, lead["name"], fichas[p["id"]]["nombre"].lower()),
+            "wa_text": "Hola %s! Soy de %s. Recibí su mail y quiero consultar por %s." % (neg, lead["name"], lindo(products[0])["nombre"].lower()),
             "revisado": limpio and bool(ellos or not hay_web or kind == "seguimiento")}
-
-
-def _los_nombra(body, de_ellos):
-    raiz = lambda t: {w[:6] for w in re.findall(r"[a-záéíóúñü]{5,}", (t or "").lower())}
-    return bool(raiz(body) & raiz(de_ellos))
-
-
-def _puntaje(v, recent, kind):
-    """Cuánto le falta para sonar a persona: 0 es perfecto; de 4 para arriba no sirve."""
-    t, w = v["subject"] + " " + v["body"], len(v["body"].split())
-    return (4 * len(PROMESAS.findall(t)) + 4 * len(TUTEO.findall(v["body"])) + 1.5 * len(FOLLETO.findall(t)) + len(PUBLI.findall(v["subject"]))
-            + max(0, w - (50 if kind == "seguimiento" else 85)) * .2 + max(0, (14 if kind == "seguimiento" else 25) - w) * .4 + 2 * ("?" not in v["body"])
-            + 8 * max(0, max([parecido(v["body"], r.get("body")) for r in recent] or [0]) - .25))
 
 
 def _consta(frase, lead, analysis):
@@ -431,11 +360,12 @@ De su web: %s
 
 ¿Tiene sentido ofrecerles alguno de estos productos? Pensalo así:
 - Lo USARÍAN: hacen con sus manos o en su planta el trabajo que hace la máquina (un frigorífico cierra embutidos; una rotisería corta fiambre).
-- Lo REVENDERÍAN: hoy ya les venden máquinas, herramientas, envases o insumos a los que hacen ese trabajo. Con eso alcanza para "si": una casa que les vende tripas y especias a los que hacen embutidos, un bazar gastronómico, una ferretería mayorista para las herramientas.
+- Lo REVENDERÍAN: hoy les venden insumos, envases, utensilios o herramientas de mano a los que hacen ese trabajo, pero NO máquinas como estas. Con eso alcanza para "si": una casa que vende tripas y especias, un bazar gastronómico, una ferretería de barrio.
+- COMPITEN: ya venden, importan o fabrican máquinas o equipos como estos (aunque también vendan insumos), o son un proveedor claramente más grande que nosotros en lo mismo. A esos nunca se les ofrece. Un cliente grande que los USARÍA, como un frigorífico, no compite.
 - NO encaja si solo comparten el tema: una distribuidora de bebidas, un exportador de parrillas y carbón, un supermercado que vende productos envasados, un restaurante que no elabora embutidos.
 "si" es solo cuando está claro por lo que figura arriba; si hay que suponer, "dudoso".
 
-JSON: {"encaja": "si" | "dudoso" | "no",
+JSON: {"compite": true | false, "encaja": "si" | "dudoso" | "no",
 "motivo": "una oración corta: por qué sí o por qué no",
 "productos": [id del producto que mejor va con lo que ellos hacen o venden (si trabajan con embutidos, el de embutidos y no el de bolsas); 2 ids solo si van juntos, la máquina y su insumo],
 "relacion": "usa" si lo usarían ellos, "revende" si se lo venderían a otros,
@@ -447,33 +377,8 @@ JSON: {"encaja": "si" | "dudoso" | "no",
     ids = {str(p["id"]): p["id"] for p in products}
     e = str(out.get("encaja") or "").lower().replace("í", "i")
     txt = lambda k: "" if str(out.get(k) or "").lower() in ("", "null", "none") else str(out[k]).strip()[:260]
-    return {"encaja": e if e in ("si", "no") else "dudoso", "motivo": txt("motivo"), "productos": [ids[str(i)] for i in out.get("productos") or [] if str(i) in ids],
+    return {"compite": out.get("compite") is True, "encaja": e if e in ("si", "no") else "dudoso", "motivo": txt("motivo"), "productos": [ids[str(i)] for i in out.get("productos") or [] if str(i) in ids],
             "de_ellos": _consta(txt("de_ellos"), lead, analysis), "uso": txt("uso"), "relacion": "revende" if "revend" in txt("relacion").lower() else "usa"}
-
-
-def _elegir(lead, analysis, products, s, versiones, estricto):
-    """La segunda IA: descarta las que afirman algo que no sabemos y se queda con la que mejor suena. None si ninguna sirve."""
-    if not versiones:
-        return None
-    out = _json("Revisás mails antes de que salgan. Sos exigente. No reescribís: solo juzgás. Respondé SOLO JSON.", """%s
-
-VERSIONES:
-%s
-
-Para cada versión:
-- graves: frases exactas que afirman algo que NO surge de los datos de arriba (algo que ellos no hacen, algo que el producto no hace, stock, precios, plazos, otros clientes, tratos previos), o que están mal escritas o no se entienden. Las preguntas y ofrecer fotos o medidas no cuentan.
-- nota: de 1 a 10. 10 = lo escribió una persona que sabe a quién le habla, se entiende de una y dan ganas de contestar. 5 = podría ser para cualquiera. 1 = folleto.
-JSON: {"versiones": [{"i": 1, "graves": [], "nota": 8}]}""" % (
-        _hechos(lead, analysis, products, s), "\n\n".join("[%d] Asunto: %s\n%s" % (i, v["subject"], v["body"]) for i, v in enumerate(versiones, 1))),
-        temperature=0, max_tokens=1400, prefer=MEJOR, solo=estricto)
-    for x in out.get("versiones") or []:
-        try:
-            v = versiones[int(x["i"]) - 1]
-            v["graves"], v["juicio"] = [g for g in x.get("graves") or [] if str(g).strip()], float(x.get("nota") or 0)
-        except (KeyError, ValueError, TypeError, IndexError):
-            continue
-    buenas = [v for v in versiones if v.get("graves") == [] and v.get("juicio", 0) >= 7]
-    return max(buenas, key=lambda v: v["juicio"] - v["nota"]) if buenas else None
 
 
 # el catálogo suele venir sin tildes y la IA lo copia tal cual
@@ -485,77 +390,6 @@ def con_tildes(text):
     for rx, i, v in TILDES:
         text = rx.sub(lambda m: m.group(1)[:i] + (v.upper() if m.group(1).isupper() else v) + m.group(1)[i + 1:], text)
     return text
-
-
-def sin_tipeos(text, products, lead):
-    """'Clapeadoras' -> 'Clipeadoras': corrige una letra cambiada en las palabras de tus propios productos."""
-    text = con_tildes(text or "")
-    words = lambda t: set(re.findall(r"[a-záéíóúñü]{8,}", con_tildes(t or "").lower()))
-    vocab = words(" ".join("%s %s" % (p["name"], p.get("short") or "") for p in products))
-    vocab |= {w + "s" for w in vocab if w[-1] in "aeo"}
-    propias = words(lead.get("name"))
-
-    def fix(m):
-        w = m.group(0)
-        lo = w.lower()
-        if lo in vocab or lo in propias:
-            return w
-        for v in sorted(vocab):
-            if len(v) == len(lo):
-                dif = [i for i in range(len(v)) if v[i] != lo[i]]
-                if len(dif) == 1 and dif[0] < len(v) - 3 and v[dif[0]] not in "áéíóú" and lo[dif[0]] not in "áéíóú":  # las últimas letras cambian por género o número: no es error
-                    return v.upper() if w.isupper() else v.capitalize() if w[0].isupper() else v
-        return w
-    return re.sub(r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü]{8,}", fix, text)
-
-
-def _hechos(lead, analysis, products, s):
-    n, fichas = s["negocio"], store.get_kv("productos_lindos") or {}
-    linea = lambda p: "- %s: %s. %s" % (lindo(p, fichas)["nombre"], lindo(p, fichas)["linea"].rstrip("."), (p.get("short") or "")[:160])
-    return "NOSOTROS: %s\n%s\nPRODUCTOS:\n%s\nELLOS: %s, %s. Rubro: %s. %s\nDe su web: %s" % (
-        n["nombre"], n["descripcion"], "\n".join(map(linea, products)),
-        lead["name"], lead.get("city") or lead.get("province") or "Argentina", analysis.get("rubro") or lead.get("types") or "",
-        analysis.get("resumen") or "", web_limpia(lead.get("site_text")) or "(sin web)")
-
-
-def _versiones(lead, plan, products, fichas, kind, s, recent, estricto):
-    n = s["negocio"]
-    estilo_v = cerebro.elegir_estilo(VARIANTES)  # casi al azar al principio; con el tiempo, más de lo que recibe respuestas
-    v = {k: VARIANTES[k][i] for k, i in estilo_v.items()}
-    muestras = "\n---\n".join("Para: %s\nAsunto: %s\n%s" % e for e in random.sample(EJEMPLOS_MAIL, min(3, len(EJEMPLOS_MAIL))))
-    usados = "; ".join('"%s"' % (r.get("subject") or "") for r in recent[:8])
-    system = ("Trabajás en %s y les escribís a posibles clientes, de a uno. Escribís como habla la gente en Argentina: oraciones cortas, palabras comunes, amable y al grano. "
-              "Nunca sonás a folleto. Respondé SOLO JSON." % n["nombre"])
-    user = """Así escribimos. Copiá el tono, la forma y el largo, no el contenido:
----
-%s
----
-
-AHORA PARA: %s, %s.
-De ellos sabemos: %s
-Por qué les escribimos: %s %s
-Producto: %s
-
-Escribí 4 versiones distintas entre sí%s. Cada una:
-- Empieza con un saludo corto ("%s" u otro parecido), sin nombre de persona.
-- Nombra en pocas palabras lo que sabemos de ellos y lo engancha con el producto: que se note que no es un mail para cualquiera.
-- Dice qué hace el producto con un verbo simple y nada más. SOLO sabés del producto lo que figura arriba: no le agregues funciones, materiales ni ventajas.
-- Arranca %s y termina %s. Termina ahí: sin despedida, sin firma y sin nada después.
-- Largo %s, en 2 o 3 párrafos cortos.
-- Asunto: %s. De 2 a 5 palabras, solo la primera en mayúscula.
-- A ellos "ustedes"; nosotros en plural ("traemos", "les mandamos").
-- Sin precios, stock, plazos, ahorros ni otros clientes. Sin "ideal para", "permite", "solución", "eficiente", "facilitar", "rápido y seguro", "creemos que", "a disposición", "sin compromiso". Sin signos de exclamación.%s
-
-JSON: {"versiones": [{"asunto": "...", "cuerpo": "párrafos separados por una línea en blanco"}, {...}, {...}, {...}],
-"wa_texto": "mensaje corto que ELLOS nos mandarían por WhatsApp, en primera persona, con el nombre de su empresa y lo que les interesó"}""" % (
-        muestras, lead["name"], lead.get("city") or lead.get("province") or "Argentina", plan["de_ellos"] or "solo el nombre y el rubro (no digas que viste su web)", plan["motivo"], plan["uso"],
-        "\nY también: ".join("%s. %s" % (fichas[p["id"]]["nombre"], fichas[p["id"]]["linea"]) for p in products) or "(contá en general qué traemos para su rubro)",
-        ". Es el SEGUNDO mail: no contestaron el primero. Entre 15 y 35 palabras, sin reprochar ni insistir" if kind == "seguimiento" else "",
-        v["saludo"].format(n=lead["name"]), v["arranque"], v["cierre"], v["largo"], v["asunto"], "\n- No repitas estos asuntos: %s" % usados if usados else "")
-    out = _json(system, user, temperature=0.7, max_tokens=2600, prefer=MEJOR, solo=estricto)
-    ver = [{"subject": str(x.get("asunto") or "").strip().rstrip(".")[:90], "body": str(x.get("cuerpo") or "").strip()} for x in out.get("versiones") or [] if isinstance(x, dict)]
-    return {"estilo_v": estilo_v, "versiones": [x for x in ver if x["subject"] and len(x["body"].split()) >= 12],
-            "wa_text": (str(out.get("wa_texto") or "").strip() or "Hola %s! Soy de %s, recibí su mail y quiero consultar." % (n["nombre"], lead["name"]))[:600]}
 
 
 def nuevas_busquedas(s, buenas, usadas):

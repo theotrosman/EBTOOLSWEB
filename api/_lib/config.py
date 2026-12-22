@@ -117,8 +117,8 @@ RUBROS = [
         "distribuidor gastronómico mercado central | Buenos Aires", "puesto frutas y verduras mercado central tapiales | Buenos Aires", "distribuidora de carnes mercado central | Buenos Aires",
         "fiambres y quesos mayorista mercado central | Buenos Aires", "puestos mercado regional la plata frutihortícola | Buenos Aires", "mercado de productores rosario distribuidora | Santa Fe",
         "mercado de abasto córdoba distribuidora | Córdoba", "mercofrut puestos mayoristas | Tucumán", "mercado cooperativo guaymallén mayorista | Mendoza"]},
-    {"rubro": "Bazares y equipamiento gastronómico", "productos": ["Picadoras", "Embutidoras", "Cortadoras de Fiambre", "Peladoras", "Exprimidores"], "buscar": [
-        "bazar gastronómico", "bazar gastronómico mayorista", "equipamiento para carnicerías", "máquinas para gastronomía venta", "equipamiento para restaurantes y hoteles", "maquinaria para industria alimenticia"]},
+    {"rubro": "Bazares gastronómicos", "productos": ["Picadoras", "Embutidoras", "Cortadoras de Fiambre", "Peladoras", "Exprimidores"], "buscar": [
+        "bazar gastronómico", "bazar gastronómico mayorista", "vajilla y utensilios gastronómicos", "menaje para restaurantes y hoteles", "cuchillería y afilado para carnicerías", "insumos para bares y restaurantes"]},
     {"rubro": "Insumos, tripas y envases", "productos": ["Clipeadoras", "Clips", "Atadoras de Embutidos", "Pinzas Manuales"], "buscar": [
         "tripas y condimentos para embutidos", "distribuidora de bolsas y envases", "envases descartables mayorista", "mallas y redes para alimentos", "bolsas para vacío y film mayorista", "especias y aditivos para la industria cárnica"]},
     {"rubro": "Catering, viandas y comedores", "productos": ["Peladoras", "Multiprocesadoras", "Cortadoras de Fiambre", "Exprimidores"], "buscar": [
@@ -130,85 +130,57 @@ RUBROS = [
     {"rubro": "Viñedos, huertas y viveros", "productos": ["Atadoras", "Injertadora", "Tijeras", "Serruchos"], "buscar": [
         "vivero de frutales", "insumos para viñedos y frutales", "productor de tomate bajo invernadero", "agropecuaria insumos para huerta y poda", "empaque de frutas en malla"]},
     {"rubro": "Ferreterías y compresores", "productos": ["Llaves Pistola", "Sopletes", "Acoples", "Mangueras", "Pistolas para Pintar"], "buscar": [
-        "ferretería mayorista", "distribuidora de herramientas", "herramientas neumáticas venta", "repuestos de compresores de aire", "bulonera y herramientas"]},
+        "ferretería mayorista", "distribuidora de herramientas", "pinturería industrial", "service de compresores de aire", "bulonera y herramientas"]},
     {"rubro": "Talleres y gomerías", "productos": ["Llaves Pistola", "Graseras", "Pistolas para Pintar", "Arenadoras"], "buscar": [
         "gomería de camiones", "lubricentro sucursales", "arenado y granallado de metales"]},
     {"rubro": "Alambrados, jaulas y construcción", "productos": ["Abrochadoras", "Gaviones", "Revocadoras", "Clips"], "buscar": [
         "fábrica de alambrados perimetrales", "fábrica de jaulas", "fábrica de gaviones", "empresa de revoque proyectado"]},
 ]
-# --- Mails de muestra: la IA copia el tono y la forma de estos (no el contenido). Cambialos y cambia cómo escribe.
-EJEMPLOS_MAIL = [
-    ("fábrica de chacinados, hacen salames y chorizos secos", "¿Cómo cierran los salames?",
-     "Hola, ¿cómo andan?\n\nVimos que hacen salames y chorizos secos. Nosotros importamos clipeadoras: cierran la tripa con un clip, en lugar de atarla a mano con hilo.\n\nLa manual alcanza para tandas chicas y la neumática va mejor si cierran todos los días. ¿Hoy cómo lo hacen?"),
-    ("distribuidora que les vende tripas, hilos y cuchillos a carnicerías", "Clipeadoras para sumar al catálogo",
-     "Buen día.\n\nVimos que ya les venden tripas, hilos y redes a las carnicerías. Nosotros importamos lo que va justo después: la clipeadora y los clips para cerrar.\n\nEl que compra la máquina después vuelve por los clips, así que puede quedar bien al lado de lo que ya tienen. ¿Quién ve las compras ahí?"),
-    ("distribuidora de frutas y verduras para restaurantes", "Papas ya peladas",
-     "Hola, ¿cómo va?\n\nLes escribimos porque abastecen a restaurantes y muchas cocinas prefieren recibir la papa ya pelada. Traemos peladoras industriales de 5 a 20 kilos por carga.\n\n¿Hoy entregan algo pelado o cortado, o va todo entero?"),
-    ("bazar gastronómico con venta a comercios", "Cortadoras de fiambre",
-     "Buenas, ¿cómo va?\n\nVimos que equipan bares y fiambrerías. Importamos cortadoras de fiambre de 220, 250 y 300 mm, y también picadoras y embutidoras.\n\nSi quieren, les mandamos fotos y medidas para ver si les sirve alguna. ¿A quién se las pasamos?"),
-    ("cadena de carnicerías", "Hamburguesas en el mostrador",
-     "Hola, gente.\n\nUna pregunta: ¿las hamburguesas las arman a mano? Traemos una formadora de acero inoxidable que las saca todas iguales, de 100 mm, y una doble que también hace de 150.\n\nSi les interesa les mandamos fotos."),
-]
-
-# --- Los textos de los mails, por línea del catálogo (subcategoría). Escritos a mano: la IA solo decide a quién, con qué y qué nombrar de ellos.
-# art: Las/Los · hace: completa "clipeadoras: ..." · usa: preguntas si lo usarían ellos · vende: por qué les conviene tenerlo si revenden
+# --- Los textos de los mails, por línea del catálogo (subcategoría). Escritos a mano, en tono formal: la IA solo decide a quién, con qué y qué nombrar de ellos.
+# giro: cómo nos presentamos · hace: qué hace la línea · modelos: qué hay · vende: se agrega cuando la empresa revende · segun: producto a mostrar según lo que hacen ellos
+_ALIM = "importadores directos de maquinaria e insumos para la industria alimenticia"
+_AGRO = "importadores directos de herramientas e insumos para el agro"
+_NEUM = "importadores directos de herramientas neumáticas y repuestos para compresores"
+_OBRA = "importadores directos de herramientas para la construcción y la industria"
 LINEAS = {
-    "Clipeadoras": {"que": "clipeadoras", "art": "Las", "detalle": "Hay manuales, neumáticas y eléctricas, según cuánto cierren por día.",
-        "hace": ["cierran la tripa o la bolsa con un clip, en lugar de atarla a mano", "ponen el clip y queda cerrado, sin hilo ni nudos", "sirven para embutidos, bolsas y redes, y cierran con un clip metálico"],
-        "usa": ["¿Hoy cierran a mano o ya usan clip?", "¿Cómo cierran hoy, con hilo o con clip?", "¿Qué cierran más, embutidos o bolsas?"],
-        "vende": ["El que compra la máquina después necesita los clips, y también los traemos.", "Van junto con los clips, que se gastan y se vuelven a comprar."], "asunto": ["¿Hilo o clip?", "Cerrar embutidos con clip", "Clipeadoras y clips"],
-        "segun": [(r"embut|tripa|chacin|salam|chori|fiambr|carnic|frigor", 5), (r"bolsa|hielo|verdura|fruta|malla", 14)]},
-    "Atadoras de Embutidos": {"que": "atadoras de embutidos", "art": "Las", "detalle": "Hay una manual y una eléctrica.",
-        "hace": ["atan los chorizos y las salchichas todos del mismo largo", "hacen el atado con hilo, parejo, sin ir uno por uno a mano"],
-        "usa": ["¿Hoy los atan a mano?", "¿Cuánta gente tienen atando en un día de elaboración?"], "vende": ["La pide el que ya hace chorizos en cantidad y se cansó de atar a mano."], "asunto": ["Atado de chorizos", "¿Atan a mano?"]},
-    "Embutidoras": {"que": "embutidoras", "art": "Las", "detalle": "Van de 3 a 15 litros las manuales, y de 10 a 25 las eléctricas.",
-        "hace": ["empujan la carne adentro de la tripa, con boquillas de distinto grosor", "cargan la tripa a manija o con motor, según el modelo"],
-        "usa": ["¿Cuántos litros cargan por tanda?", "¿Hoy embuten a manija o con motor?"], "vende": ["Las compra desde el que hace chorizos en su casa hasta la carnicería que elabora."], "asunto": ["Embutidoras", "¿A manija o con motor?", "Para hacer chorizos"]},
-    "Picadoras": {"que": "picadoras de carne", "art": "Las", "detalle": "Son del 12, del 22 y del 32, y también traemos cuchillas y discos de repuesto.",
-        "hace": ["hay manuales, a manija, y eléctricas con discos de 6 y 8 mm", "las eléctricas vienen con discos de 6 y 8 mm"],
-        "usa": ["¿Con qué picadora trabajan, del 22 o del 32?", "¿Cada cuánto cambian la cuchilla y el disco?"], "vende": ["Las cuchillas y los discos se gastan, así que el cliente vuelve."], "asunto": ["Picadoras y discos", "Cuchillas y discos para picadora", "¿Picadora del 22 o del 32?"]},
-    "Mezcladoras": {"que": "mezcladoras de carne", "art": "Las", "detalle": "Van de 20 a 60 litros, manuales y eléctricas.",
-        "hace": ["mezclan la carne con el condimento con paletas de acero, sin meter las manos", "amasan la carne picada con los condimentos en una batea de acero"],
-        "usa": ["¿Hoy mezclan a mano?", "¿De cuántos kilos hacen cada pastón?"], "vende": ["Es lo que sigue después de la picadora para el que empieza a elaborar."], "asunto": ["¿Mezclan a mano?", "Mezcladoras de carne"]},
-    "Cortadoras de Fiambre": {"que": "cortadoras de fiambre", "art": "Las", "detalle": "Hay de 220, 250 y 300 mm.",
-        "hace": ["son eléctricas y se les regula el grosor de la feta", "cortan la feta del grosor que elijan"],
-        "usa": ["¿Qué medida de disco usan en el mostrador?", "¿Cuántas cortadoras tienen andando?"], "vende": ["Hay tres medidas, para el local chico y para el que corta todo el día."], "asunto": ["Cortadoras de fiambre", "Para el mostrador", "¿Qué disco usan?"]},
-    "Tiernizadores": {"que": "tiernizadores de carne", "art": "Los", "detalle": "Hay uno manual y uno eléctrico.",
-        "hace": ["ablandan el corte para milanesas pasándolo entre cuchillas", "marcan la carne de los dos lados y la dejan tierna, sin golpearla"],
-        "usa": ["¿Las milanesas las ablandan a mano?", "¿Venden muchas milanesas por día?"], "vende": ["Los busca la carnicería que vende milanesas preparadas."], "asunto": ["Milanesas más tiernas", "¿Ablandan a mano?"]},
-    "Hamburguesas": {"que": "formadoras de hamburguesas", "art": "Las", "detalle": "Hay una de 100 mm y otra doble, de 100 y 150.",
-        "hace": ["sacan todas las hamburguesas del mismo tamaño", "prensan el medallón y sale siempre igual"],
-        "usa": ["¿Las hamburguesas las arman a mano?", "¿De qué tamaño las hacen?"], "vende": ["Van bien al lado de la picadora, para el mismo cliente."], "asunto": ["Hamburguesas todas iguales", "¿Las arman a mano?"]},
-    "Ralladores": {"que": "ralladores eléctricos", "art": "Los", "detalle": "", "hace": ["rallan queso, pan y chocolate", "sirven para queso, pan rallado y chocolate"],
-        "usa": ["¿El queso lo compran rallado o lo rallan ustedes?"], "vende": ["Los buscan las fiambrerías y las fábricas de pastas."], "asunto": ["Queso rallado en el momento", "Ralladores eléctricos"]},
-    "Peladoras": {"que": "peladoras de papa", "art": "Las", "detalle": "Van de 5 a 20 kilos por carga.",
-        "hace": ["se carga la papa, gira y sale pelada", "pelan de a 5, 10, 15 o 20 kilos por vez"],
-        "usa": ["¿Hoy las pelan a mano?", "¿Entregan algo ya pelado o va todo entero?", "¿Cuántos kilos de papa usan por día?"], "vende": ["Las piden rotiserías, comedores y restaurantes que hacen papas fritas."], "asunto": ["Papas peladas", "¿Pelan a mano?", "Peladoras de papa"]},
-    "Multiprocesadoras": {"que": "multiprocesadoras de verdura", "art": "Las", "detalle": "Vienen con 5 o 7 discos, y hay un juego aparte para cortar en cubos.",
-        "hace": ["cortan en rodajas y rallan según el disco que le pongan", "rallan, rebanan y cortan verdura cambiando el disco"],
-        "usa": ["¿La verdura la cortan a mano?", "¿Entregan algo ya cortado?"], "vende": ["Las piden cocinas de restaurantes y casas de viandas."], "asunto": ["Verdura ya cortada", "¿Cortan a mano?"]},
-    "Exprimidores": {"que": "exprimidores de cítricos", "art": "Los", "detalle": "", "hace": ["son a palanca, de acero, para naranja, pomelo y limón", "exprimen a palanca, sin motor ni enchufe"],
-        "usa": ["¿Venden jugo exprimido en el local?"], "vende": ["Los buscan bares, verdulerías y puestos de jugos."], "asunto": ["Jugo en el momento", "Exprimidores a palanca"]},
-    "Delantales": {"que": "delantales y mangas de TPU", "art": "Los", "detalle": "Hay para hombre y mujer, con y sin mangas.", "hace": ["son impermeables y se limpian con agua", "no dejan pasar el agua ni la grasa"],
-        "usa": ["¿Qué delantal usan hoy en la sala?"], "vende": ["Es ropa de trabajo que se repone, y la usa todo el personal."], "asunto": ["Delantales para la sala", "Delantales impermeables"]},
-    "Atadoras": {"que": "atadoras para vid y hortalizas", "art": "Las", "detalle": "También traemos los rollos de cinta y los clips.",
-        "hace": ["atan la planta al alambre con cinta y clip, con una sola mano", "sirven para atar viñas, tomates y pimientos al tutor"],
-        "usa": ["¿Hoy atan con hilo?", "¿Cuántas hileras atan por temporada?"], "vende": ["La cinta y los clips se gastan todas las temporadas, y también los traemos."], "asunto": ["Atar con cinta y clip", "Atadoras de vid", "¿Atan con hilo?"]},
-    "Injertadora": {"que": "herramientas para injertar", "art": "Las", "detalle": "Hay tijeras, navajas, cinta y pasta cicatrizante.", "hace": ["la tijera hace el corte en U, V u omega para que las dos partes encajen", "son tijeras con cuchillas intercambiables, navajas y cinta para injertos"],
-        "usa": ["¿Los injertos los hacen ustedes?"], "vende": ["La cinta y la pasta se reponen cada temporada."], "asunto": ["Para injertar", "Tijeras y cinta para injertos"]},
-    "Tijeras": {"que": "tijeras de poda", "art": "Las", "detalle": "También hay de mano, para cortar de cerca.", "hace": ["las extensibles llegan a las ramas altas sin escalera"],
-        "usa": ["¿Podan mucho en altura?"], "vende": ["Se venden todo el invierno, que es cuando se poda."], "asunto": ["Tijeras de poda", "Podar sin escalera"]},
-    "Llaves Pistola": {"que": "pistolas de impacto neumáticas", "art": "Las", "detalle": "También traemos acoples, mangueras y filtros.", "hace": ["aflojan y ajustan tuercas con aire comprimido", "van con el compresor y sacan tuercas de rueda"],
-        "usa": ["¿Trabajan más con autos o con camiones?"], "vende": ["El que lleva la pistola casi siempre necesita también el acople y la manguera."], "asunto": ["Pistolas de impacto", "Para el taller"]},
-    "Pistolas para Pintar": {"que": "pistolas para pintar", "art": "Las", "detalle": "Hay por gravedad, por succión y con tolva para revestimiento.", "hace": ["van con el compresor, y hay para retoques, para chapa y para paredes"],
-        "usa": ["¿Pintan ustedes o lo mandan afuera?"], "vende": ["Hay para el que retoca una pieza y para el que pinta una pared."], "asunto": ["Pistolas para pintar"]},
-    "Graseras": {"que": "engrasadoras", "art": "Las", "detalle": "", "hace": ["hay una manual y una neumática, de 400 cc"], "usa": ["¿Engrasan a mano o con aire?"], "vende": ["Las buscan talleres, lubricentros y gente de campo."], "asunto": ["Engrasadoras"]},
-    "Abrochadoras": {"que": "abrochadoras para alambre", "art": "Las", "detalle": "Hay manuales y neumáticas, y también los clips.", "hace": ["unen alambre con un clip, para jaulas, cercos y colchones", "cierran un clip alrededor de los dos alambres, sin retorcer con pinza"],
-        "usa": ["¿Hoy unen el alambre a mano?"], "vende": ["Los clips se gastan y se vuelven a comprar, y también los traemos."], "asunto": ["Unir alambre con clip", "Abrochadoras y clips"]},
-    "Revocadoras": {"que": "revocadoras neumáticas", "art": "Las", "detalle": "Hay para pared, para techo y una doble.", "hace": ["se cargan con el material y lo proyectan contra la pared con aire", "tiran el revoque con el compresor, en lugar de a cuchara"],
-        "usa": ["¿Revocan a cuchara o con máquina?"], "vende": ["Las piden los que hacen obra y ya tienen compresor."], "asunto": ["¿Revocan a cuchara?", "Revocadoras neumáticas"]},
-    "Acoples": {"que": "repuestos para compresor", "art": "Los", "detalle": "", "hace": ["son acoples, mangueras, filtros, presostatos, válvulas y manómetros"], "usa": ["¿Qué repuesto les cuesta más conseguir?"], "vende": ["El que tiene un compresor, tarde o temprano necesita alguno."], "asunto": ["Repuestos para compresor"]},
+    "Clipeadoras": {"que": "clipeadoras", "giro": _ALIM, "modelos": "Contamos con modelos manuales, neumáticos y eléctricos, y también con los clips correspondientes.",
+        "hace": ["Las clipeadoras cierran embutidos, bolsas y redes con un clip metálico, en reemplazo del atado manual con hilo.", "Se trata de equipos que cierran la tripa o la bolsa con un clip metálico, lo que reemplaza el atado a mano."],
+        "vende": "Al tratarse de un equipo que utiliza clips, el cliente que lo incorpora luego repone el insumo.", "segun": [(r"embut|tripa|chacin|salam|chori|fiambr|carnic|frigor", 5), (r"bolsa|hielo|verdura|fruta|malla", 14)]},
+    "Atadoras de Embutidos": {"que": "atadoras de embutidos", "giro": _ALIM, "modelos": "Contamos con un modelo manual y uno eléctrico.",
+        "hace": ["Las atadoras realizan el atado de chorizos y salchichas con hilo, con una medida pareja entre unidades."], "vende": "Es un equipo pensado para elaboradores que hoy realizan el atado a mano."},
+    "Embutidoras": {"que": "embutidoras", "giro": _ALIM, "modelos": "Contamos con modelos manuales de 3 a 15 litros y eléctricos de 10 a 25 litros.",
+        "hace": ["Las embutidoras cargan la tripa con la preparación y trabajan con boquillas de distintos diámetros."], "vende": "La variedad de capacidades cubre desde el elaborador artesanal hasta la carnicería con producción propia."},
+    "Picadoras": {"que": "picadoras de carne", "giro": _ALIM, "modelos": "Contamos con modelos manuales y eléctricos en los tamaños 12, 22 y 32, y con cuchillas y discos de repuesto.",
+        "hace": ["Las picadoras eléctricas se entregan con discos de 6 y 8 mm, y las manuales con disco de 5 mm."], "vende": "Las cuchillas y los discos son piezas de recambio, por lo que el cliente vuelve a comprarlas."},
+    "Mezcladoras": {"que": "mezcladoras de carne", "giro": _ALIM, "modelos": "Contamos con modelos de 20 a 60 litros, manuales y eléctricos.",
+        "hace": ["Las mezcladoras integran la carne con los condimentos mediante paletas de acero, en reemplazo del amasado a mano."], "vende": "Acompañan a la picadora y a la embutidora en el equipamiento de un elaborador."},
+    "Cortadoras de Fiambre": {"que": "cortadoras de fiambre", "giro": _ALIM, "modelos": "Contamos con modelos eléctricos con disco de 220, 250 y 300 mm.",
+        "hace": ["Las cortadoras permiten regular el espesor de la feta y están pensadas para el trabajo diario en mostrador."], "vende": "Las tres medidas cubren tanto al comercio chico como al de mayor volumen de corte."},
+    "Tiernizadores": {"que": "tiernizadores de carne", "giro": _ALIM, "modelos": "Contamos con un modelo manual y uno eléctrico.",
+        "hace": ["Los tiernizadores ablandan los cortes para milanesas al pasarlos entre cuchillas, en reemplazo del golpeado a mano."], "vende": "Es un equipo habitual en carnicerías que venden milanesas preparadas."},
+    "Hamburguesas": {"que": "formadoras de hamburguesas", "giro": _ALIM, "modelos": "Contamos con un modelo de 100 mm y uno doble, de 100 y 150 mm, ambos de acero inoxidable.",
+        "hace": ["Las formadoras prensan medallones de carne de tamaño uniforme."], "vende": "Acompañan a la picadora en el equipamiento de una carnicería o hamburguesería."},
+    "Ralladores": {"que": "ralladores eléctricos", "giro": _ALIM, "modelos": "", "hace": ["Los ralladores procesan queso, pan y chocolate, y están pensados para uso comercial."], "vende": "Es un equipo habitual en fiambrerías, queserías y fábricas de pastas."},
+    "Peladoras": {"que": "peladoras de papa", "giro": _ALIM, "modelos": "Contamos con modelos de 5, 10, 15 y 20 kilos por carga.",
+        "hace": ["Las peladoras procesan la papa por carga, en reemplazo del pelado a mano.", "Se trata de equipos industriales que pelan la papa por carga, sin necesidad de hacerlo a mano."], "vende": "Son equipos habituales en rotiserías, comedores, hoteles y restaurantes."},
+    "Multiprocesadoras": {"que": "multiprocesadoras de verdura", "giro": _ALIM, "modelos": "Contamos con modelos de 5 y 7 discos, y con un juego adicional para cortar en cubos.",
+        "hace": ["Las multiprocesadoras cortan, rallan y rebanan verdura según el disco que se coloque."], "vende": "Son equipos habituales en cocinas de restaurantes, comedores y elaboradores de viandas."},
+    "Exprimidores": {"que": "exprimidores de cítricos", "giro": _ALIM, "modelos": "Contamos con un modelo de acero inoxidable, uno reforzado de fundición y uno de mano para limas y limones.",
+        "hace": ["Los exprimidores funcionan a palanca, sin conexión eléctrica."], "vende": "Son equipos habituales en bares, verdulerías y puestos de jugos."},
+    "Delantales": {"que": "delantales y mangas de TPU", "giro": _ALIM, "modelos": "Contamos con modelos para hombre y mujer, con y sin mangas.",
+        "hace": ["Los delantales son impermeables, protegen del agua y la grasa, y se limpian con agua."], "vende": "Al ser indumentaria de trabajo, se repone con regularidad."},
+    "Atadoras": {"que": "atadoras para vid y hortalizas", "giro": _AGRO, "modelos": "Contamos también con los rollos de cinta y los clips correspondientes.",
+        "hace": ["Las atadoras fijan la planta al tutor con cinta y clip, y se utilizan en viñedos, tomates, pimientos y otras hortalizas."], "vende": "La cinta y los clips se reponen en cada temporada."},
+    "Injertadora": {"que": "herramientas para injertar", "giro": _AGRO, "modelos": "La línea incluye tijeras, navajas, cinta y pasta cicatrizante.", "hace": ["Las tijeras injertadoras realizan cortes en U, V y omega, para que las dos partes encajen."], "vende": "La cinta y la pasta cicatrizante se reponen en cada temporada."},
+    "Tijeras": {"que": "tijeras de poda", "giro": _AGRO, "modelos": "Contamos con modelos de mano, extensibles y para poda en altura.", "hace": ["Las tijeras extensibles permiten alcanzar las ramas altas sin necesidad de escalera."], "vende": "Es una línea con demanda en cada temporada de poda."},
+    "Llaves Pistola": {"que": "pistolas de impacto neumáticas", "giro": _NEUM, "modelos": "Contamos también con acoples, mangueras y filtros.", "hace": ["Las pistolas de impacto ajustan y aflojan tuercas con aire comprimido, y hay modelos para autos y para camiones."], "vende": "Se complementan con los acoples y las mangueras, que también importamos."},
+    "Pistolas para Pintar": {"que": "pistolas para pintar", "giro": _NEUM, "modelos": "Contamos con modelos por gravedad, por succión y con tolva para revestimientos.", "hace": ["Las pistolas funcionan con compresor y cubren trabajos de retoque, chapa y paredes."], "vende": "La variedad de modelos cubre tanto al taller como a la obra."},
+    "Graseras": {"que": "engrasadoras", "giro": _NEUM, "modelos": "Contamos con modelos manuales y neumáticos de 400 cc.", "hace": ["Las engrasadoras se utilizan en talleres, lubricentros y maquinaria agrícola."], "vende": ""},
+    "Abrochadoras": {"que": "abrochadoras para alambre", "giro": _OBRA, "modelos": "Contamos con modelos manuales y neumáticos, y también con los clips correspondientes.", "hace": ["Las abrochadoras unen alambres con un clip metálico, y se utilizan en jaulas, cercos, paneles y colchones."], "vende": "Los clips son un insumo que el cliente repone de manera habitual."},
+    "Revocadoras": {"que": "revocadoras neumáticas", "giro": _OBRA, "modelos": "Contamos con modelos para pared, para techo y uno doble.", "hace": ["Las revocadoras proyectan el material sobre la superficie con aire comprimido, en reemplazo de la aplicación a cuchara."], "vende": "Son equipos para contratistas que ya trabajan con compresor."},
+    "Acoples": {"que": "repuestos para compresores", "giro": _NEUM, "modelos": "", "hace": ["La línea incluye acoples, mangueras, filtros, presostatos, válvulas y manómetros."], "vende": "Son piezas de recambio que el cliente repone con regularidad."},
 }
+GIRO = "importadores directos de herramientas e insumos industriales"  # para las líneas que no están arriba
 
 # --- Cómo se muestra cada producto en los mails: (nombre, qué hace). Los que no están acá los redacta la IA una vez a partir del catálogo.
 FICHAS = {
@@ -233,6 +205,16 @@ FICHAS = {
     16: ("Atadora para vid y hortalizas", "Ata viñas, tomates y pimientos al tutor con cinta y clip."), 17: ("Tijera injertadora", "Hace cortes de injerto en U, V y omega. Con estuche y 3 cuchillas."), 21: ("Pistola de impacto neumática", "Viene con 10 tubos."), 29: ("Pistola de impacto para camión", "Viene con tubos de 30 y 32 mm."), 131: ("Pistola de impacto para gomería", "Encastre de 1/2 pulgada, con regulador."),
     137: ("Pinza abrochadora para alambrados", "Une alambres con clip. Viene con 2.500 clips."), 140: ("Abrochadora neumática", "Une alambre con clip para jaulas, colchones y paneles."), 3: ("Revocadora neumática para pared", "Proyecta revoque fino y grueso con aire comprimido."), 136: ("Revocadora neumática doble", "Para pared y techo. De acero inoxidable."),
 }
+
+
+# --- Competencia: las líneas propias que delatan a otro vendedor de lo mismo, y cómo reconocerlas en su web.
+COMPITE = {
+    "clipeadora": r"clip(?:p?e)?adoras?\b", "atadora de embutidos": r"atadoras? de (?:embutidos|chorizos|salchichas)", "embutidora": r"embutidoras?\b", "picadora de carne": r"picadoras?\b(?! de (?:hielo|papel|ramas))",
+    "mezcladora de carne": r"(?:mezcladoras?|amasadoras?) (?:de|para) carnes?|mezcladoras?\b", "cortadora de fiambre": r"cortadoras? de fiambres?", "tiernizadora": r"tiernizador[ae]?s?\b|ablandador[ae]s? de carne", "hamburguesera": r"hamburgueser[ao]s?\b(?! artesanal)|formadoras? de hamburguesas",
+    "peladora de papas": r"peladoras? (?:de )?papas?|peladoras? industrial", "multiprocesadora": r"multiprocesadoras?\b|procesadoras? de (?:verduras|alimentos|vegetales)", "pistola de impacto": r"(?:pistolas?|llaves?) (?:de )?impacto", "pistola para pintar": r"(?:pistolas?|sopletes?) (?:de|para) pintar",
+    "amoladora neumática": r"amoladoras? (?:recta )?neum[aá]tica", "revocadora": r"revocadoras?\b", "atadora de vid": r"atadoras? (?:de|para) (?:vid|viñ|tomate|planta)", "abrochadora neumática": r"abrochadoras? neum[aá]tica",
+}
+COMPITE_NUCLEO = ("clipeadora", "atadora de embutidos", "revocadora")  # con una sola de estas ya alcanza
 
 
 DEFAULT_SETTINGS = {
@@ -265,7 +247,7 @@ DEFAULT_SETTINGS = {
         "objetivo": "Mayoristas y distribuidores que puedan usar o revender clipeadoras y clips EBTOOLS",
         "consultas": ["distribuidora insumos para carnicerías", "mayorista insumos para frigoríficos",
                       "insumos para chacinados y embutidos", "distribuidora de tripas para embutidos",
-                      "mayorista equipamiento gastronómico", "ferretería industrial mayorista"],
+                      "ferretería industrial mayorista"],
         "palabras": ["frigorif", "chacinad", "embutid", "carnic", "tripa"],
         "zonas": [],                # vacío = va rotando por todas las provincias
         "fuentes": ["google", "web", "datos", "osm"],

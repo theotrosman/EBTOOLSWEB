@@ -14,7 +14,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import ai, catalog, cerebro, contactos, emailbuild, http, leads, registro, ritmo, store
+from . import ai, catalog, cerebro, contactos, emailbuild, filtro, http, leads, registro, ritmo, sources, store
 from .config import (con_nombre, CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -437,6 +437,17 @@ NO_PASO = con_nombre("El control del bot no lo aprobó")
 REHACER = con_nombre("El bot lo está rehaciendo")
 
 
+def _es_competencia(lead):
+    """Antes de escribirle busca adentro de su sitio si vende las mismas máquinas. Sin búsquedas gratis, alcanza con lo que ya se leyó."""
+    try:
+        por = filtro.adentro_de_su_sitio(lead)
+    except sources.SinCupo:
+        por = filtro.por_su_web(lead)
+    if por:
+        filtro.marcar(lead, por)
+    return bool(por)
+
+
 def _no_encaja(lead, motivo):
     """Al ir a escribirle se vio que no tiene motivo para comprar: deja de contar como cliente y no se le escribe."""
     store.update_id("pr_leads", lead["id"], {"tipo": "descartar", "score": 20, "status": "analizado", "last_error": ("No encaja: %s" % motivo)[:300]})
@@ -465,6 +476,8 @@ def _resolver_borrador(s):
         if d["kind"] == "inicial" and store.count("pr_emails", [("to_addr", "eq", to), ("status", "eq", "enviado")]):
             cancelar("A esa casilla ya se le escribió")
             continue
+        if _es_competencia(lead):
+            continue
         antes = d.get("error")
         m = re.search(r"intento (\d)", antes or "")
         n = int(m.group(1)) + 1 if m else 1
@@ -478,6 +491,10 @@ def _resolver_borrador(s):
         try:
             cand = catalog.by_ids(list(dict.fromkeys(((lead.get("analysis") or {}).get("productos") or []) + (d.get("products") or []))))
             out = ai.write_email(lead, lead.get("analysis") or {}, cand, d["kind"], s, True)
+        except ai.Compite as e:
+            filtro.marcar(lead, str(e))
+            store.set_kv("revisando", None)
+            return True
         except ai.NoEncaja as e:
             guardar({"status": "cancelado", "error": "No encaja: %s" % e})
             _no_encaja(lead, e)
@@ -538,10 +555,15 @@ def _prepare(s, auto):
             if not ok:
                 continue
             lead["email"] = ok
+        if _es_competencia(lead):
+            continue
         if not store.update("pr_leads", [("id", "eq", lead["id"]), ("status", "eq", "analizado")], {"status": "borrador"}):
             continue  # la tomó otra pestaña
         try:
             d = emailbuild.make_draft(lead, "inicial", s, estricto=auto)
+        except ai.Compite as ex:
+            filtro.marcar(lead, str(ex))
+            return
         except ai.NoEncaja as ex:
             _no_encaja(lead, ex)
             return

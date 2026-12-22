@@ -7,7 +7,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import ai, auth, catalog, cerebro, contactos, emailbuild, leads, registro, rubros, sources, stats, store, tasks
+from . import ai, auth, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks
 from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -329,7 +329,7 @@ def a_email_regen(b, s):
     cand = catalog.by_ids(list(dict.fromkeys((a.get("productos") or []) + (em.get("products") or []))))
     try:
         out = ai.write_email(lead, a, cand, em.get("kind"), s, bool(b.get("estricto")))
-    except ai.NoEncaja as e:
+    except (ai.NoEncaja, ai.Compite) as e:
         return {"email": em, "revisado": False, "no_encaja": str(e)}
     prods = (out["productos"] or [p["id"] for p in cand])[:max(1, int(s["envio"].get("productos_por_mail") or 1))]
     return {"email": store.update_id("pr_emails", em["id"], {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"], "products": prods}), "revisado": out["revisado"]}
@@ -436,6 +436,14 @@ def a_registro_export(b, s):
     for f in registro.filas(_int(b.get("dias"), 0)):
         w.writerow([registro.limpiar_celda(x) for x in f])
     return {"csv": "\ufeff" + out.getvalue()}
+
+
+def a_filtrar(b, s):
+    """Con id, muestra si esa empresa es competencia y por qué, sin tocar nada. Sin id, repasa a todas las que figuran como clientes."""
+    if b.get("id"):
+        lead = _lead(b["id"])
+        return {"name": lead["name"], "por_su_web": filtro.por_su_web(lead), "adentro_de_su_sitio": filtro.adentro_de_su_sitio(lead)}
+    return {"fuera": filtro.repasar()}
 
 
 def a_rubros(b, s):

@@ -372,9 +372,9 @@ def _web_fallo(status, text):
     raise RuntimeError("Búsqueda web %s: %s" % (status, text[:150]))
 
 
-def web(query, zone, max_results=20, contactos=False):
+def web(query, zone, max_results=20, contactos=False, crudo=False):
     """Busca en la web y devuelve resultados crudos (título, url, texto). Brave o Serper (Google)."""
-    q = "%s %s" % (query, zone if zone and zone.lower() != "argentina" else "Argentina")
+    q = query if crudo else "%s %s" % (query, zone if zone and zone.lower() != "argentina" else "Argentina")
     out = []
     _contar(1, contactos)
     if SERPER_API_KEY:
