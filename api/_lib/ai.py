@@ -171,7 +171,7 @@ def clean_analysis(a):
 VARIANTES = {
     "saludo": ["Hola, equipo de {n}", "Buen día, gente de {n}", "Hola, ¿cómo andan?", "Hola a todos en {n}", "Buenas, ¿cómo están?"],
     "arranque": ["con una pregunta concreta sobre su trabajo", "contando en una oración por qué les escribís a ellos", "por el problema que resuelve el producto",
-                 "presentándote en media oración y yendo al grano", "por el producto y para qué lo usan otros del mismo rubro", "por lo que más les puede convenir de comprarle a un importador directo"],
+                 "presentándote en media oración y yendo al grano", "por el producto y para qué sirve en su rubro", "por lo que más les puede convenir de comprarle a un importador directo"],
     "largo": ["muy corto: entre 35 y 55 palabras, 1 o 2 párrafos", "corto: entre 60 y 85 palabras, 2 párrafos", "medio: entre 90 y 125 palabras, 3 párrafos"],
     "cierre": ["con una pregunta fácil de contestar en una línea", "ofreciendo pasar precios mayoristas si responden", "invitando a escribirnos por WhatsApp",
                "preguntando quién se ocupa de las compras", "dejando la puerta abierta, sin pedir nada concreto"],
@@ -190,8 +190,8 @@ def parecido(a, b):
     return len(a & b) / min(len(a), len(b)) if a and b else 0.0
 
 
-# Cosas que la IA no puede saber y a veces promete igual: stock, plazos, descuentos, garantías, porcentajes o precios con número.
-PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
+# Cosas que la IA no puede saber y a veces afirma igual: stock, plazos, descuentos, garantías, ahorros, otros clientes, porcentajes o precios.
+PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\botr[oa]s (?:plantas|empresas|clientes|frigor|carnicer|distribuid|locales|colegas)|\b(?:nuestros|muchos|varios) clientes\b|\bconsumo energ|\bahorr\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
 
 
 def sin_promesas(text):
@@ -209,7 +209,7 @@ def write_email(lead, analysis, products, kind, s):
     de los últimos 25, lo escribe de nuevo con otra combinación."""
     recent = store.select("pr_emails", [], order="id", desc=True, limit=25, cols="id,subject,body")
     best = None
-    for _ in range(2):
+    for _ in range(3):
         out = _write_once(lead, analysis, products, kind, s, recent)
         out["parecido"] = max([parecido(out["body"], r.get("body")) for r in recent] or [0.0])
         out["promete"] = bool(PROMESAS.search(out["subject"] + " " + out["body"]))
@@ -253,7 +253,7 @@ Productos que se muestran debajo del texto con foto y link (NO pongas links vos)
 Reglas:
 - %s
 - Explicá por qué esos productos les sirven a ELLOS.
-- No firmes. PROHIBIDO mencionar stock, disponibilidad, plazos, descuentos, garantías, porcentajes o precios con número.
+- No firmes. Afirmá SOLO lo que figura arriba. PROHIBIDO mencionar stock, disponibilidad, plazos, descuentos, garantías, ahorros, otros clientes, porcentajes o precios con número.
 - Tratalos de "ustedes" en tono rioplatense (escríbannos, cuéntennos), nunca de usted.
 
 JSON: {"asunto": "máx 60 caracteres",
@@ -274,7 +274,7 @@ Reglas:
 - Nada de listas, mayúsculas, signos de exclamación ni negritas.
 - Nada de frases hechas: "espero que se encuentren bien", "me pongo en contacto", "líderes", "soluciones", "optimizar", "potenciar", "calidad y confianza".
 - Hablá en plural por %s ("traemos", "tenemos"). No inventes nombres de personas, visitas, charlas previas ni conocidos en común.
-- No inventes precios, descuentos, stock, plazos ni datos sobre ellos que no estén acá.
+- Afirmá solo lo que figura acá: nada de precios, descuentos, stock, plazos, ahorros ni otros clientes.
 - Tratalos de "ustedes" en tono rioplatense. No firmes.
 
 JSON: {"asunto": "3 a 6 palabras, como un asunto normal entre personas, sin gancho publicitario ni el nombre completo del producto",
