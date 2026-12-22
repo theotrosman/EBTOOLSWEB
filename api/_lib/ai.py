@@ -191,7 +191,7 @@ def parecido(a, b):
 
 
 # Cosas que la IA no puede saber y a veces promete igual: stock, plazos, descuentos, garantías, porcentajes o precios con número.
-PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
+PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
 
 
 def sin_promesas(text):
