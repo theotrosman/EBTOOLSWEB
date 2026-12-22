@@ -7,7 +7,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import ai, auth, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks
+from . import ai, auth, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
 from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -394,6 +394,8 @@ def a_registro_anotar(b, s):
         raise ApiError(400, "Contá qué pasó, aunque sea en una línea.")
     ev = registro.anotar(lead, canal, "vos", "vos:%s:%s" % (store.now_iso(), secrets.token_hex(4)), texto=texto, resultado=res,
                          nota=None if texto else registro.RESULTADOS[res] + ".")
+    if canal == "whatsapp" and ev:
+        whatsapp.hecho(lead["id"])
     if canal != "nota":
         f = {"agenda": "contactado"} if lead.get("agenda") != "no" else {}
         if lead.get("status") not in ("respondio", "baja"):
@@ -404,6 +406,16 @@ def a_registro_anotar(b, s):
         if f:
             store.update_id("pr_leads", lead["id"], f)
     return a_registro({"lead_id": lead["id"]}, s) if ev else {"items": [], "total": 0}
+
+
+def a_whatsapp_lista(b, s):
+    """Las empresas de hoy para escribirles vos por WhatsApp, con el mensaje listo."""
+    return whatsapp.lista(s)
+
+
+def a_whatsapp_quitar(b, s):
+    whatsapp.quitar(_lead(b.get("id"))["id"])
+    return whatsapp.lista(s)
 
 
 def a_registro_notas(b, s):

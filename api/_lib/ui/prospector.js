@@ -308,6 +308,7 @@ VIEWS.inicio = async () => {
   const total = Object.values(c).reduce((a, b) => a + b, 0);
   $('#pr-view').innerHTML = `
     ${st.features.mail ? heroHTML() : ''}
+    <div id="pr-wa"></div>
     <div class="pr-kpis">
       ${kpi('Empresas encontradas', total, `${fmtN(c.nuevo + c.enriquecido)} sin analizar`, 'empresas')}
       ${kpi('Clientes potenciales', t.cliente, 'según la IA', 'empresas')}
@@ -331,6 +332,7 @@ VIEWS.inicio = async () => {
     </div>
     <div class="pr-card"><h3>Catálogo conectado</h3><p class="pr-p">${fmtN(st.productos)} productos leídos directo de la base de EBTOOLS (los mismos de la web, siempre actualizados).</p></div>`;
   if (st.features.mail) { if (CAMP.d) drawHero(); else loadCamp(); }
+  loadWA();
   $$('#pr-view [data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
 };
 
@@ -1716,6 +1718,39 @@ function parteHTML(c) {
       </div>
     </div>`;
 }
+/** Los WhatsApp del día: el bot elige y escribe, vos mirás y mandás. */
+const WA = { d: null, dudas: {} };
+function drawWA() {
+  const el = $('#pr-wa'), d = WA.d; if (!el || !d) return;
+  if (!d.lista.length && !d.hechos) { el.innerHTML = d.preparando ? `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">El bot está eligiendo a quién escribirle.</p></div>` : ''; return; }
+  const t = d.hechos + d.lista.length;
+  el.innerHTML = `<div class="pr-card pr-wa"><div class="pr-wa-h"><div><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">Tienen celular y no publican su mail. El bot ya las filtró y escribió el mensaje: tocá, miralo y mandalo.</p></div>
+      <div class="pr-wa-n"><b>${fmtN(d.hechos)}</b> de ${fmtN(t)} hoy<div class="pr-load-bar sm quiet"><i style="width:${(d.hechos / t * 100).toFixed(0)}%"></i></div></div></div>
+    ${d.lista.length ? `<ul>${d.lista.map(x => `<li data-wa="${x.id}">
+      ${x.producto ? `<img src="${esc(x.producto.img)}" alt="" loading="lazy" title="${esc(x.producto.name)}">` : ''}
+      <div class="pr-wa-t"><b>${esc(x.name)}</b><span>${esc([x.rubro, x.lugar].filter(Boolean).join(' · '))}${x.reviews ? ` · ★ ${esc(x.rating)} (${fmtN(x.reviews)})` : ''}</span>
+        <details><summary>Ver el mensaje</summary><p>${esc(x.texto).replace(/\n/g, '<br>')}</p></details></div>
+      <div class="pr-wa-b">${WA.dudas[x.id]
+        ? `<span>¿Lo mandaste?</span><button class="pr-btn sm" data-wa-si>Sí, anotalo</button><button class="pr-btn ghost sm" data-wa-no>Todavía no</button>`
+        : `<a class="pr-cbtn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(x.numero)}?text=${encodeURIComponent(x.texto)}">Abrir WhatsApp</a><button class="pr-wa-x" data-wa-ficha>Ver ficha</button><button class="pr-wa-x" data-wa-quitar>Sacar</button>`}</div></li>`).join('')}</ul>`
+      : `<p class="pr-p">Listo por hoy. ${d.preparando ? 'El bot ya está preparando más.' : 'Cuando el bot encuentre más empresas con celular, aparecen acá.'}</p>`}</div>`;
+}
+async function loadWA() { drawWA(); try { WA.d = await call('whatsapp_lista', {}); drawWA(); } catch (_) { /* la próxima vez que se abra Inicio */ } }
+document.addEventListener('click', async e => {
+  const li = e.target.closest && e.target.closest('[data-wa]'); if (!li || !root.contains(li)) return;
+  const id = Number(li.dataset.wa), x = WA.d && WA.d.lista.find(y => y.id === id); if (!x) return;
+  if (e.target.closest('a.wa')) { api('registro_toque', { id, canal: 'whatsapp', texto: x.texto }, true).catch(() => {}); WA.dudas[id] = 1; return void setTimeout(drawWA, 700); }
+  if (e.target.closest('[data-wa-ficha]')) return openLead(id);
+  if (e.target.closest('[data-wa-no]')) { delete WA.dudas[id]; return drawWA(); }
+  const si = e.target.closest('[data-wa-si]'), fuera = e.target.closest('[data-wa-quitar]'); if (!si && !fuera) return;
+  li.classList.add('sale');
+  try {
+    if (si) { await api('registro_anotar', { id, canal: 'whatsapp', resultado: '', texto: x.texto }, true); WA.d.hechos++; toast('Anotado en el registro'); api('registro_notas', {}, true).catch(() => {}); }
+    else await api('whatsapp_quitar', { id }, true);
+    delete WA.dudas[id]; WA.d.lista = WA.d.lista.filter(y => y.id !== id);
+  } catch (_) { /* api ya mostró el error */ }
+  drawWA();
+});
 /** De los clientes potenciales, a cuántos se les puede escribir. */
 function contactosHTML(c) {
   const t = c.clientes; if (!t) return '';

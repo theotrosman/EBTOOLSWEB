@@ -6,7 +6,7 @@
 import random
 import time
 
-from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, store
+from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, store, whatsapp
 from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
@@ -123,6 +123,8 @@ def _run(task, s):
             store.log("Encontré %s empresa%s nueva%s%s" % (nuevos, "s" if nuevos > 1 else "", "s" if nuevos > 1 else "", " en " + p["zone"] if p.get("zone") else ""))
     elif k == "contacto":
         enqueue_analysis(contactos.procesar_varias(p["lead_ids"]), task.get("grp"))
+    elif k == "whatsapp":
+        whatsapp.preparar(p["lead_id"], s)
     elif k == "analyze":
         analyze_lead(p["lead_id"], s, p.get("diferir"))
     elif k == "draft":
@@ -323,6 +325,10 @@ def tick(budget_s=40, cron=False):
             out["contactos"] = 0 if out["pausada"] else contactos_step(s)
         except Exception as e:
             store.log("No pude buscar contactos: %s" % str(e)[:150], "warn")
+        try:
+            out["whatsapp"] = 0 if out["pausada"] else whatsapp.paso(s)
+        except Exception as e:
+            store.log("No pude preparar los WhatsApp: %s" % str(e)[:150], "warn")
         out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s)
         out["pendientes"] = pending_count()
     return out

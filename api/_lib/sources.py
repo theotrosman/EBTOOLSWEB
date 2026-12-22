@@ -406,6 +406,14 @@ NO_CLIENTE = re.compile(r"escuela|colegio|universidad|instituto|municip|gobierno
                         r"farmacia|peluquer|gimnasio|estacionamiento", re.I)
 
 
+def _nombre_ficha(t):
+    """"COMERCIAL COLON | FERRETERÍA INDUSTRIAL" -> "Comercial Colon": va en el saludo del mail."""
+    t = re.split(r"\s*[|•·]\s*|\s+[/–—-]\s+", t.strip())[0].strip() or t.strip()
+    if t.isupper() and len(t) > 5:
+        t = " ".join(w.lower() if w in ("DE", "DEL", "LA", "LAS", "LOS", "EL", "Y", "E") and i else w if re.fullmatch(r"(S\.?R\.?L|S\.?A\.?S?|[B-DF-HJ-NP-TV-Z]{2,4})\.?", w) else w.capitalize() for i, w in enumerate(t.split()))
+    return t[:90]
+
+
 def _provincia(partes, tel, zona):
     """La que dice la dirección; si no la nombra, la de la característica del teléfono; si no, la que se buscó."""
     for x in reversed(partes):
@@ -435,7 +443,7 @@ def _ficha(x, query, zona, ciudad):
         loc = "CABA"
     elif not loc and prov == zona:
         loc = re.sub(r" capital$", "", ciudad)
-    lead = {"name": x["title"][:120], "source": "Google Maps", "source_ref": str(x.get("cid") or x.get("placeId") or "") or None, "address": dire,
+    lead = {"name": _nombre_ficha(x["title"]), "source": "Google Maps", "source_ref": str(x.get("cid") or x.get("placeId") or "") or None, "address": dire,
             "city": loc, "province": prov, "phone": tel, "rating": x.get("rating"),
             "reviews": x.get("ratingCount"), "types": x.get("category") or "", "rubro_fuente": query,
             "maps_url": "https://www.google.com/maps?cid=%s" % x["cid"] if x.get("cid") else ""}

@@ -523,3 +523,15 @@ a.pr-prod:hover{border-color:var(--k)}
 .pr-fl-g{display:grid;grid-template-columns:1fr 1fr;gap:8px 28px;margin:12px 0 4px}.pr-fl-b{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 30px;gap:10px;align-items:center;font-size:.86rem}
 .pr-fl-t{height:8px;border-radius:4px;background:rgba(0,0,0,.08);overflow:hidden}.pr-fl-t i{display:block;height:100%;border-radius:4px}.pr-fl-t .ok{background:#3f8f55}.pr-fl-t .mal{background:#d3574a}.pr-fl-b b{text-align:right}
 @media(max-width:720px){.pr-fl-g{grid-template-columns:1fr}}
+/* WhatsApp del día */
+.pr-wa{margin-top:16px}.pr-wa-h{display:flex;justify-content:space-between;gap:12px 28px;flex-wrap:wrap;align-items:flex-start}.pr-wa-h>div:first-child{flex:1 1 320px}.pr-wa-h h3{margin:0 0 4px}
+.pr-wa-n{min-width:150px;font-size:.86rem;color:#555}.pr-wa-n b{font-size:1.25rem;color:var(--k)}.pr-wa-n .pr-load-bar i{background:#25D366}
+.pr-wa ul{list-style:none;margin:14px 0 0;padding:0}.pr-wa li{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--g2);transition:opacity .2s ease-out,transform .2s ease-out}
+.pr-wa li.sale{opacity:0;transform:translateX(12px)}.pr-wa li>img{width:60px;height:60px;object-fit:contain;border-radius:10px;background:var(--g1);flex:none}
+.pr-wa-t{flex:1;min-width:0}.pr-wa-t b{display:block}.pr-wa-t>span{display:block;font-size:.84rem;color:#555;margin-top:2px}
+.pr-wa details{margin-top:8px;font-size:.86rem}.pr-wa summary{cursor:pointer;color:#555;min-height:24px}.pr-wa details p{margin:6px 0 0;padding:12px 14px;background:#e9f9ee;border-radius:12px;line-height:1.5;overflow-wrap:anywhere;max-width:62ch}
+.pr-wa-b{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:flex-end;max-width:300px}.pr-wa-b span{font-size:.86rem;font-weight:700}
+.pr-wa-b .pr-cbtn.wa{background:#128C4B;border-color:#128C4B}.pr-wa-b .pr-cbtn.wa:hover{background:#0e6f3b;border-color:#0e6f3b}
+.pr-wa-x{border:0;background:none;color:#555;font:inherit;font-size:.82rem;text-decoration:underline;cursor:pointer;padding:8px 4px}.pr-wa-x:hover{color:var(--k)}
+@media(max-width:700px){.pr-wa li{flex-wrap:wrap}.pr-wa-b{flex:1 1 100%;max-width:none;justify-content:flex-start}.pr-wa-b .pr-cbtn,.pr-wa-b .pr-btn{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.pr-wa li{transition:none}}

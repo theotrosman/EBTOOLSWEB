@@ -87,6 +87,7 @@ def repasar():
 UMBRAL = {"vende_lo_mismo": (6, 4, 3), "mas_grande": (8, 7, 6), "interes": (6, 7, 8), "sentido": (5, 6, 7), "confianza": (5, 6, 7)}
 VERSION = 3  # al cambiar las reglas se sube, y cada empresa se vuelve a evaluar una vez
 NIVELES = ("normal", "exigente", "muy_exigente")
+SIN_PRUEBAS = "no hay pruebas suficientes de lo que hace"
 PARAMS = ("vende_lo_mismo", "mas_grande", "lo_usaria", "lo_revenderia", "sentido", "confianza")
 _raices = lambda t: {w[:6] for w in re.findall(r"[a-záéíóúñü]{4,}", html.unescape(t or "").lower())}
 
@@ -118,7 +119,8 @@ def legajo(lead):
     sitio = (store.get_kv("filtro_sitios") or {}).get(leads.domain_of(lead.get("website") or "")) or []
     return "\n".join(x for x in (
         "Nombre: %s (%s)" % (lead["name"], lead.get("city") or lead.get("province") or "Argentina"),
-        "Rubro: %s" % (a.get("rubro") or lead.get("types") or "?"), "Resumen: %s" % (a.get("resumen") or "?"),
+        "Rubro: %s" % (a.get("rubro") or lead.get("types") or "?"),
+        "En Google Maps figura como: %s" % lead["types"] if lead.get("source") == "Google Maps" and lead.get("types") else "", "Resumen: %s" % (a.get("resumen") or "?"),
         "Dice su web: %s" % (ai.web_limpia(lead.get("site_text"), 2000) or "(no tiene o no se pudo leer)"),
         "Máquinas como las nuestras publicadas en su sitio: %s" % (", ".join(sitio) or "ninguna encontrada"),
         "Dicen otros sobre ella:\n- " + "\n- ".join(_sobre_ella(lead)) if _sobre_ella(lead) else "",
@@ -145,7 +147,7 @@ Primero pensá qué vende o hace, y a quién. Después puntuá de 0 a 10, usando
 - lo_usaria: ¿hace en su trabajo diario la tarea que hace alguna de nuestras máquinas? 0 no · 10 seguro.
 - lo_revenderia: ¿sus clientes de hoy comprarían esto, y todavía no lo vende? 0 no · 10 seguro.
 - sentido: si el dueño recibe nuestro mail, ¿qué piensa? 0 "¿por qué me mandan esto?" · 5 le da igual · 10 "justo lo que necesito".
-- confianza: ¿cuánto de lo anterior está PROBADO arriba y no supuesto? Solo el nombre, sin web: 3 como mucho.
+- confianza: ¿cuánto de lo anterior está PROBADO arriba y no supuesto? Solo el nombre, sin web: 3 como mucho. Lo que figura en Google Maps vale como prueba del rubro.
 
 JSON: {"que_vende": "qué hace o vende y a quién, una oración",
 "vende_lo_mismo": 0, "mas_grande": 0, "lo_usaria": 0, "lo_revenderia": 0, "sentido": 0, "confianza": 0,
@@ -187,7 +189,7 @@ def decidir(jueces, nivel):
         if j["sentido"] < u["sentido"]:
             return "no", j["reaccion"] or j["motivo"]
     if max(j["confianza"] for j in jueces) < u["confianza"]:  # que haya pruebas alcanza con que una las encuentre
-        return "no", "no hay pruebas suficientes de lo que hace"
+        return "no", SIN_PRUEBAS
     return "si", jueces[0]["motivo"]
 
 
