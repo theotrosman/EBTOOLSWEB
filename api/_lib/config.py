@@ -23,7 +23,7 @@ _load_dotenv()
 
 
 def env(key, default=""):
-    return (os.environ.get(key) or default).strip()
+    return (os.environ.get(key) or os.environ.get(key.lower()) or default).strip()  # también en minúscula
 
 
 # --- Supabase (misma base que el sitio) ---
