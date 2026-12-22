@@ -6,7 +6,7 @@ import re
 import time
 
 from . import catalog, cerebro, http, store
-from .config import EJEMPLOS_MAIL, LINEAS, GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
+from .config import EJEMPLOS_MAIL, FICHAS, LINEAS, GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 _last = [0.0]
@@ -209,7 +209,7 @@ def lindos(products):
     """Nombre corto y una línea que explica qué hace cada producto. El título del catálogo está hecho para buscadores, no para leerlo.
     Se escribe una sola vez por producto y queda guardado: {id: {nombre, linea}}"""
     guardados = store.get_kv("productos_lindos") or {}
-    faltan = [p for p in products if str(p["id"]) not in guardados][:8]
+    faltan = [p for p in products if p["id"] not in FICHAS and str(p["id"]) not in guardados][:8]
     if faltan:
         try:
             out = _json("Redactás fichas cortas de productos. No inventás nada. Respondé SOLO JSON.", """%s
@@ -231,6 +231,8 @@ JSON: {"productos": [{"id": 1, "nombre": "...", "linea": "..."}]}""" % "\n".join
 
 
 def lindo(p, guardados=None):
+    if p["id"] in FICHAS:
+        return dict(zip(("nombre", "linea"), FICHAS[p["id"]]))
     g = (guardados if guardados is not None else store.get_kv("productos_lindos") or {}).get(str(p["id"]))
     if g:
         return g
@@ -429,7 +431,7 @@ De su web: %s
 
 JSON: {"encaja": "si" | "dudoso" | "no",
 "motivo": "una oración corta: por qué sí o por qué no",
-"productos": [ids de 1 producto, o 2 si van juntos (la máquina y su insumo), el principal primero],
+"productos": [id del producto que mejor va con lo que ellos hacen o venden (si trabajan con embutidos, el de embutidos y no el de bolsas); 2 ids solo si van juntos, la máquina y su insumo],
 "relacion": "usa" si lo usarían ellos, "revende" si se lo venderían a otros,
 "de_ellos": "completa la frase 'Vimos que ...' con lo que hacen o venden que tiene que ver con estos productos. Empieza con un verbo en plural (venden, hacen, fabrican, elaboran, distribuyen, abastecen), 4 a 13 palabras, todo en minúscula, como lo diría alguien hablando, sin nombre de la empresa, sin adjetivos y sin nada que no esté arriba. Ejemplo: venden tripas, hilos y cuchillos para carnicerías",
 "uso": "en qué momento de SU trabajo o de SUS ventas entra el producto, en una oración simple"}""" % (
