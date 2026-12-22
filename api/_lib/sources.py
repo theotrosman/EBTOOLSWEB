@@ -4,12 +4,14 @@
   - Archivos CSV/Excel importados (Claves, BDAR, Index, Nuevos Negocios, cámaras...)
 """
 import re
+import threading
 import time
 import urllib.parse
 import unicodedata
+from datetime import datetime, timedelta, timezone
 
-from . import http
-from .config import BRAVE_SEARCH_API_KEY, GOOGLE_MAPS_API_KEY, SERPER_API_KEY
+from . import http, store
+from .config import BRAVE_SEARCH_API_KEY, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, SERPER_API_KEY
 
 PROVINCIAS = ["Buenos Aires", "Ciudad Autónoma de Buenos Aires", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes",
               "Entre Ríos", "Formosa", "Jujuy", "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquén", "Río Negro",
@@ -32,9 +34,37 @@ def _component(place, kind):
     return ""
 
 
+_CUPO = threading.Lock()
+
+
+class SinCupo(RuntimeError):
+    pass
+
+
+def google_uso():
+    """Pedidos de este mes. Google cuenta los meses con la hora de California."""
+    mes = (datetime.now(timezone.utc) - timedelta(hours=8)).strftime("%Y-%m")
+    uso = store.get_kv("google_uso") or {}
+    return uso if uso.get("mes") == mes else {"mes": mes, "busquedas": 0, "fotos": 0}
+
+
+def _google_cupo(tipo):
+    """Anota el pedido ANTES de hacerlo y corta al llegar al tope: así nunca se pasa del límite gratis."""
+    with _CUPO:
+        uso = google_uso()
+        if uso[tipo] >= GOOGLE_TOPE_MES:
+            raise SinCupo("Google Maps llegó al tope gratis de este mes (%s). Vuelve solo el mes que viene." % GOOGLE_TOPE_MES)
+        uso[tipo] += 1
+        store.set_kv("google_uso", uso)
+
+
 def google_photo(ref, width=480):
     """Convierte la referencia de foto de Places en una URL pública (sin exponer la clave)."""
     if not (ref and GOOGLE_MAPS_API_KEY):
+        return ""
+    try:
+        _google_cupo("fotos")
+    except SinCupo:
         return ""
     r = http.get("https://places.googleapis.com/v1/%s/media?maxWidthPx=%d&skipHttpRedirect=true&key=%s" % (ref, width, GOOGLE_MAPS_API_KEY), timeout=15)
     return (r.json() or {}).get("photoUri", "") if r.status == 200 else ""
@@ -48,6 +78,12 @@ def google(query, zone, max_results=40):
     headers = {"X-Goog-Api-Key": GOOGLE_MAPS_API_KEY, "X-Goog-FieldMask": PLACES_FIELDS}
     out = []
     while len(out) < max_results:
+        try:
+            _google_cupo("busquedas")
+        except SinCupo:
+            if out:
+                break
+            raise
         r = http.post(PLACES_URL, json_body=body, headers=headers, timeout=30)
         if r.status != 200:
             raise RuntimeError("Google Maps %s: %s" % (r.status, r.text[:200]))

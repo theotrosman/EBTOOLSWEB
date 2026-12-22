@@ -34,7 +34,7 @@ misma base. No hay copias.
    | `GROQ_API_KEY_2` y `GROQ_API_KEY` | IA. La 2 se usa primero; la 1 queda de respaldo cuando la 2 se queda sin cupo |
    | `CRON_SECRET` | el mismo valor que el secret de GitHub (paso 3) |
    | `GOOGLE_MAPS_API_KEY` | opcional: Places API (New) |
-   | `BRAVE_SEARCH_API_KEY` o `SERPER_API_KEY` | opcional: búsqueda web |
+   | `SERPER_API_KEY` (o `BRAVE_SEARCH_API_KEY`) | opcional: búsqueda web. Serper da 2500 gratis sin tarjeta |
    | `SMTP_USER` / `SMTP_PASS` | cuando conectes el mail (Gmail: contraseña de aplicación) |
    | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | opcional: aviso cuando alguien responde |
 

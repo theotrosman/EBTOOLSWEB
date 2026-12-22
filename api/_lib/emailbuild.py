@@ -19,20 +19,20 @@ def make_links(lead, product_ids, wa_text, s, campaign):
     }
 
 
-def make_draft(lead, kind, s):
+def make_draft(lead, kind, s, estricto=False):
     """Crea un borrador con la IA. No envía nada."""
     analysis = lead.get("analysis") or {}
     n = 1 if s["envio"].get("estilo") == "personal" else int(s["envio"].get("productos_por_mail") or 3)
     ids = (analysis.get("productos") or [])[:n]
     prods = catalog.by_ids(ids)
-    out = ai.write_email(lead, analysis, prods, kind, s)
+    out = ai.write_email(lead, analysis, prods, kind, s, estricto)
     row = {"lead_id": lead["id"], "kind": kind, "campaign": s["envio"].get("campania") or "prospeccion",
            "to_addr": lead.get("email") or "", "subject": out["subject"], "body": out["body"],
            "products": [p["id"] for p in prods], "wa_text": out["wa_text"], "status": "borrador", "created_at": store.now_iso()}
     em = store.insert("pr_emails", row)
     if lead.get("status") in ("nuevo", "enriquecido", "analizado"):
         store.update_id("pr_leads", lead["id"], {"status": "borrador"})
-    return em
+    return dict(em, revisado=bool(out.get("revisado")))
 
 
 def _p(text):

@@ -204,12 +204,12 @@ def sin_promesas(text):
     return "\n\n".join(paras)
 
 
-def write_email(lead, analysis, products, kind, s):
+def write_email(lead, analysis, products, kind, s, estricto=False):
     """Escribe con una combinación sorteada de saludo, arranque, largo, cierre y asunto. Si igual sale parecido a uno
-    de los últimos 25, lo escribe de nuevo con otra combinación."""
+    de los últimos 25, lo escribe de nuevo con otra combinación. Al final lo controla una segunda IA."""
     recent = store.select("pr_emails", [], order="id", desc=True, limit=25, cols="id,subject,body")
     best = None
-    for _ in range(3):
+    for _ in range(2):
         out = _write_once(lead, analysis, products, kind, s, recent)
         out["parecido"] = max([parecido(out["body"], r.get("body")) for r in recent] or [0.0])
         out["promete"] = bool(PROMESAS.search(out["subject"] + " " + out["body"]))
@@ -221,9 +221,53 @@ def write_email(lead, analysis, products, kind, s):
         best["body"] = sin_promesas(best["body"])
         if PROMESAS.search(best["subject"]):
             best["subject"] = "%s para %s" % (s["negocio"]["nombre"], lead["name"])
-        if len(best["body"].split()) < 20:
-            raise RuntimeError("La IA no logró un mail sin promesas inventadas. Probá de nuevo.")
+    try:
+        best["subject"], best["body"], best["revisado"] = revisar(lead, analysis, products, s, best["subject"], best["body"])
+    except Exception:
+        if estricto:  # en automático, sin control no hay mail: se reintenta más tarde
+            raise
+        best["revisado"] = False
+    if len(best["body"].split()) < 12:
+        raise RuntimeError("La IA no logró un mail sin datos inventados. Probá de nuevo.")
     return best
+
+
+def revisar(lead, analysis, products, s, subject, body):
+    """Segunda IA: compara el mail con los datos reales, saca lo que no tenga respaldo y dice si quedó en condiciones.
+    Devuelve (asunto, cuerpo, ok). Si no hay cupo de IA, lanza error: nadie lo revisó."""
+    n = s["negocio"]
+    hechos = "NOSOTROS: %s\n%s\nPRODUCTOS:\n%s\nELLOS: %s, %s. Rubro: %s. %s\nDe su web: %s" % (
+        n["nombre"], n["descripcion"], "\n".join("- %s: %s" % (p["name"], p.get("short") or p.get("categoria")) for p in products),
+        lead["name"], lead.get("city") or lead.get("province") or "Argentina", analysis.get("rubro") or lead.get("types") or "",
+        analysis.get("resumen") or "", (lead.get("site_text") or "(sin web)")[:1500])
+    system = ("Sos el control de calidad de los mails de una empresa argentina. Sos estricto: si algo no está en los HECHOS, no puede quedar. "
+              "Respondé SOLO JSON.")
+    ok = False
+    for _ in range(2):
+        out = _json(system, """HECHOS:
+%s
+
+MAIL A CONTROLAR
+Asunto: %s
+%s
+
+Revisá oración por oración:
+1. Afirmaciones sin respaldo en los HECHOS: stock, repuestos, plazos, ahorro, eficiencia medible, otros clientes, experiencia, trato previo, datos de ellos. Sacalas o cambialas por algo que sí figure.
+2. Que se entienda, sin errores, en español rioplatense y tratándolos de "ustedes".
+3. Que no suene a publicidad exagerada.
+Decir que un producto sirve para lo que dice su ficha, ofrecer precios mayoristas o preguntar algo está BIEN. No agregues nada nuevo. No cambies lo que está bien. Mantené el saludo y los párrafos.
+
+JSON: {"problemas": ["frase exacta: por qué no va"], "asunto": "asunto final", "cuerpo": "mail final completo, párrafos separados por una línea en blanco"}""" % (hechos, subject, body),
+                    temperature=0, max_tokens=1500, prefer="openai/gpt-oss-120b")
+        new_s, new_b = (out.get("asunto") or subject).strip()[:90], (out.get("cuerpo") or "").strip()
+        if not out.get("problemas"):
+            ok = True
+            break
+        if len(new_b.split()) < 15:
+            break
+        subject, body = new_s, new_b
+    body = sin_promesas(body)
+    return subject, body, ok and not PROMESAS.search(subject) and len(body.split()) >= 20
 
 
 def _write_once(lead, analysis, products, kind, s, recent):

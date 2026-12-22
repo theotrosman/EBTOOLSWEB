@@ -335,8 +335,9 @@ def _prepare(s, auto):
             # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
             if store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "inicial"), ("status", "eq", "enviado"), ("error", "is", None)]) and \
                     store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "seguimiento")]) == 0:
-                d = emailbuild.make_draft(lead, "seguimiento", s)
-                store.update_id("pr_emails", d["id"], {"status": "aprobado" if auto else "borrador"})
+                d = emailbuild.make_draft(lead, "seguimiento", s, estricto=auto)
+                if auto and d["revisado"]:
+                    store.update_id("pr_emails", d["id"], {"status": "aprobado"})
                 break
     waiting = store.count("pr_emails", [("status", "eq", "aprobado" if auto else "borrador")])
     if waiting >= (1 if auto else min(10, int(e["max_por_dia"]))):
@@ -350,12 +351,14 @@ def _prepare(s, auto):
         if not store.update("pr_leads", [("id", "eq", lead["id"]), ("status", "eq", "analizado")], {"status": "borrador"}):
             continue  # la tomó otra pestaña
         try:
-            d = emailbuild.make_draft(lead, "inicial", s)
+            d = emailbuild.make_draft(lead, "inicial", s, estricto=auto)
         except Exception:
             store.update_id("pr_leads", lead["id"], {"status": "analizado"})
             raise
-        if auto:
+        if auto and d["revisado"]:
             store.update_id("pr_emails", d["id"], {"status": "aprobado"})
+        elif auto:  # el control no lo dejó pasar: queda en Para revisar y sigue con otra empresa
+            store.log("El control frenó el mail para %s: quedó en Para revisar" % lead["name"], "warn")
         return
 
 

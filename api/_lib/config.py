@@ -61,8 +61,9 @@ GROQ_API_KEYS = _groq_keys()
 GROQ_API_KEY = GROQ_API_KEYS[0] if GROQ_API_KEYS else ""
 GROQ_MODELS = [m.strip() for m in env("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",") if m.strip()]
 GOOGLE_MAPS_API_KEY = env("GOOGLE_MAPS_API_KEY")
-BRAVE_SEARCH_API_KEY = env("BRAVE_SEARCH_API_KEY")   # búsqueda web (2000 gratis/mes)
-SERPER_API_KEY = env("SERPER_API_KEY")               # alternativa: resultados de Google (2500 gratis)
+GOOGLE_TOPE_MES = int(env("GOOGLE_TOPE_MES", "900") or 0)  # pedidos por mes de cada tipo; el límite gratis de Google es 1000
+BRAVE_SEARCH_API_KEY = env("BRAVE_SEARCH_API_KEY")   # búsqueda web (pide tarjeta)
+SERPER_API_KEY = env("SERPER_API_KEY")               # búsqueda web: 2500 gratis, sin tarjeta
 
 # --- Mail (opcional) ---
 SMTP_HOST = env("SMTP_HOST", "smtp.gmail.com")

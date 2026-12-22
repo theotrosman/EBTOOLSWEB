@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from . import ai, auth, catalog, emailbuild, leads, sources, stats, store, tasks
-from .config import DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GROQ_API_KEY, SMTP_USER
+from .config import DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
     from . import mail
@@ -59,6 +59,7 @@ def a_status(b, s):
         "smtp_user": re.sub(r"^(.{2}).*(@.*)$", r"\1***\2", SMTP_USER) if (mail and mail.configured()) else "",
         "counts": {x: r["c_" + x] for x in sts}, "tipos": {x: r["t_" + x] for x in tps}, "emails": {x: r["e_" + x] for x in ems},
         "enviados_hoy": r["hoy"], "pendientes": r["pend"], "pausada": r["pausa"], "ultimo_cron": r["cron"],
+        "google": dict(sources.google_uso(), tope=GOOGLE_TOPE_MES) if GOOGLE_MAPS_API_KEY else None,
         "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS, "productos": r["prods"],
     }
 

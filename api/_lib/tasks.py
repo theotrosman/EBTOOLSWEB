@@ -191,6 +191,9 @@ def tick(budget_s=40, cron=False):
             _run(task, s)
             store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": None})
             done += 1
+        except sources.SinCupo as e:  # no es una falla: se saltea y listo
+            store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": str(e)[:300]})
+            done += 1
         except Exception as e:
             store.update_id("pr_tasks", task["id"], {"status": "pendiente" if tries < max_tries else "error", "error": str(e)[:300]})
             if task["kind"] == "analyze" and tries >= 2:
