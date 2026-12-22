@@ -1472,10 +1472,10 @@ async function pintarHistorial(el) {
 /** Lo que hiciste vos. Se abre sola después de tocar WhatsApp o Llamar. */
 function anotarContacto(lead, canal, listo, texto) {
   if (!lead) return;
-  const opt = (name, o, sel) => Object.entries(o).map(([k, l]) => `<label class="pr-opt"><input type="radio" name="${name}" value="${k}" ${k === sel ? 'checked' : ''}><span>${l}</span></label>`).join('');
+  const opt = (name, o, sel) => Object.entries(o).map(([k, l]) => `<label class="pr-ra-o"><input type="radio" name="${name}" value="${k}" ${k === sel ? 'checked' : ''}><span>${l}</span></label>`).join('');
   const m = modal(`¿Qué pasó con ${lead.name}?`, `
-    <div class="pr-mini-h">Cómo fue</div><div class="pr-opts">${opt('an-c', { whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita', nota: 'Solo una nota' }, canal || 'whatsapp')}</div>
-    <div class="pr-mini-h">Cómo terminó</div><div class="pr-opts">${opt('an-r', Object.assign({ '': 'Le escribí, espero respuesta' }, RESULT), '')}</div>
+    <div class="pr-mini-h">Cómo fue</div><div class="pr-ra">${opt('an-c', { whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita', nota: 'Solo una nota' }, canal || 'whatsapp')}</div>
+    <div class="pr-mini-h">Cómo terminó</div><div class="pr-ra">${opt('an-r', Object.assign({ '': 'Le escribí, espero respuesta' }, RESULT), '')}</div>
     <label class="pr-label">Qué le dijiste o qué te dijo<textarea class="pr-in" id="an-t" rows="3" placeholder="Hablé con Juan, de compras. Quiere precio de la eléctrica.">${esc(texto || '')}</textarea></label>
     <div class="pr-row end"><button class="pr-btn ghost" id="an-no">No lo contacté</button><button class="pr-btn" id="an-ok">Guardar en el registro</button></div>`);
   $('#an-no', m.el).addEventListener('click', () => m.close());
@@ -1484,7 +1484,7 @@ function anotarContacto(lead, canal, listo, texto) {
     const t = $('#an-t', m.el).value.trim(), r = c === 'nota' ? '' : v('an-r');
     if (!t && !r) return toast('Contá qué pasó, aunque sea en una línea', 'err');
     e.target.disabled = true;
-    try { await api('registro_anotar', { id: lead.id, canal: c, resultado: r, texto: t }); m.close(); toast('Anotado'); listo && listo(); } catch (_) { e.target.disabled = false; }
+    try { await api('registro_anotar', { id: lead.id, canal: c, resultado: r, texto: t }); m.close(); toast('Anotado'); listo && listo(); api('registro_notas', {}, true).then(() => pintarHistorial()).catch(() => {}); } catch (_) { e.target.disabled = false; }
   });
 }
 const verifHTML = v => {

@@ -396,12 +396,15 @@ def a_registro_anotar(b, s):
             store.update("pr_emails", [("lead_id", "eq", lead["id"]), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
         if f:
             store.update_id("pr_leads", lead["id"], f)
-    if texto:
-        try:
-            registro.poner_notas(3)
-        except Exception:
-            pass  # sin cupo de IA la nota se escribe en la próxima vuelta
     return a_registro({"lead_id": lead["id"]}, s) if ev else {"items": [], "total": 0}
+
+
+def a_registro_notas(b, s):
+    """Pide los resúmenes que falten sin hacer esperar a quien anotó. Sin cupo de IA, se escriben en la próxima vuelta."""
+    try:
+        return {"notas": registro.poner_notas(4)}
+    except Exception:
+        return {"notas": 0}
 
 
 def a_registro_toque(b, s):
