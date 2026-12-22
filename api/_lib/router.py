@@ -325,8 +325,14 @@ def a_email_regen(b, s):
     if not em or em["status"] == "enviado":
         raise ApiError(400, "Ese mail no se puede regenerar.")
     lead = _lead(em["lead_id"])
-    out = ai.write_email(lead, lead.get("analysis") or {}, catalog.by_ids(em.get("products") or []), em.get("kind"), s)
-    return {"email": store.update_id("pr_emails", em["id"], {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"]}), "revisado": out["revisado"]}
+    a = lead.get("analysis") or {}
+    cand = catalog.by_ids(list(dict.fromkeys((a.get("productos") or []) + (em.get("products") or []))))
+    try:
+        out = ai.write_email(lead, a, cand, em.get("kind"), s, bool(b.get("estricto")))
+    except ai.NoEncaja as e:
+        return {"email": em, "revisado": False, "no_encaja": str(e)}
+    prods = (out["productos"] or [p["id"] for p in cand])[:max(1, int(s["envio"].get("productos_por_mail") or 1))]
+    return {"email": store.update_id("pr_emails", em["id"], {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"], "products": prods}), "revisado": out["revisado"]}
 
 
 def a_draft_now(b, s):

@@ -437,6 +437,12 @@ NO_PASO = con_nombre("El control del bot no lo aprobó")
 REHACER = con_nombre("El bot lo está rehaciendo")
 
 
+def _no_encaja(lead, motivo):
+    """Al ir a escribirle se vio que no tiene motivo para comprar: deja de contar como cliente y no se le escribe."""
+    store.update_id("pr_leads", lead["id"], {"tipo": "descartar", "score": 20, "status": "analizado", "last_error": ("No encaja: %s" % motivo)[:300]})
+    store.log("Dejé afuera a %s: %s" % (lead["name"], motivo))
+
+
 def _resolver_borrador(s):
     """En automático nadie revisa borradores: el bot rehace uno, lo aprueba si pasa el control y lo descarta si no pasa en 2 intentos.
     No toca los de contactos del celular ni los que escribiste vos. Devuelve True si trabajó en alguno."""
@@ -470,12 +476,19 @@ def _resolver_borrador(s):
         # solo si sigue siendo el mismo borrador: nunca vuelve a la cola uno que mientras tanto se aprobó o se mandó
         guardar = lambda f: store.update("pr_emails", [("id", "eq", d["id"]), ("status", "eq", "borrador"), ("error", "eq", marca)], f)
         try:
-            out = ai.write_email(lead, lead.get("analysis") or {}, catalog.by_ids(d.get("products") or []), d["kind"], s, True)
+            cand = catalog.by_ids(list(dict.fromkeys(((lead.get("analysis") or {}).get("productos") or []) + (d.get("products") or []))))
+            out = ai.write_email(lead, lead.get("analysis") or {}, cand, d["kind"], s, True)
+        except ai.NoEncaja as e:
+            guardar({"status": "cancelado", "error": "No encaja: %s" % e})
+            _no_encaja(lead, e)
+            store.set_kv("revisando", None)
+            return True
         except Exception:
             guardar({"error": antes})  # sin cupo de IA: no gasta intento
             store.set_kv("revisando", None)
             raise
-        f = {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"], "to_addr": to}
+        tope = max(1, int(s["envio"].get("productos_por_mail") or 1))
+        f = {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"], "to_addr": to, "products": (out["productos"] or [p["id"] for p in cand])[:tope]}
         if to != lead["email"]:
             store.update_id("pr_leads", lead["id"], {"email": to})
         if out.get("revisado"):
@@ -504,7 +517,7 @@ def _prepare(s, auto):
             # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
             if store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "inicial"), ("status", "eq", "enviado"), ("error", "is", None)]) and \
                     store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "seguimiento")]) == 0:
-                d = emailbuild.make_draft(lead, "seguimiento", s, estricto=auto)
+                d = emailbuild.make_draft(lead, "seguimiento", s)
                 if auto and d["revisado"]:
                     store.update_id("pr_emails", d["id"], {"status": "aprobado"})
                 break
@@ -529,6 +542,9 @@ def _prepare(s, auto):
             continue  # la tomó otra pestaña
         try:
             d = emailbuild.make_draft(lead, "inicial", s, estricto=auto)
+        except ai.NoEncaja as ex:
+            _no_encaja(lead, ex)
+            return
         except Exception:
             store.update_id("pr_leads", lead["id"], {"status": "analizado"})
             raise

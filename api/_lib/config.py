@@ -136,6 +136,20 @@ RUBROS = [
     {"rubro": "Alambrados, jaulas y construcción", "productos": ["Abrochadoras", "Gaviones", "Revocadoras", "Clips"], "buscar": [
         "fábrica de alambrados perimetrales", "fábrica de jaulas", "fábrica de gaviones", "empresa de revoque proyectado"]},
 ]
+# --- Mails de muestra: la IA copia el tono y la forma de estos (no el contenido). Cambialos y cambia cómo escribe.
+EJEMPLOS_MAIL = [
+    ("fábrica de chacinados, hacen salames y chorizos secos", "¿Cómo cierran los salames?",
+     "Hola, ¿cómo andan?\n\nVimos que hacen salames y chorizos secos. Nosotros importamos clipeadoras: cierran la tripa con un clip, en lugar de atarla a mano con hilo.\n\nLa manual alcanza para tandas chicas y la neumática va mejor si cierran todos los días. ¿Hoy cómo lo hacen?"),
+    ("distribuidora que les vende tripas, hilos y cuchillos a carnicerías", "Clipeadoras para sumar al catálogo",
+     "Buen día.\n\nVimos que ya les venden tripas, hilos y redes a las carnicerías. Nosotros importamos lo que va justo después: la clipeadora y los clips para cerrar.\n\nEl que compra la máquina después vuelve por los clips, así que puede quedar bien al lado de lo que ya tienen. ¿Quién ve las compras ahí?"),
+    ("distribuidora de frutas y verduras para restaurantes", "Papas ya peladas",
+     "Hola, ¿cómo va?\n\nLes escribimos porque abastecen a restaurantes y muchas cocinas prefieren recibir la papa ya pelada. Traemos peladoras industriales de 5 a 20 kilos por carga.\n\n¿Hoy entregan algo pelado o cortado, o va todo entero?"),
+    ("bazar gastronómico con venta a comercios", "Cortadoras de fiambre",
+     "Buenas, ¿cómo va?\n\nVimos que equipan bares y fiambrerías. Importamos cortadoras de fiambre de 220, 250 y 300 mm, y también picadoras y embutidoras.\n\nSi quieren, les mandamos fotos y medidas para ver si les sirve alguna. ¿A quién se las pasamos?"),
+    ("cadena de carnicerías", "Hamburguesas en el mostrador",
+     "Hola, gente.\n\nUna pregunta: ¿las hamburguesas las arman a mano? Traemos una formadora de acero inoxidable que las saca todas iguales, de 100 mm, y una doble que también hace de 150.\n\nSi les interesa les mandamos fotos."),
+]
+
 
 DEFAULT_SETTINGS = {
     "negocio": {

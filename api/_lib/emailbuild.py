@@ -23,9 +23,9 @@ def make_draft(lead, kind, s, estricto=False):
     """Crea un borrador con la IA. No envía nada."""
     analysis = lead.get("analysis") or {}
     n = 1 if s["envio"].get("estilo") == "personal" else int(s["envio"].get("productos_por_mail") or 1)
-    ids = (analysis.get("productos") or [])[:n]
-    prods = catalog.by_ids(ids)
-    out = ai.write_email(lead, analysis, prods, kind, s, estricto)
+    prods = catalog.by_ids((analysis.get("productos") or [])[:4])
+    out = ai.write_email(lead, analysis, prods, kind, s, estricto)  # de los que podrían servirle, la IA elige de cuál hablar
+    prods = [p for i in out["productos"] for p in prods if p["id"] == i][:n] or prods[:n]
     row = {"lead_id": lead["id"], "kind": kind, "campaign": s["envio"].get("campania") or "prospeccion",
            "to_addr": lead.get("email") or "", "subject": out["subject"], "body": out["body"],
            "products": [p["id"] for p in prods], "wa_text": out["wa_text"], "status": "borrador", "created_at": store.now_iso()}
@@ -62,24 +62,39 @@ def _render_personal(lead, em, s):
 
 
 def _render_campania(lead, em, s, cid_for):
-    """El mail de la campaña: se lee como uno escrito a mano, con una foto, un botón y la firma con el logo.
-    Las plantillas con encabezado, varias tarjetas y muchos links son lo que más manda un mail a Promociones."""
+    """El mail de la campaña: logo, el texto, el producto con foto grande, un botón y la firma.
+    Un solo producto y dos links a propósito: muchas tarjetas y muchos links son lo que manda un mail a Promociones."""
+    from . import ai
     n = s["negocio"]
+    color = n.get("color") or "#F47B20"
     tope = 99 if em.get("campaign") == "prueba" else max(1, int(s["envio"].get("productos_por_mail") or 1))
     prods = [] if em.get("kind") == "seguimiento" else catalog.by_ids(em.get("products") or [])[:tope]  # el segundo mail sigue el hilo: solo texto
     links = make_links(lead, [p["id"] for p in prods], em.get("wa_text"), s, em.get("campaign"))
     foto = lambda u: (cid_for(u) if cid_for else u) if u else ""
-    cards = "".join("""<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;border:1px solid #e8e8e8;border-radius:10px"><tr>%s
-<td style="padding:12px 18px 12px 14px;vertical-align:middle;font-size:14px;line-height:1.45"><b>%s</b><br><a href="%s" style="color:#1a56a8">Verlo en la web</a></td></tr></table>""" % (
-        '<td style="padding:10px;vertical-align:middle"><img src="%s" width="110" alt="%s" style="display:block;width:110px;height:auto;border-radius:6px"></td>' % (foto(p["img"]), htmllib.escape(p["name"])) if p.get("img") else "",
-        htmllib.escape(p["name"]), links["productos"][str(p["id"])]) for p in prods)
-    boton = """<p style="margin:16px 0 20px"><a href="%s" style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:10px 18px;border-radius:8px">Escribirnos por WhatsApp</a></p>""" % links["whatsapp"] if prods else ""
-    logo = '<img src="%s" alt="%s" height="26" style="display:block;height:26px;margin:0 0 8px">' % (foto(n["logo"]), htmllib.escape(n["nombre"])) if n.get("logo") and prods else ""
+    e = htmllib.escape
+    F = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif"
+    # dos bloques que en el celular se acomodan uno abajo del otro, sin depender de media queries
+    card = lambda p, f: """<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;background:#faf6f1;border-radius:16px"><tr><td style="padding:14px;font-size:0;text-align:left">
+%s<div style="display:inline-block;width:100%%;max-width:290px;vertical-align:middle"><div style="padding:12px 10px 12px 16px;%s">
+<div style="font-size:20px;line-height:1.25;font-weight:700;color:#141414;margin:0 0 8px">%s</div>
+<div style="font-size:15px;line-height:1.5;color:#4a4a4a;margin:0 0 14px">%s</div>
+<a href="%s" style="font-size:15px;font-weight:700;color:%s;text-decoration:underline">Ver fotos y medidas</a></div></div></td></tr></table>""" % (
+        '<div style="display:inline-block;width:100%%;max-width:250px;vertical-align:middle"><img src="%s" width="250" alt="%s" style="display:block;width:100%%;max-width:250px;height:auto;border-radius:12px;background:#fff"></div>' % (
+            foto(p["img"]), e(f["nombre"])) if p.get("img") else "",
+        F, e(f["nombre"]), e(f["linea"].rstrip(".") + "."), links["productos"][str(p["id"])], "#b9500c" if color.upper() == "#F47B20" else color)
+    cards = "".join(card(p, ai.lindo(p)) for p in prods)
+    logo = '<img src="%s" alt="%s" height="40" style="display:block;height:40px;width:auto;margin:0 0 14px"><div style="width:56px;height:4px;border-radius:2px;background:%s;margin:0 0 24px"></div>' % (
+        foto(n["logo"]), e(n["nombre"]), color) if n.get("logo") and prods else ""
+    boton = """<p style="margin:20px 0 26px"><a href="%s" style="display:inline-block;background:#1fa855;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:999px">Escríbannos por WhatsApp</a></p>""" % links["whatsapp"] if prods else ""
+    texto = "".join('<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#222222">%s</p>' % e(x.strip()).replace("\n", "<br>") for x in (em.get("body") or "").split("\n\n") if x.strip())
     firma, baja = n.get("firma") or n["nombre"], 'Si prefieren que no les escribamos más, respondan "baja" y listo.'
-    html = """<!DOCTYPE html><html><body style="margin:0;padding:0"><div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#222;max-width:600px">
-%s%s%s<div style="font-size:14px;color:#444;line-height:1.5">%s%s</div>
-<p style="margin:16px 0 0;font-size:12px;color:#888">%s</p></div></body></html>""" % (_p(em.get("body")), cards, boton, logo, htmllib.escape(firma).replace("\n", "<br>"), htmllib.escape(baja))
-    text = "\n\n".join(x for x in (em.get("body") or "", "\n".join("%s: %s" % (p["name"], links["productos"][str(p["id"])]) for p in prods),
+    f1, _, f2 = firma.partition("\n")
+    html = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td style="padding:22px 18px"><div style="max-width:580px;%s">
+%s%s%s%s<div style="border-top:1px solid #ececec;padding-top:16px;font-size:14px;line-height:1.55;color:#555555"><b style="color:#141414">%s</b>%s</div>
+<p style="margin:14px 0 0;font-size:12px;line-height:1.5;color:#8a8a8a">%s</p></div></td></tr></table></body></html>""" % (
+        F, logo, texto, '<div style="height:8px"></div>' + cards if cards else "", boton, e(f1), "<br>" + e(f2).replace("\n", "<br>") if f2 else "", e(baja))
+    text = "\n\n".join(x for x in (em.get("body") or "", "\n".join("%s: %s" % (ai.lindo(p)["nombre"], links["productos"][str(p["id"])]) for p in prods),
                                    "WhatsApp: " + links["whatsapp"] if prods else "", firma, baja) if x)
     return html, text, links
 
