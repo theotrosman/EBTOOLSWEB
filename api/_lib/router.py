@@ -225,9 +225,9 @@ def a_leads_bulk(b, s):
             store.update_id("pr_leads", i, {"do_not_contact": True})
             store.update("pr_emails", [("lead_id", "eq", i), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
         elif act == "competidor":
-            store.update_id("pr_leads", i, {"tipo": "competidor", "score": 0})
+            filtro.corregir(_lead(i), "compite")
         elif act == "cliente":
-            store.update_id("pr_leads", i, {"tipo": "cliente"})
+            filtro.corregir(_lead(i), "si")
         elif act == "delete":
             store.delete("pr_emails", [("lead_id", "eq", i)])
             store.delete("pr_leads", [("id", "eq", i)])
@@ -442,8 +442,17 @@ def a_filtrar(b, s):
     """Con id, muestra si esa empresa es competencia y por qué, sin tocar nada. Sin id, repasa a todas las que figuran como clientes."""
     if b.get("id"):
         lead = _lead(b["id"])
-        return {"name": lead["name"], "por_su_web": filtro.por_su_web(lead), "adentro_de_su_sitio": filtro.adentro_de_su_sitio(lead)}
+        sitio = filtro.adentro_de_su_sitio(lead)
+        f = {} if sitio else filtro.juzgar(lead, catalog.by_ids((lead.get("analysis") or {}).get("productos") or []), s, True)[0]
+        return {"name": lead["name"], "por_su_web": filtro.por_su_web(lead), "adentro_de_su_sitio": sitio, "juicio": f}
     return {"fuera": filtro.repasar()}
+
+
+def a_filtro_corregir(b, s):
+    """Vos decís qué es: queda marcado y el filtro lo usa de ejemplo de ahí en más."""
+    if b.get("fallo") not in ("compite", "no", "si"):
+        raise ApiError(400, "Elegí si es competencia, si no es cliente o si sí lo es.")
+    return {"lead": filtro.corregir(_lead(b.get("id")), b["fallo"], b.get("por"))}
 
 
 def a_rubros(b, s):

@@ -25,7 +25,7 @@ def make_draft(lead, kind, s, estricto=False):
     n = 1 if s["envio"].get("estilo") == "personal" else int(s["envio"].get("productos_por_mail") or 1)
     prods = catalog.by_ids((analysis.get("productos") or [])[:4])
     out = ai.write_email(lead, analysis, prods, kind, s, estricto)  # de los que podrían servirle, la IA elige de cuál hablar
-    prods = [p for i in out["productos"] for p in prods if p["id"] == i][:n] or prods[:n]
+    prods = catalog.by_ids(out["productos"])[:n] or prods[:n]
     row = {"lead_id": lead["id"], "kind": kind, "campaign": s["envio"].get("campania") or "prospeccion",
            "to_addr": lead.get("email") or "", "subject": out["subject"], "body": out["body"],
            "products": [p["id"] for p in prods], "wa_text": out["wa_text"], "status": "borrador", "created_at": store.now_iso()}

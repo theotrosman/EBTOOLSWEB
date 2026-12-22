@@ -8,6 +8,7 @@ import imaplib
 import re
 import smtplib
 import ssl
+import time
 from datetime import timedelta, timezone
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
@@ -545,6 +546,7 @@ def _prepare(s, auto):
         return
     cands = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(e["score_minimo"])), ("status", "eq", "analizado"),
                                       ("do_not_contact", "eq", False), ("email", "neq", "")], order="score", desc=True, limit=40)
+    t0 = time.time()
     for lead in filter(cerebro.es_objetivo, cands):
         if store.count("pr_emails", [("to_addr", "eq", lead["email"]), ("status", "eq", "enviado")]):
             store.update_id("pr_leads", lead["id"], {"status": "contactado"})  # misma casilla que otra empresa ya contactada
@@ -561,11 +563,10 @@ def _prepare(s, auto):
             continue  # la tomó otra pestaña
         try:
             d = emailbuild.make_draft(lead, "inicial", s, estricto=auto)
-        except ai.Compite as ex:
-            filtro.marcar(lead, str(ex))
-            return
-        except ai.NoEncaja as ex:
-            _no_encaja(lead, ex)
+        except (ai.Compite, ai.NoEncaja) as ex:
+            filtro.marcar(lead, str(ex)) if isinstance(ex, ai.Compite) else _no_encaja(lead, ex)
+            if time.time() - t0 < 14:  # alcanza el tiempo para mirar otra en esta misma vuelta
+                continue
             return
         except Exception:
             store.update_id("pr_leads", lead["id"], {"status": "analizado"})

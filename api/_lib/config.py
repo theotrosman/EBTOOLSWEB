@@ -207,6 +207,25 @@ FICHAS = {
 }
 
 
+# --- Sentido común del filtro: casos ya resueltos que la IA usa de vara. Los que corregís desde el panel se suman solos.
+CASOS = [
+    ("Casa de insumos para la industria alimenticia: envasadoras, clipeadoras, multiprocesadoras y embalajes", "compite", "ya vende las mismas máquinas, y es un proveedor más grande"),
+    ("Distribuidora para carnicerías: cuchillos, tripas, delantales, y también embutidoras, picadoras y mezcladoras", "compite", "los insumos no importan: ya vende las máquinas"),
+    ("Ferretería industrial con pistolas de impacto, amoladoras neumáticas y compresores de varias marcas", "compite", "ya tiene la misma línea neumática"),
+    ("Fabrica tripas naturales y vende especias y aditivos para embutidos. No vende máquinas", "si", "se las revendería a sus clientes, que hacen embutidos"),
+    ("Fábrica de chacinados: salames, jamones y chorizos propios", "si", "las usaría todos los días para cerrar y embutir"),
+    ("Distribuidora de frutas y verduras que abastece restaurantes y hoteles", "si", "usaría peladoras y multiprocesadoras para entregar pelado y cortado"),
+    ("Cadena de carnicerías con cinco locales que venden milanesas y hamburguesas", "si", "usaría picadoras, tiernizadores y formadoras"),
+    ("Bazar gastronómico: vajilla, ollas y utensilios para bares", "si", "revendería cortadoras de fiambre y exprimidores, que hoy no tiene"),
+    ("Verdulería que arma bolsones y reparte a domicilio", "si", "usaría una clipeadora de bolsas y un exprimidor"),
+    ("Mayorista de bebidas y almacén", "no", "no procesa nada ni les vende a los que procesan"),
+    ("Exporta parrillas, carbón y cuchillos para asado", "no", "comparte el tema de la carne, pero no hace ni revende nada de esto"),
+    ("Insumos para heladería, pastelería y cafetería", "no", "las máquinas son para carne, papa y verdura"),
+    ("Portal, revista, cámara empresaria, escuela o blog del rubro", "no", "no compra máquinas"),
+]
+# Una o dos máquinas por línea, para que la IA elija con qué escribirle a cada uno.
+DESTACADOS = [5, 14, 103, 60, 77, 165, 92, 12, 102, 95, 93, 171, 9, 59, 182, 16, 17, 21, 136, 137]
+
 # --- Competencia: las líneas propias que delatan a otro vendedor de lo mismo, y cómo reconocerlas en su web.
 COMPITE = {
     "clipeadora": r"clip(?:p?e)?adoras?\b", "atadora de embutidos": r"atadoras? de (?:embutidos|chorizos|salchichas)", "embutidora": r"embutidoras?\b", "picadora de carne": r"picadoras?\b(?! de (?:hielo|papel|ramas))",
@@ -265,6 +284,7 @@ DEFAULT_SETTINGS = {
         "dias": [0, 1, 2, 3, 4],    # 0 = lunes
         "seguimiento_dias": 5,      # 0 = sin seguimiento
         "campania": "prospeccion",
+        "exigencia": "exigente",    # filtro antes de escribirle a alguien: normal | exigente | muy_exigente
         "estilo": "diseno",         # diseno = logo, fotos y botones | personal = solo texto corto
         "adjuntar_fotos": True,
         "productos_por_mail": 1,      # con uno se parece más a un mail escrito a mano que a una publicidad

@@ -40,7 +40,7 @@ const ACT = {
   sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
   email_test: 'Enviando el mail', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
   autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
-  registro: 'Trayendo el registro', registro_anotar: 'Anotando', registro_verificar: 'Comparando cada renglón con tu Gmail', registro_export: 'Armando el archivo', rubros: 'Trayendo los rubros', rubro_agregar: 'La IA está pensando cómo encontrarlos', rubro_cambiar: 'Guardando', contacto: 'Buscando su mail y teléfono en Google y en la web', contactos_buscar: 'Preparando la búsqueda de contactos', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
+  registro: 'Trayendo el registro', registro_anotar: 'Anotando', registro_verificar: 'Comparando cada renglón con tu Gmail', registro_export: 'Armando el archivo', rubros: 'Trayendo los rubros', rubro_agregar: 'La IA está pensando cómo encontrarlos', rubro_cambiar: 'Guardando', filtro_corregir: 'Guardando lo que me enseñaste', contacto: 'Buscando su mail y teléfono en Google y en la web', contactos_buscar: 'Preparando la búsqueda de contactos', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
   email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
 };
 const W = { list: [], btn: null, t: 0, timer: null };
@@ -1064,6 +1064,7 @@ async function openLead(id) {
             : `<p class="pr-muted">Todavía no se analizó.${l.last_error ? ' Último error: ' + esc(l.last_error) : ''}</p>`}
         </div>
       </div>
+      ${filtroHTML(l)}
       <div class="pr-row between" style="margin:18px 0 8px"><h4 style="margin:0">Historial</h4><button class="pr-btn ghost sm" id="pr-l-anotar">Anotar contacto</button></div>
       <div data-hist="${l.id}">${skel('rows')}</div>
       <h4>Mails</h4>
@@ -1075,6 +1076,7 @@ async function openLead(id) {
       </div>`;
     $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { notes: $('#pr-l-notes', m.el).value, email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
     pintarHistorial(m.el);
+    $$('[data-fallo]', m.el).forEach(b => b.addEventListener('click', () => corregirFiltro(l, b.dataset.fallo, () => draw())));
     $('#pr-l-anotar', m.el).addEventListener('click', () => anotarContacto(l, '', () => draw()));
     const lc = $('#pr-l-contacto', m.el);
     lc && lc.addEventListener('click', async () => { const r = await api('contacto', { id }), h = r.hallado; toast(h.email ? 'Encontré su mail' : h.phone ? 'No publica su mail, pero encontré el teléfono' : 'No tiene el mail publicado'); draw(); });
@@ -1470,6 +1472,33 @@ async function pintarHistorial(el) {
     } catch (e) { box.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
   }));
 }
+/** Por qué sí o por qué no: los puntajes de las dos IA y la prueba. Lo que corregís lo aprende. */
+const FALLO = { si: ['Le sirve lo que vendés', 'ok'], no: ['No es cliente', 'no'], compite: ['Es competencia', 'mal'] };
+function filtroHTML(l) {
+  const f = (l.analysis || {}).filtro, p = f && f.puntos;
+  const barra = (k, t, alReves) => {
+    if (!p || !p[k]) return '';
+    const m = (p[k][0] + p[k][1]) / 2, mal = alReves ? m >= 4 : m < 6;
+    return `<div class="pr-fl-b"><span>${t}</span><div class="pr-fl-t"><i class="${mal ? 'mal' : 'ok'}" style="width:${Math.max(2, m * 10)}%"></i></div><b>${String(Math.round(m * 10) / 10).replace('.', ',')}</b></div>`;
+  };
+  const btn = (k, t) => f && f.fallo === k && f.manual ? '' : `<button class="pr-btn ghost sm" data-fallo="${k}">${t}</button>`;
+  const cuerpo = !f ? `<p class="pr-muted sm">${/^Competencia|^No encaja/.test(l.last_error || '') ? esc(l.last_error) : 'Todavía no pasó por el filtro. Se evalúa justo antes de escribirle.'}</p>`
+    : `<p>${esc(f.motivo)}</p>${p ? `<div class="pr-fl-g">${barra('vende_lo_mismo', 'Vende lo mismo que vos', true)}${barra('mas_grande', 'Es un proveedor más grande', true)}${barra('lo_usaria', 'Lo usaría en su trabajo')}${barra('lo_revenderia', 'Lo podría revender')}${barra('sentido', 'Le interesaría el mail')}${barra('confianza', 'Qué tan probado está')}</div>` : ''}
+      ${f.prueba ? `<p class="pr-muted sm">Prueba: “${esc(f.prueba)}”</p>` : ''}${f.reaccion ? `<p class="pr-muted sm">Lo que pensaría al recibirlo: ${esc(f.reaccion)}</p>` : ''}`;
+  return `<section class="pr-fl ${f ? FALLO[f.fallo][1] : ''}"><div class="pr-row between wrap" style="margin:0"><h4 style="margin:0">${f ? FALLO[f.fallo][0] : 'Filtro'}${f && f.manual ? ' <span class="pr-badge blue">Lo dijiste vos</span>' : ''}</h4>
+      <span class="pr-row wrap" style="margin:0">${btn('compite', 'Es competencia')}${btn('no', 'No es cliente')}${btn('si', 'Sí es cliente')}</span></div>${cuerpo}</section>`;
+}
+function corregirFiltro(l, fallo, listo) {
+  const tit = { compite: '¿Por qué es competencia?', no: '¿Por qué no es cliente?', si: '¿Por qué sí es cliente?' }[fallo];
+  const ej = { compite: 'Vende clipeadoras y es más grande', no: 'Solo vende bebidas', si: 'Les vende a carnicerías y no tiene máquinas' }[fallo];
+  const m = modal(tit, `<p class="pr-p">Con esto el bot aprende: la próxima vez usa a ${esc(l.name)} de ejemplo para decidir con empresas parecidas.</p>
+    <label class="pr-label">Contalo en pocas palabras<input class="pr-in" id="fc-t" maxlength="160" placeholder="${ej}"></label>
+    <div class="pr-row end"><button class="pr-btn" id="fc-ok">Guardar</button></div>`);
+  $('#fc-ok', m.el).addEventListener('click', async e => {
+    e.target.disabled = true;
+    try { await api('filtro_corregir', { id: l.id, fallo, por: $('#fc-t', m.el).value }); m.close(); toast('Anotado, lo voy a tener en cuenta'); listo(); refreshStatus(); } catch (_) { e.target.disabled = false; }
+  });
+}
 /** Lo que hiciste vos. Se abre sola después de tocar WhatsApp o Llamar. */
 function anotarContacto(lead, canal, listo, texto) {
   if (!lead) return;
@@ -1847,6 +1876,7 @@ VIEWS.ajustes = async () => {
         <label class="pr-label">Dónde busca</label><div class="pr-row wrap" style="margin-top:4px">${src('google', 'Google Maps' + (k.google ? '' : ' (sin clave)'))}${src('web', 'Búsqueda web' + (k.web ? '' : ' (sin clave)'))}${src('datos', 'Datos abiertos')}${src('osm', 'OpenStreetMap')}</div>
         <div class="pr-row wrap"><button class="pr-btn sm" id="h-save">Guardar</button><button class="pr-btn ghost sm" id="h-now">Buscar ahora</button></div>`)}
       ${st.features.mail ? fold('mail', 'Detalles de los mails', `${e.seguimiento_dias ? `Segundo mail a los ${e.seguimiento_dias} días` : 'Sin segundo mail'}`, `
+        <label class="pr-label">Qué tan exigente es el filtro antes de escribirle a alguien<select class="pr-in" id="e-exi">${[['normal', 'Normal: escribe si parece cliente'], ['exigente', 'Exigente: tiene que haber pruebas'], ['muy_exigente', 'Muy exigente: solo los casos clarísimos']].map(([k, t]) => `<option value="${k}" ${(e.exigencia || 'exigente') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <div class="pr-form2"><label class="pr-label">Productos por mail<input class="pr-in" type="number" id="e-np" min="1" max="6" value="${e.productos_por_mail}"></label>
           <label class="pr-label">Si no contesta, escribirle de nuevo a los… días (0 = nunca)<input class="pr-in" type="number" id="e-seg" min="0" max="30" value="${e.seguimiento_dias}"></label>
           <label class="pr-label">Nombre de la campaña (para las estadísticas)<input class="pr-in" id="e-camp" value="${esc(e.campania)}"></label></div>
@@ -1873,7 +1903,7 @@ VIEWS.ajustes = async () => {
   if (tab === 'camp') { if (CAMP.d) { drawHero(); drawSteps(); } await loadCamp(); if (!CAMP.d) throw new Error('no pude consultar el estado de la campaña'); return; }
   if (tab !== 'adv') return;
   if (S.ajOpen) $('#f-' + S.ajOpen).scrollIntoView({ block: 'start' });
-  const es = $('#e-save'); es && es.addEventListener('click', () => saveCamp({ productos_por_mail: Number($('#e-np').value), seguimiento_dias: Number($('#e-seg').value), campania: $('#e-camp').value.trim() || 'prospeccion', adjuntar_fotos: $('#e-fotos').checked, estilo: $('#e-simple').checked ? 'personal' : 'diseno' }));
+  const es = $('#e-save'); es && es.addEventListener('click', () => saveCamp({ exigencia: $('#e-exi').value, productos_por_mail: Number($('#e-np').value), seguimiento_dias: Number($('#e-seg').value), campania: $('#e-camp').value.trim() || 'prospeccion', adjuntar_fotos: $('#e-fotos').checked, estilo: $('#e-simple').checked ? 'personal' : 'diseno' }));
   const mr = $('#m-replies'); mr && mr.addEventListener('click', async () => { const r = await api('check_replies'); toast(`Revisado: ${r.nuevas || 0} respuestas nuevas`); });
   bindChips('h-q'); bindChips('h-k');
   const hCollect = () => ({ activo: $('#h-activo').checked, objetivo: $('#h-obj').value.trim(), consultas: chipValues('h-q'), palabras: chipValues('h-k'),

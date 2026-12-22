@@ -263,21 +263,23 @@ MEJOR = "openai/gpt-oss-120b"
 
 
 def write_email(lead, analysis, products, kind, s, estricto=False):
-    """La IA decide si hay un motivo real para escribirle, con qué producto y qué se puede nombrar de ellos. El texto está escrito a mano
+    """El filtro decide si hay un motivo real para escribirle, con qué producto y qué se puede nombrar de ellos. El texto está escrito a mano
     (config.LINEAS) y se arma con combinaciones sorteadas: cuando lo escribía la IA quedaba duro y agregaba cosas que no eran.
-    Con estricto (envío automático), si no hay un motivo claro lanza NoEncaja en vez de escribirle igual."""
+    Con estricto (envío automático), si es competencia o no hay un motivo claro lanza Compite o NoEncaja en vez de escribirle igual."""
+    from . import filtro
     recent = store.select("pr_emails", [], order="id", desc=True, limit=25, cols="id,subject,body")
-    prods = products[:4]
-    fichas = lindos(prods)
-    plan = _plan(lead, analysis, prods, fichas, s, estricto)
-    if estricto and plan["compite"]:
-        raise Compite(plan["motivo"] or "vende equipos como los nuestros")
-    if estricto and plan["encaja"] != "si":
-        raise NoEncaja(plan["motivo"] or "no se ve para qué usaría estos productos")
-    usa = [p for i in plan["productos"] for p in prods if p["id"] == i][:2] or prods[:1]
+    plan, prods = filtro.juzgar(lead, products, s, estricto)
+    if estricto and plan["fallo"] == "compite":
+        raise Compite(plan["motivo"])
+    if estricto and plan["fallo"] != "si":
+        raise NoEncaja(plan["motivo"])
+    usa = [p for p in prods if p["id"] == plan["producto"]] or prods[:1]
     if not usa:
-        raise RuntimeError("La IA no encontró un producto para ofrecerle. Volvé a analizar la empresa.")
-    return _armar(lead, plan, usa, fichas, kind, s, recent)
+        raise RuntimeError("Tu catálogo está vacío: no hay qué ofrecerle.")
+    # si el mail lleva más de un producto, los otros salen de los que la IA le había recomendado
+    usa += [p for p in products if p["id"] != usa[0]["id"]]
+    lindos(usa[:6])
+    return _armar(lead, plan, usa, kind, s, recent)
 
 
 def _linea(p):
@@ -289,14 +291,14 @@ def _linea(p):
 DE_ELLOS = re.compile(r"^(?:venden|hacen|fabrican|elaboran|producen|distribuyen|abastecen|equipan|importan|exportan|preparan|procesan|faenan|reparten|cultivan|cosechan|atienden|trabajan|reparan|arreglan|ofrecen|envasan|tienen|cocinan|arman|proveen|comercializan)\b[^.;:()\"]{6,110}$", re.I)
 
 
-def _armar(lead, plan, products, fichas, kind, s, recent):
+def _armar(lead, plan, products, kind, s, recent):
     neg, revende, linea = s["negocio"]["nombre"], plan["relacion"] == "revende", _linea(products[0])
     ellos = plan["de_ellos"].strip().rstrip(".")
     ellos = ellos[:1].lower() + ellos[1:] if DE_ELLOS.match(ellos) else ""
     hay_web = bool(web_limpia(lead.get("site_text")))
     for rx, pid in linea.get("segun") or []:  # el producto de la línea que va con lo que ellos hacen
         if re.search(rx, ellos, re.I):
-            products = catalog.by_ids([pid]) or products
+            products = catalog.by_ids([pid]) + [p for p in products if p["id"] != pid]
             break
     corto = re.sub(r"[ ,]+(?:S\.?\s?R\.?\s?L|S\.?\s?A\.?(?:\s?S)?|S\.?\s?H)\.?$", "", lead["name"], flags=re.I)
     que, giro = linea["que"], linea["giro"]
@@ -345,40 +347,6 @@ def _consta(frase, lead, analysis):
     palabras = raiz(" ".join(frase.split()[1:]))  # sin el verbo
     hay = raiz(" ".join(str(x or "") for x in (html.unescape(lead.get("site_text") or ""), lead.get("name"), lead.get("types"), analysis.get("rubro"), analysis.get("resumen"))))
     return frase if palabras and len(palabras & hay) >= .6 * len(palabras) else ""
-
-
-def _plan(lead, analysis, products, fichas, s, estricto):
-    """¿Hay un motivo de verdad para escribirle? Cuál, con qué producto, y qué cosa concreta de ellos se puede nombrar."""
-    n = s["negocio"]
-    out = _json("Sos un vendedor con mucha experiencia y no te gusta hacer perder el tiempo a nadie. Respondé SOLO JSON.", """Vendemos (%s):
-%s
-
-EMPRESA: %s (%s)
-Rubro: %s
-Qué hacen: %s
-De su web: %s
-
-¿Tiene sentido ofrecerles alguno de estos productos? Pensalo así:
-- Lo USARÍAN: hacen con sus manos o en su planta el trabajo que hace la máquina (un frigorífico cierra embutidos; una rotisería corta fiambre).
-- Lo REVENDERÍAN: hoy les venden insumos, envases, utensilios o herramientas de mano a los que hacen ese trabajo, pero NO máquinas como estas. Con eso alcanza para "si": una casa que vende tripas y especias, un bazar gastronómico, una ferretería de barrio.
-- COMPITEN: ya venden, importan o fabrican máquinas o equipos como estos (aunque también vendan insumos), o son un proveedor claramente más grande que nosotros en lo mismo. A esos nunca se les ofrece. Un cliente grande que los USARÍA, como un frigorífico, no compite.
-- NO encaja si solo comparten el tema: una distribuidora de bebidas, un exportador de parrillas y carbón, un supermercado que vende productos envasados, un restaurante que no elabora embutidos.
-"si" es solo cuando está claro por lo que figura arriba; si hay que suponer, "dudoso".
-
-JSON: {"compite": true | false, "encaja": "si" | "dudoso" | "no",
-"motivo": "una oración corta: por qué sí o por qué no",
-"productos": [id del producto que mejor va con lo que ellos hacen o venden (si trabajan con embutidos, el de embutidos y no el de bolsas); 2 ids solo si van juntos, la máquina y su insumo],
-"relacion": "usa" si lo usarían ellos, "revende" si se lo venderían a otros,
-"de_ellos": "completa la frase 'Vimos que ...' con lo que hacen o venden que tiene que ver con estos productos. Empieza con un verbo en plural (venden, hacen, fabrican, elaboran, distribuyen, abastecen), 4 a 13 palabras, todo en minúscula, como lo diría alguien hablando, sin nombre de la empresa, sin adjetivos y sin nada que no esté arriba. Ejemplo: venden tripas, hilos y cuchillos para carnicerías",
-"uso": "en qué momento de SU trabajo o de SUS ventas entra el producto, en una oración simple"}""" % (
-        n["nombre"], "\n".join("- id %s: %s. %s" % (p["id"], fichas[p["id"]]["nombre"], fichas[p["id"]]["linea"]) for p in products),
-        lead["name"], lead.get("city") or lead.get("province") or "Argentina", analysis.get("rubro") or lead.get("types") or "", analysis.get("resumen") or "",
-        web_limpia(lead.get("site_text"), 1800) or "(no tiene)"), temperature=0, max_tokens=1600, prefer=MEJOR, esfuerzo="medium", solo=estricto)
-    ids = {str(p["id"]): p["id"] for p in products}
-    e = str(out.get("encaja") or "").lower().replace("í", "i")
-    txt = lambda k: "" if str(out.get(k) or "").lower() in ("", "null", "none") else str(out[k]).strip()[:260]
-    return {"compite": out.get("compite") is True, "encaja": e if e in ("si", "no") else "dudoso", "motivo": txt("motivo"), "productos": [ids[str(i)] for i in out.get("productos") or [] if str(i) in ids],
-            "de_ellos": _consta(txt("de_ellos"), lead, analysis), "uso": txt("uso"), "relacion": "revende" if "revend" in txt("relacion").lower() else "usa"}
 
 
 # el catálogo suele venir sin tildes y la IA lo copia tal cual
