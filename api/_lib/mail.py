@@ -117,7 +117,6 @@ def send_email(email_id, s, test_to=None):
         raise RuntimeError("Todavía no conectaste el mail (faltan SMTP_USER y SMTP_PASS en Vercel).")
     if test_to:
         msg = build_message(lead, em, s, to_addr=test_to)
-        msg.replace_header("Subject", "[PRUEBA] " + em["subject"])
         with _smtp() as smtp:
             smtp.send_message(msg)
         return {"ok": True, "test": True}

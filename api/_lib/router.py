@@ -364,9 +364,9 @@ def a_email_test(b, s):
         for t in to:
             mail.send_email(_int(b.get("id")), s, test_to=t)
     except Exception as e:
-        store.log("Falló la prueba a %s: %s" % (t, str(e)[:200]), "error")
+        store.log("Falló el envío a %s: %s" % (t, str(e)[:200]), "error")
         raise ApiError(400, "No se pudo enviar a %s: %s" % (t, str(e)[:200]))
-    store.log("Prueba enviada a " + ", ".join(to))
+    store.log("Enviado desde el simulador o como copia a " + ", ".join(to))
     return {"ok": True, "enviados": to}
 
 

@@ -38,7 +38,7 @@ const ACT = {
   suggest: 'La IA está pensando las búsquedas', draft_now: 'La IA está escribiendo el mail', email_regen: 'La IA está reescribiendo el mail',
   analyze_now: 'La IA está analizando la empresa', report: 'La IA está armando el informe', sim_generate: 'La IA está armando la prueba',
   sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
-  email_test: 'Enviando la prueba', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
+  email_test: 'Enviando el mail', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
   autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
   leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
   email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
@@ -1204,7 +1204,7 @@ async function openEmail(id) {
             ${em.status !== 'aprobado' ? '<button class="pr-btn" id="pr-e-approve">Aprobar</button>' : '<button class="pr-btn ghost" id="pr-e-unapprove">Volver a borrador</button>'}
             ${st.features.mail ? `<button class="pr-btn ${st.keys.smtp ? '' : 'disabled'}" id="pr-e-send" ${st.keys.smtp ? '' : 'disabled title="Conectá el mail en Ajustes"'}>Enviar ahora</button>` : `<button class="pr-btn ghost" id="pr-e-copy">Copiar HTML</button>`}
           </div>
-          ${st.features.mail ? `<div class="pr-row wrap"><input class="pr-in sm" id="pr-e-testto" placeholder="Mandar prueba a… (tu mail)"><button class="pr-btn ghost sm" id="pr-e-test" ${st.keys.smtp ? '' : 'disabled'}>Enviar prueba</button></div>` : ''}` : `<p class="pr-muted sm">Enviado ${fmtDate(em.sent_at)} a ${esc(em.to_addr)}</p>`}
+          ${st.features.mail ? `<div class="pr-row wrap"><input class="pr-in sm" id="pr-e-testto" placeholder="Mandar una copia a… (tu mail)"><button class="pr-btn ghost sm" id="pr-e-test" ${st.keys.smtp ? '' : 'disabled'}>Enviar copia</button></div>` : ''}` : `<p class="pr-muted sm">Enviado ${fmtDate(em.sent_at)} a ${esc(em.to_addr)}</p>`}
           <details class="pr-details"><summary>Links que lleva este mail</summary><div class="sm pr-break">
             <div><b>Inicio:</b> ${esc(data.links.inicio)}</div>${Object.entries(data.links.productos).map(([k, v]) => `<div><b>${esc((prodById(k) || {}).name || k)}:</b> ${esc(v)}</div>`).join('')}<div><b>WhatsApp:</b> ${esc(data.links.whatsapp.slice(0, 180))}…</div></div></details>
         </div>
@@ -1232,7 +1232,7 @@ async function openEmail(id) {
       try { await api('email_send', { id }); toast('Enviado ✓'); await refreshStatus(); draw(); } catch (_) { draw(); }
     });
     const tt = $('#pr-e-test', m.el);
-    tt && tt.addEventListener('click', async () => { await save(); tt.disabled = true; try { const r = await api('email_test', { id, to: $('#pr-e-testto', m.el).value }); toast('Prueba enviada a ' + r.enviados.join(', ')); } finally { tt.disabled = false; } });
+    tt && tt.addEventListener('click', async () => { await save(); tt.disabled = true; try { const r = await api('email_test', { id, to: $('#pr-e-testto', m.el).value }); toast('Copia enviada a ' + r.enviados.join(', ')); } finally { tt.disabled = false; } });
     const cp = $('#pr-e-copy', m.el);
     cp && cp.addEventListener('click', async () => { await navigator.clipboard.writeText(data.html); toast('HTML copiado'); });
   };
@@ -1328,8 +1328,8 @@ function drawSim(r, st) {
       <div class="pr-muted sm">WhatsApp: "${esc(v.email.wa_text)}"</div>
       <iframe class="pr-sim-frame" data-i="${i}" title="Vista previa"></iframe>
       <div class="pr-row wrap">
-        ${st.features.mail ? `<input class="pr-in sm" data-to="${i}" placeholder="mails de prueba, separados por coma">
-        <button class="pr-btn sm" data-send="${v.email.id}" data-i="${i}" ${st.keys.smtp ? '' : 'disabled title="Conectá el mail en Ajustes"'}>Enviar prueba</button>` : ''}
+        ${st.features.mail ? `<input class="pr-in sm" data-to="${i}" placeholder="¿A qué mail lo mando?">
+        <button class="pr-btn sm" data-send="${v.email.id}" data-i="${i}" ${st.keys.smtp ? '' : 'disabled title="Conectá el mail en Ajustes"'}>Enviar</button>` : ''}
         <button class="pr-btn ghost sm" data-edit="${v.email.id}">Editar</button>
         <button class="pr-btn ghost sm" data-copy="${i}">Copiar HTML</button>
       </div>
@@ -1341,7 +1341,7 @@ function drawSim(r, st) {
   $$('[data-send]').forEach(b => b.addEventListener('click', async () => {
     const to = $(`[data-to="${b.dataset.i}"]`).value;
     b.disabled = true;
-    try { const x = await api('email_test', { id: b.dataset.send, to }); toast('Prueba enviada a ' + x.enviados.join(', ')); } finally { b.disabled = false; }
+    try { const x = await api('email_test', { id: b.dataset.send, to }); toast('Enviado a ' + x.enviados.join(', ')); } finally { b.disabled = false; }
   }));
 }
 
