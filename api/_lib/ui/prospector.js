@@ -1463,11 +1463,12 @@ function hechoHTML(e, conEmpresa) {
     <details><summary>${h.texto ? 'Ver el texto original' : 'Ver comprobante'}</summary>${h.asunto ? `<b>${esc(h.asunto)}</b>` : ''}${h.texto ? `<div class="pr-h-o">${esc(h.texto)}</div>` : ''}<small>${esc(prueba)}</small></details></div></li>`;
 }
 async function pintarHistorial(el) {
-  const box = $('[data-hist]', el || root); if (!box) return;
-  try {
-    const r = await api('registro', { lead_id: box.dataset.hist }, true);
-    box.innerHTML = r.items.length ? `<ol class="pr-hist">${r.items.map(e => hechoHTML(e)).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hubo contacto. Cuando le escriban o conteste, queda anotado acá solo.</p>';
-  } catch (e) { box.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
+  await Promise.all($$('[data-hist]', el || root).map(async box => {
+    try {
+      const r = await api('registro', { lead_id: box.dataset.hist }, true);
+      box.innerHTML = r.items.length ? `<ol class="pr-hist">${r.items.map(e => hechoHTML(e)).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hubo contacto. Cuando le escriban o conteste, queda anotado acá solo.</p>';
+    } catch (e) { box.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
+  }));
 }
 /** Lo que hiciste vos. Se abre sola después de tocar WhatsApp o Llamar. */
 function anotarContacto(lead, canal, listo, texto) {
