@@ -6,7 +6,7 @@
 """
 import hashlib
 import random
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 
 from . import store
 from .config import SESSION_SECRET, TZ_OFFSET_H
@@ -40,6 +40,28 @@ def plan(day, h1, h2, n):
     return sorted(out)
 
 
+def _pascua(y):
+    a, b, c = y % 19, y // 100, y % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * k) // 451
+    return date(y, (h + k - 7 * m + 114) // 31, (h + k - 7 * m + 114) % 31 + 1)
+
+
+def feriado(d):
+    """Feriados argentinos (y las vísperas de Navidad y Año Nuevo): esos días nadie manda mails de trabajo."""
+    if (d.month, d.day) in {(1, 1), (3, 24), (4, 2), (5, 1), (5, 25), (6, 20), (7, 9), (12, 8), (12, 24), (12, 25), (12, 31)}:
+        return True
+    if (d - _pascua(d.year)).days in (-48, -47, -2):  # carnaval y viernes santo
+        return True
+    for m, n in ((6, 17), (8, 17), (10, 12), (11, 20)):  # trasladables: al lunes
+        f = date(d.year, m, n)
+        f += timedelta(days={1: -1, 2: -2, 3: 4, 4: 3}.get(f.weekday(), 0))
+        if d == f:
+            return True
+    return False
+
+
 def _local(iso):
     return store.parse_iso(iso).astimezone(timezone.utc) + timedelta(hours=TZ_OFFSET_H)
 
@@ -62,12 +84,13 @@ def hoy(s):
     day0 = ln.replace(hour=0, minute=0, second=0, microsecond=0)
     ok = bool(e.get("dias")) and int(e["hora_hasta"]) > int(e["hora_desde"])
     n = cupo(e["max_por_dia"], prev)
-    slots = _slots(day0, e, n) if ok and ln.weekday() in e["dias"] else []
+    habil = lambda t: t.weekday() in e["dias"] and not feriado(t.date())
+    slots = _slots(day0, e, n) if ok and habil(ln) else []
     nxt = next((t for t in slots if t > ln), None)
     if ok and not nxt:
-        for i in range(1, 8):
+        for i in range(1, 15):
             d = day0 + timedelta(days=i)
-            if d.weekday() in e["dias"]:
+            if habil(d):
                 nxt = _slots(d, e, cupo(e["max_por_dia"], prev + bool(today)))[0]
                 break
     return {"ok": ok, "ahora": ln, "turnos": slots, "enviados": today, "ultimo": sent[-1] if sent else None, "proximo": nxt, "cupo": n, "hasta": int(e["hora_hasta"])}

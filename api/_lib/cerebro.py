@@ -1,0 +1,151 @@
+"""El cerebro de la campaña: decide cuándo salir a buscar empresas y con qué búsqueda, y aprende de lo que pasa.
+
+Usa muestreo de Thompson: prueba de todo al principio y, a medida que hay resultados, repite más lo que funciona
+sin dejar nunca de probar cosas nuevas. Con pocos datos elige casi al azar; no saca conclusiones apuradas.
+"""
+import random
+from collections import Counter
+
+from . import leads, ritmo, store
+
+WEB_POR_DIA = 40       # búsquedas web automáticas por día, para que el cupo gratis dure
+DIMENSIONES = ("saludo", "arranque", "largo", "cierre", "asunto")
+# Dónde hay más empresas del rubro: esas provincias se repiten antes que las demás
+PESO = {"Buenos Aires": 6, "Ciudad Autónoma de Buenos Aires": 4, "Santa Fe": 4, "Córdoba": 4, "Entre Ríos": 2, "Mendoza": 2, "Tucumán": 1.5, "La Pampa": 1.5}
+
+
+def es_objetivo(r):
+    """¿Se le puede escribir sola? Afuera: descartadas, simulador, contactos del celular (a esos les escribís vos) y las que no tienen un nombre de verdad."""
+    return bool(r.get("email")) and leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
+
+
+def listas(s):
+    rows = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("status", "eq", "analizado"),
+                                     ("do_not_contact", "eq", False), ("email", "neq", "")], limit=500, cols="id,name,email,agenda,source")
+    return sum(map(es_objetivo, rows))
+
+
+def meta(s, cupo=None):
+    """Reserva que conviene tener: tres días de mails."""
+    return max(10, 3 * (cupo or ritmo.hoy(s)["cupo"]))
+
+
+def reciente(key, **ago):
+    v = store.get_kv(key)
+    return bool(v) and store.parse_iso(v) > store.parse_iso(store.ago_iso(**ago))
+
+
+def toca_buscar(s):
+    """Con la campaña prendida busca según cuántas empresas le quedan; apagada, tranquilo cada 2 horas."""
+    if not s["envio"].get("activo"):
+        return (False, "Ya buscó hace poco") if reciente("ultima_recoleccion", minutes=100) else (True, "")
+    n, m = listas(s), meta(s)
+    if n >= 2 * m:
+        return False, "Tiene %s empresas listas: no hace falta buscar más" % n
+    if reciente("ultima_recoleccion", minutes=15 if n < m else 100):
+        return False, "Ya buscó hace poco"
+    return True, ""
+
+
+# ---------------------------------------------------------------- qué buscar
+def rendimiento(s):
+    """Por búsqueda: cuántas veces se hizo y cuántos clientes con mail trajo."""
+    usos = store.get_kv("usos_busqueda") or {}
+    rows = store.select("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("email", "neq", "")], order="id", desc=True, limit=1000,
+                        cols="id,name,rubro_fuente,email,tipo,score,agenda,source")
+    ok = Counter(r["rubro_fuente"] for r in rows if r.get("tipo") == "cliente" and (r.get("score") or 0) >= int(s["envio"]["score_minimo"]) and es_objetivo(r))
+    qs = list(dict.fromkeys((s["recoleccion"].get("consultas") or []) + (store.get_kv("consultas_ia") or [])))
+    return {q: {"n": sum((usos.get(q) or {}).values()), "ok": ok.get(q, 0), "zonas": usos.get(q) or {}} for q in qs}
+
+
+def elegir_busquedas(s, zonas, cuantas, rng=random):
+    """Elige (consulta, provincia): la consulta con mejor pinta y, para ella, la provincia menos explorada."""
+    rend, out = rendimiento(s), []
+    for _ in range(cuantas):
+        if not rend:
+            break
+        q = max(rend, key=lambda x: rng.gammavariate(1 + rend[x]["ok"], 1 / (0.7 + rend[x]["n"])))
+        z = min(zonas, key=lambda x: ((rend[q]["zonas"].get(x, 0) + rng.random() * .5) / PESO.get(x, 1), rng.random()))
+        rend[q]["zonas"][z] = rend[q]["zonas"].get(z, 0) + 1
+        rend[q]["n"] += 1
+        out.append((q, z))
+    return out
+
+
+def anotar_busquedas(picks):
+    usos = store.get_kv("usos_busqueda") or {}
+    for q, z in picks:
+        usos.setdefault(q, {})
+        usos[q][z] = usos[q].get(z, 0) + 1
+    store.set_kv("usos_busqueda", usos)
+
+
+def renovar_busquedas(s):
+    """Cuando las búsquedas se gastan, la IA propone otras parecidas a las que mejor anduvieron. Las que no traen nada se dejan de usar."""
+    rend = rendimiento(s)
+    gastadas = [q for q, r in rend.items() if r["n"] >= 6 and r["ok"] < r["n"] * .5]
+    if len(gastadas) * 2 < len(rend) or reciente("consultas_renovadas", hours=12):
+        return []
+    from . import ai
+    store.set_kv("consultas_renovadas", store.now_iso())
+    buenas = sorted((q for q in rend if rend[q]["ok"]), key=lambda q: -rend[q]["ok"] / max(1, rend[q]["n"]))[:5]
+    nuevas = [q for q in ai.nuevas_busquedas(s, buenas, list(rend)) if q not in rend]
+    viejas = [q for q in (store.get_kv("consultas_ia") or []) if not (rend.get(q) and rend[q]["n"] >= 8 and rend[q]["ok"] < rend[q]["n"] * .2)]
+    store.set_kv("consultas_ia", (viejas + nuevas)[-30:])
+    if nuevas:
+        store.log("Se me ocurrieron búsquedas nuevas: " + ", ".join(nuevas[:4]))
+    return nuevas
+
+
+# ---------------------------------------------------------------- cómo escribir
+def elegir_estilo(variantes, rng=random):
+    """Una opción por dimensión: {'saludo': 2, 'arranque': 0, ...}"""
+    pts = store.get_kv("estilos_puntos") or {}
+    out = {}
+    for dim, opts in variantes.items():
+        p = pts.get(dim) or {}
+        hist = [p.get(str(i)) or [0, 0] for i in range(len(opts))]  # [enviados, puntos]
+        out[dim] = max(range(len(opts)), key=lambda i: rng.betavariate(1 + hist[i][1], 3 + max(0, hist[i][0] - hist[i][1])))
+    return out
+
+
+def anotar_estilo(email_id, estilo):
+    d = store.get_kv("estilos_mail") or {}
+    d[str(email_id)] = [estilo.get(k, 0) for k in DIMENSIONES]
+    store.set_kv("estilos_mail", dict(list(d.items())[-400:]))
+
+
+def aprender():
+    """Una vez por hora: cruza cada mail enviado hace más de 2 días con lo que pasó (respuesta 1 punto, WhatsApp 0,6, entró a la web 0,2)."""
+    if reciente("aprendio", minutes=60):
+        return
+    store.set_kv("aprendio", store.now_iso())
+    estilos = store.get_kv("estilos_mail") or {}
+    if not estilos:
+        return
+    from . import stats
+    hecho = {r["lead_id"]: r for r in stats.mail_stats(days=90)["empresas"]}
+    sent = store.select("pr_emails", [("id", "in", list(estilos)), ("status", "eq", "enviado"), ("sent_at", "lte", store.ago_iso(days=2))], cols="id,lead_id", limit=500)
+    pts = {}
+    for e in sent:
+        r = hecho.get(e["lead_id"]) or {}
+        p = 1 if r.get("status") == "respondio" else .6 if r.get("wa") else .2 if r.get("clicks") else 0
+        for dim, i in zip(DIMENSIONES, estilos[str(e["id"])]):
+            c = pts.setdefault(dim, {}).setdefault(str(i), [0, 0])
+            c[0] += 1
+            c[1] = round(c[1] + p, 2)
+    store.set_kv("estilos_puntos", pts)
+
+
+def resumen(s, variantes):
+    """Para la pantalla: qué búsquedas rinden y qué forma de escribir va ganando (solo cuando hay datos suficientes)."""
+    rend = rendimiento(s)
+    top = sorted(({"q": q, "n": r["n"], "ok": r["ok"]} for q, r in rend.items() if r["n"] or r["ok"]), key=lambda x: (-x["ok"], x["n"]))[:5]
+    pts, estilo = store.get_kv("estilos_puntos") or {}, []
+    total = sum(v[0] for v in (pts.get("arranque") or {}).values())
+    if total >= 20:
+        for dim in ("arranque", "largo", "cierre"):
+            ops = [(v[1] / v[0], int(i)) for i, v in (pts.get(dim) or {}).items() if v[0] >= 4]
+            if ops and max(ops)[0] > 0:
+                estilo.append({"dim": dim, "txt": variantes[dim][max(ops)[1]].split(":")[0]})
+    return {"busquedas": top, "estilo": estilo, "mails_medidos": total}

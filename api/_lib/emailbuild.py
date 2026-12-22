@@ -3,7 +3,7 @@
 import html as htmllib
 import urllib.parse
 
-from . import ai, catalog, leads, store
+from . import ai, catalog, cerebro, leads, store
 
 
 def make_links(lead, product_ids, wa_text, s, campaign):
@@ -30,6 +30,8 @@ def make_draft(lead, kind, s, estricto=False):
            "to_addr": lead.get("email") or "", "subject": out["subject"], "body": out["body"],
            "products": [p["id"] for p in prods], "wa_text": out["wa_text"], "status": "borrador", "created_at": store.now_iso()}
     em = store.insert("pr_emails", row)
+    if out.get("estilo_v") and lead.get("source") != "Simulador":
+        cerebro.anotar_estilo(em["id"], out["estilo_v"])
     if lead.get("status") in ("nuevo", "enriquecido", "analizado"):
         store.update_id("pr_leads", lead["id"], {"status": "borrador"})
     return dict(em, revisado=bool(out.get("revisado")))

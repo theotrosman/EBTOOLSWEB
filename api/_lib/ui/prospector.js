@@ -275,10 +275,10 @@ async function runQueue() {
     done += r.hechas || 0;
     if (['empresas', 'inicio', 'buscar', 'agenda'].includes(S.view) && r.hechas) softRefresh();
     if (r.pausada) { drawPaused(r.pendientes); break; }
-    if (!Q.pausing) $('#pr-queue-txt').textContent = r.pendientes ? `Buscando y analizando empresas: ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : (done ? '¡Listo! Terminó de buscar y analizar' : 'No queda nada pendiente');
+    if (!Q.pausing) $('#pr-queue-txt').textContent = r.ia_descansa ? 'La IA llegó a su límite: sigue sola en unos minutos' : r.pendientes ? `Buscando y analizando empresas: ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : (done ? '¡Listo! Terminó de buscar y analizar' : 'No queda nada pendiente');
     pct(r.pendientes ? done / (done + r.pendientes) * 100 : 100); bar.classList.toggle('ok', !r.pendientes);
     if (!r.pendientes) break;
-    if (!r.hechas && !Q.stop) await new Promise(x => setTimeout(x, 3000));  // nada avanzó (cupo de IA u otra pestaña trabajando): no insistir sin parar
+    if (!r.hechas && !Q.stop) await new Promise(x => setTimeout(x, r.ia_descansa ? 60000 : 3000));  // nada avanzó (cupo de IA u otra pestaña trabajando): no insistir sin parar
   }
   Q.running = false;
   setTimeout(() => { if (!Q.running && !Q.paused) bar.hidden = true; }, 2500);
@@ -1490,7 +1490,8 @@ function whenTxt(iso) {
   return `el ${new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long' }).format(t)} a las ${h}`;
 }
 const heroHTML = () => `<section class="pr-camp" id="camp-hero" data-e="carga"><div class="pr-bot" id="camp-bot">${botSVG()}</div>
-  <div class="pr-camp-t"><h2 id="camp-h" role="status">Viendo qué hace el bot…</h2><p id="camp-p"></p><div id="camp-x"></div></div></section>`;
+  <div class="pr-camp-t"><h2 id="camp-h" role="status">Viendo qué hace el bot…</h2><p id="camp-p"></p><div id="camp-x"></div></div></section>
+  <div id="camp-dia"></div>`;
 
 function drawHero() {
   const c = CAMP.d, el = $('#camp-hero'); if (!c || !el) return;
@@ -1498,15 +1499,39 @@ function drawHero() {
   $('#camp-h').textContent = c.titulo;
   $('#camp-p').textContent = c.detalle + (c.proximo ? ` ${c.estado === 'descansa' ? 'Vuelve' : 'El próximo sale'} ${whenTxt(c.proximo)}.` : '');
   const cta = c.estado === 'espera' && c.borradores ? `<button class="pr-btn" data-c="revisar">Revisar ${plural(c.borradores, 'mail')}</button>`
-    : c.frenada ? '<button class="pr-btn" data-c="seguir">Seguir igual</button>' : c.estado === 'busca' ? '<button class="pr-btn" data-c="buscar">Buscar empresas</button>' : '';
+    : c.frenada ? '<button class="pr-btn" data-c="seguir">Seguir igual</button>' : c.estado === 'busca' && /no tiene/.test(c.titulo) ? '<button class="pr-btn" data-c="buscar">Buscar empresas</button>' : '';
   const enAjustes = S.view === 'ajustes';
   $('#camp-x').innerHTML = `
     ${c.activo ? `<div class="pr-camp-day"><b>${fmtN(c.hoy)}</b> de ${fmtN(c.tope)} mails hoy${c.subiendo ? `<small>Arranca de a poco y sube cada día, hasta ${fmtN(c.max)}</small>` : ''}</div>${planHTML(c.plan)}` : ''}
     <div class="pr-row wrap">${cta}
       ${c.activo ? `<button class="pr-btn ${cta ? 'ghost' : 'danger'} big" data-c="apagar">Apagar</button>` : `<button class="pr-btn big go" data-c="prender">Prender campaña</button>`}
       ${enAjustes ? '' : '<button class="pr-btn ghost" data-c="ajustes">Cambiar opciones</button>'}</div>
-    ${c.ultimos.length ? `<div class="pr-camp-last"><b>Últimos que mandó</b>${c.ultimos.map(u => `<span>${esc(u.name)} <small>${fmtDate(u.at)}</small></span>`).join('')}</div>` : ''}`;
+    `;
+  const dia = $('#camp-dia'); if (dia) dia.innerHTML = parteHTML(c);
   $$('#camp-x [data-c]').forEach(b => b.addEventListener('click', () => campAction(b.dataset.c)));
+}
+/** El parte del día, como lo pasaría un empleado: qué hizo hoy, su diario y lo que va aprendiendo. */
+const ICO = {
+  busco: '<circle cx="10" cy="10" r="6"/><path d="M15 15 L21 21"/>', hallo: '<path d="M4 21 V8 L12 3 L20 8 V21 M9 21 V14 H15 V21"/>',
+  escribio: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7 L12 13 L20 7"/>', respondieron: '<path d="M4 4 H20 V16 H11 L6 21 V16 H4 Z"/>',
+};
+function parteHTML(c) {
+  const p = c.parte || {}, a = c.aprende || { busquedas: [], estilo: [] }, listas = c.listas[c.score] || 0;
+  const tile = (k, l, go) => `<button class="pr-parte-t ${k}" data-go2="${go}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg><b>${fmtN(p[k] || 0)}</b><span>${l}</span></button>`;
+  const max = Math.max(1, ...a.busquedas.map(b => b.ok));
+  const hora = iso => { const d = new Date(iso), hoy = new Date().toDateString() === d.toDateString(); return d.toLocaleString('es-AR', hoy ? { hour: '2-digit', minute: '2-digit', hour12: false } : { day: '2-digit', month: '2-digit' }); };
+  const DIM = { arranque: 'Arrancar', largo: 'Mails de largo', cierre: 'Cerrar' };
+  return `<div class="pr-parte">${tile('busco', 'búsquedas hoy', 'buscar')}${tile('hallo', 'empresas nuevas hoy', 'empresas')}${tile('escribio', 'mails mandados hoy', 'mails')}${tile('respondieron', 'respondieron hoy', 'agenda')}</div>
+    <div class="pr-grid2 pr-dia">
+      <div class="pr-card"><h3>Diario del bot</h3>${c.diario.length ? `<ol class="pr-diario">${c.diario.map(x => `<li class="${x.mal ? 'mal' : /respondió/.test(x.msg) ? 'bien' : ''}"><time>${hora(x.at)}</time><span>${esc(x.msg)}</span></li>`).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hizo nada. Acá te va a ir contando.</p>'}</div>
+      <div class="pr-card"><h3>Empresas en reserva</h3>
+        <div class="pr-res"><b>${fmtN(listas)}</b> listas para escribirles<div class="pr-load-bar sm quiet"><i style="width:${Math.min(100, listas / c.meta * 100)}%"></i></div>
+          <small>${c.sin_web ? 'Se acabaron las búsquedas gratis de Serper: por ahora sigue con OpenStreetMap.' : listas >= c.meta ? 'Tiene trabajo para varios días.' : `Quiere tener al menos ${fmtN(c.meta)}, así que sigue buscando.`}</small></div>
+        <h3 style="margin-top:20px">Lo que va aprendiendo</h3>
+        ${a.busquedas.length ? `<div class="pr-apr">${a.busquedas.map(b => `<div><span>${esc(b.q)}</span><i style="width:${Math.max(3, b.ok / max * 100)}%"></i><b>${fmtN(b.ok)}</b></div>`).join('')}</div><p class="pr-muted sm">Clientes con mail que trajo cada búsqueda. Repite más las que mejor rinden.</p>` : '<p class="pr-muted sm">Cuando haga varias búsquedas, acá vas a ver cuáles rinden más.</p>'}
+        ${a.estilo.length ? `<p class="sm"><b>Lo que más respuestas trae:</b> ${a.estilo.map(x => `${DIM[x.dim]} ${esc(x.txt)}`).join('. ')}.</p>` : `<p class="pr-muted sm">Para saber qué forma de escribir funciona mejor necesita unos 20 mails mandados. Lleva ${fmtN(a.mails_medidos || 0)}.</p>`}
+      </div>
+    </div>`;
 }
 /** La línea del día: un punto por mail, a la hora que le tocó en el sorteo. */
 function planHTML(p) {
@@ -1519,12 +1544,13 @@ function planHTML(p) {
     <div class="pr-plan-l"><s style="width:${x(p.ahora)}%"></s>${p.enviados.map(m => `<i class="sent" style="left:${x(m)}%" title="Mandado ${hh(m)}">✓</i>`).join('')}${next.map(m => `<i style="left:${x(m)}%" title="Sale ${hh(m)}"></i>`).join('')}</div>
     <div class="pr-plan-h">${hs.map(h => `<span style="left:${x(h * 60)}%">${h} h</span>`).join('')}</div></div>`;
 }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-go2]'); if (b && root.contains(b)) go(b.dataset.go2); });
 function drawBotChip() {
   const c = CAMP.d, b = $('#pr-botchip'); if (!b) return;
   b.hidden = !c; if (!c) return;
   if (!b.firstChild) b.innerHTML = `<span class="pr-bot mini">${botSVG(true)}</span><span id="pr-botchip-t"></span>`;
   b.dataset.e = c.estado;
-  $('#pr-botchip-t').textContent = c.activo ? { trabaja: `Trabajando · ${fmtN(c.hoy)} hoy`, espera: 'Te espera a vos', descansa: `Descansando · ${fmtN(c.hoy)} hoy`, busca: 'Sin empresas', trabado: 'Necesita algo' }[c.estado] : 'Campaña apagada';
+  $('#pr-botchip-t').textContent = c.activo ? { trabaja: `Trabajando · ${fmtN(c.hoy)} hoy`, espera: 'Te espera a vos', descansa: `Descansando · ${fmtN(c.hoy)} hoy`, busca: 'Buscando empresas', trabado: 'Necesita algo' }[c.estado] : 'Campaña apagada';
   b.title = c.titulo;
 }
 async function campAction(a) {

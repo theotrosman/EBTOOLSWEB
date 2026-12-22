@@ -331,22 +331,38 @@ def web_available():
     return bool(BRAVE_SEARCH_API_KEY or SERPER_API_KEY)
 
 
+def web_uso():
+    dia = store.local_now().strftime("%Y-%m-%d")
+    uso = store.get_kv("web_uso") or {}
+    return {"dia": dia, "n": uso.get("n", 0) if uso.get("dia") == dia else 0, "total": uso.get("total", 0)}
+
+
+def _web_fallo(status, text):
+    if status in (402, 403) or re.search(r"credit|quota|limit", text, re.I):
+        store.set_kv("web_caido", store.now_iso())
+        raise SinCupo("Se acabaron las búsquedas web gratis (%s)." % status)
+    raise RuntimeError("Búsqueda web %s: %s" % (status, text[:150]))
+
+
 def web(query, zone, max_results=20):
     """Busca en la web y devuelve resultados crudos (título, url, texto). Brave o Serper (Google)."""
     q = "%s %s" % (query, zone if zone and zone.lower() != "argentina" else "Argentina")
     out = []
+    with _CUPO:
+        uso = web_uso()
+        store.set_kv("web_uso", dict(uso, n=uso["n"] + 1, total=uso["total"] + 1))
     if SERPER_API_KEY:
         r = http.post("https://google.serper.dev/search", json_body={"q": q, "gl": "ar", "hl": "es", "num": min(max_results, 20)},
                       headers={"X-API-KEY": SERPER_API_KEY}, timeout=25)
         if r.status != 200:
-            raise RuntimeError("Búsqueda web %s: %s" % (r.status, r.text[:150]))
+            _web_fallo(r.status, r.text)
         out = [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")} for x in r.json().get("organic", [])]
     elif BRAVE_SEARCH_API_KEY:
         r = http.get("https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode(
             {"q": q, "country": "AR", "search_lang": "es", "count": min(max_results, 20)}),
             headers={"X-Subscription-Token": BRAVE_SEARCH_API_KEY, "Accept": "application/json"}, timeout=25)
         if r.status != 200:
-            raise RuntimeError("Búsqueda web %s: %s" % (r.status, r.text[:150]))
+            _web_fallo(r.status, r.text)
         out = [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": re.sub(r"<[^>]+>", "", x.get("description", ""))}
                for x in (r.json().get("web") or {}).get("results", [])]
     else:

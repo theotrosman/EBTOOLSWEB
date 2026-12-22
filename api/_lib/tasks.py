@@ -3,10 +3,11 @@
   - mientras el panel está abierto, el navegador va pidiendo "tick"
   - si configurás el cron (ver README), también se procesan solas en segundo plano.
 """
+import random
 import time
 
-from . import ai, emailbuild, leads, sources, store
-from .config import GOOGLE_MAPS_API_KEY
+from . import ai, cerebro, emailbuild, leads, sources, store
+from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
 def enqueue(kind, payload, grp=None):
@@ -40,6 +41,9 @@ def analyze_lead(lead_id, s):
     if not lead:
         return
     lead = leads.enrich(lead)
+    if (lead.get("source") or "").startswith("Web") and not any(lead.get(k) for k in ("email", "phone", "whatsapp")):
+        store.update_id("pr_leads", lead_id, {"status": "enriquecido", "last_error": "Sin datos de contacto en su web"})
+        return  # sin forma de contactarla no vale gastar cupo de IA
     a = ai.analyze(lead, _objetivo(lead, s), s)
     extra = {}
     # En los resultados web el nombre sale del título de la página: si la IA encontró el verdadero en la web, queda ese
@@ -99,6 +103,8 @@ def _run(task, s):
         srch = store.one("pr_searches", [("id", "eq", p["search_id"])])
         if srch:
             store.update_id("pr_searches", srch["id"], {"found": (srch.get("found") or 0) + len(found), "nuevos": (srch.get("nuevos") or 0) + nuevos})
+        if nuevos and p.get("source") in ("web", "google", "osm"):
+            store.log("Encontré %s empresa%s nueva%s%s" % (nuevos, "s" if nuevos > 1 else "", "s" if nuevos > 1 else "", " en " + p["zone"] if p.get("zone") else ""))
     elif k == "analyze":
         analyze_lead(p["lead_id"], s)
     elif k == "draft":
@@ -120,36 +126,35 @@ def _finish_searches():
 
 
 def harvest_step(s, force=False):
-    """Recolección automática: cada ciclo arma unas pocas búsquedas nuevas rotando consultas y provincias.
-    Solo junta y analiza empresas (van a Agenda → Sugeridos). Nunca contacta a nadie."""
+    """Sale a buscar empresas cuando hacen falta, con las búsquedas que mejor vienen rindiendo.
+    Solo junta y analiza (van a Agenda → Sugeridos)."""
     h = s["recoleccion"]
     if not h.get("activo") and not force:
         return {"motivo": "Recolección apagada"}
+    if pending_count() > 25:
+        return {"motivo": "Primero termina de analizar las que ya encontró"}
     if not force:
-        last = store.get_kv("ultima_recoleccion")
-        if last and store.parse_iso(last) > store.parse_iso(store.ago_iso(minutes=100)):
-            return {"motivo": "Ya corrió hace poco"}
-    if pending_count() > 60:
-        return {"motivo": "Hay muchas tareas pendientes, espera a que se procesen"}
+        ok, why = cerebro.toca_buscar(s)
+        if not ok:
+            return {"motivo": why}
     zonas = h.get("zonas") or sources.PROVINCIAS
-    srcs = [x for x in h.get("fuentes") or [] if x != "google" or GOOGLE_MAPS_API_KEY]
-    # Mezclamos fuentes para que cada ciclo traiga de distintos lados
-    import random
-    combos = []
-    if "google" in srcs:
-        combos += [("google", q, z) for q in h.get("consultas") or [] for z in zonas]
-    if "web" in srcs and sources.web_available():
-        combos += [("web", q, z) for q in h.get("consultas") or [] for z in zonas]
-    if "datos" in srcs:
-        combos += [("datos", kw, "Argentina") for kw in (h.get("palabras") or [])]
-    if "osm" in srcs and h.get("palabras"):
-        combos += [("osm", None, z) for z in zonas]
-    if not combos:
-        return {"motivo": "No hay búsquedas configuradas (Ajustes → Recolección)"}
-    random.Random(len(combos)).shuffle(combos)  # orden fijo (misma semilla) pero intercalado entre fuentes y provincias
-    cur = int(store.get_kv("cursor_recoleccion") or 0) % len(combos)
-    picked = [combos[(cur + i) % len(combos)] for i in range(min(int(h.get("por_ciclo") or 2), len(combos)))]
-    store.set_kv("cursor_recoleccion", (cur + len(picked)) % len(combos))
+    srcs, n = h.get("fuentes") or [], max(1, int(h.get("por_ciclo") or 2))
+    ricas = [x for x in ("google", "web") if x in srcs and _fuente_ok(x, force)]  # las que traen webs y mails
+    libres = [x for x in ("osm", "datos") if x in srcs and h.get("palabras")]
+    picked = []
+    if ricas:
+        try:
+            cerebro.renovar_busquedas(s)
+        except Exception as e:
+            store.log("No pude pensar búsquedas nuevas: %s" % str(e)[:120], "warn")
+        qz = cerebro.elegir_busquedas(s, zonas, n)
+        cerebro.anotar_busquedas(qz)
+        picked = [(random.choice(ricas), q, z) for q, z in qz]
+    if libres and (not picked or random.random() < .25):
+        x = random.choice(libres)
+        picked.append((x, None, random.choice(zonas)) if x == "osm" else (x, random.choice(h["palabras"]), "Argentina"))
+    if not picked:
+        return {"motivo": "No hay búsquedas configuradas (Ajustes → Avanzado)"}
     srch = store.insert("pr_searches", {"objetivo": h.get("objetivo") or s["busqueda"]["objetivo"],
                                         "queries": [q or "OSM: " + ", ".join(h["palabras"][:3]) for _, q, _ in picked],
                                         "zones": sorted({z for _, _, z in picked}), "sources": sorted({x for x, _, _ in picked}) + ["auto"],
@@ -158,7 +163,25 @@ def harvest_step(s, force=False):
         enqueue("search", {"search_id": srch["id"], "source": src, "query": q or h.get("objetivo", ""), "keywords": h.get("palabras") or [],
                            "zone": z, "max": int(h.get("max_por_busqueda") or 20), "auto_analyze": True}, "s%s" % srch["id"])
     store.set_kv("ultima_recoleccion", store.now_iso())
-    return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "%s/%s" % ((cur + len(picked)) % len(combos) or len(combos), len(combos))}
+    store.log("Salí a buscar: " + "; ".join("%s en %s" % (q or "comercios del mapa", z) for _, q, z in picked))
+    return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "ok"}
+
+
+def _fuente_ok(x, force):
+    if x == "google":
+        return bool(GOOGLE_MAPS_API_KEY) and sources.google_uso()["busquedas"] < GOOGLE_TOPE_MES
+    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and (force or sources.web_uso()["n"] < cerebro.WEB_POR_DIA)
+
+
+def rescatar():
+    """Empresas que quedaron sin analizar porque la IA se quedó sin cupo: vuelven a la cola de a poco."""
+    if pending_count():
+        return 0
+    rows = store.select("pr_leads", [("status", "in", ["nuevo", "enriquecido"]), ("created_at", "gte", store.ago_iso(days=10)),
+                                     ("source", "neq", "Celular")], order="id", desc=True, limit=60, cols="id,source,last_error")
+    rows = [r for r in rows if r["source"] != "Simulador" and (not r.get("last_error") or "Groq" in r["last_error"])][:8]
+    enqueue_analysis(rows, "rescate")
+    return len(rows)
 
 
 def paused():
@@ -178,8 +201,10 @@ def tick(budget_s=40, cron=False):
     done = errors = 0
     failed = set()  # si una tarea falla, no la reintentamos en esta misma pasada (que avancen las demás)
     stop = paused()
+    sin_ia = cerebro.reciente("ia_descansa", minutes=5)  # la IA llegó a su límite: mientras tanto, solo búsquedas
     while not stop and time.time() - t0 < budget_s:
-        nxt = [t for t in store.select("pr_tasks", [("status", "eq", "pendiente")], order="id", limit=len(failed) + 1) if t["id"] not in failed]
+        w = [("status", "eq", "pendiente")] + ([("kind", "eq", "search")] if sin_ia else [])
+        nxt = [t for t in store.select("pr_tasks", w, order="id", limit=len(failed) + 1) if t["id"] not in failed]
         if not nxt:
             break
         task = nxt[0]
@@ -203,6 +228,11 @@ def tick(budget_s=40, cron=False):
             store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": str(e)[:300]})
             done += 1
         except Exception as e:
+            if "límite de Groq" in str(e):  # no es culpa de la empresa: no gasta intento y se retoma en un rato
+                store.update_id("pr_tasks", task["id"], {"status": "pendiente", "tries": tries - 1, "error": str(e)[:300]})
+                store.set_kv("ia_descansa", store.now_iso())
+                sin_ia = True
+                continue
             store.update_id("pr_tasks", task["id"], {"status": "pendiente" if tries < max_tries else "error", "error": str(e)[:300]})
             if task["kind"] == "analyze" and tries >= 2:
                 store.update_id("pr_leads", (task.get("payload") or {}).get("lead_id"), {"last_error": str(e)[:300]})
@@ -210,11 +240,16 @@ def tick(budget_s=40, cron=False):
             failed.add(task["id"])
         stop = paused()  # se mira después de cada tarea: al pausar, termina la que está haciendo y frena
     _finish_searches()
-    out = {"hechas": done, "errores": errors, "pendientes": pending_count(), "pausada": stop}
+    out = {"hechas": done, "errores": errors, "pendientes": pending_count(), "pausada": stop, "ia_descansa": sin_ia}
     if stop and not out["pendientes"]:
         set_paused(False)  # no queda nada: que la próxima búsqueda no arranque pausada
         out["pausada"] = False
     if cron:
+        for job in (cerebro.aprender, rescatar):
+            try:
+                job()
+            except Exception as e:
+                store.log("Tarea de fondo: %s" % str(e)[:150], "warn")
         out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s)
         out["pendientes"] = pending_count()
         try:

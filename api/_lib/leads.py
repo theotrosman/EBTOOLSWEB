@@ -113,10 +113,41 @@ def _text(page):
     return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
 
 
+CORREO_COMUN = re.compile(r"@(gmail|hotmail|outlook|live|yahoo|icloud|fibertel|speedy|arnet|ciudad|uolsinectis|sinectis)\.", re.I)
+_mx = {}
+
+
+def mail_existe(addr):
+    """¿El dominio recibe correo? Se pregunta por DNS: evita rebotes, que es lo que más daña la cuenta. Ante la duda, sí."""
+    dom = (addr or "").split("@")[-1].lower()
+    if dom not in _mx:
+        try:
+            r = http.get("https://dns.google/resolve?" + urllib.parse.urlencode({"name": dom, "type": "MX"}), timeout=6)
+            d = r.json() if r.status == 200 else {}
+            mx = [a["data"].split()[-1] for a in d.get("Answer") or [] if a.get("type") == 15]
+            _mx[dom] = True if d.get("Status") not in (0, 3) else any(x != "." for x in mx)
+        except Exception:
+            return True
+    return _mx[dom]
+
+
+def mail_valido(lead):
+    """El mail de la empresa si sirve; si no, otro de los que tenía. Devuelve '' si ninguno recibe correo."""
+    for e in [lead.get("email")] + [x for x in lead.get("emails") or [] if x == _best_email([x], lead.get("website") or "")]:
+        if e and mail_existe(e):
+            return e
+    return ""
+
+
 def _best_email(emails, website):
     if not emails:
         return ""
     dom = domain_of(website)
+    # solo los del dominio propio o de correo común: el resto suele ser de quien hizo la página
+    raiz = lambda d: ".".join(d.split(".")[-3:] if re.search(r"\.(com|net|org|gob|edu)\.\w\w$", d) else d.split(".")[-2:])
+    emails = [e for e in emails if CORREO_COMUN.search(e) or not dom or raiz(e.split("@")[1]) == raiz(dom)]
+    if not emails:
+        return ""
     prefs = ("ventas", "comercial", "info", "contacto", "administracion", "compras")
     return sorted(emails, key=lambda e: (0 if dom and e.split("@")[1].endswith(dom) else 1,
                                          next((i for i, p in enumerate(prefs) if e.startswith(p)), 9)))[0]

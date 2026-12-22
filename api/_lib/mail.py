@@ -14,7 +14,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import emailbuild, http, leads, ritmo, store
+from . import ai, cerebro, emailbuild, http, leads, ritmo, store
 from .config import (CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -95,6 +95,8 @@ def build_message(lead, em, s, to_addr=None):
     msg["Reply-To"] = SMTP_USER
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=SMTP_USER.split("@")[-1] or "mail.local")
+    if em.get("ref"):  # el segundo mail va en el mismo hilo que el primero
+        msg["In-Reply-To"] = msg["References"] = em["ref"]
     msg["List-Unsubscribe"] = "<mailto:%s?subject=BAJA>" % SMTP_USER
     return msg
 
@@ -129,6 +131,10 @@ def send_email(email_id, s, test_to=None):
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", to):
         store.update_id("pr_emails", em["id"], {"status": "error", "error": "Sin mail válido"})
         raise RuntimeError("La empresa no tiene un mail válido.")
+    if em["kind"] == "seguimiento":
+        prev = store.select("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "inicial"), ("status", "eq", "enviado")], order="id", desc=True, limit=1)
+        if prev and prev[0].get("message_id"):
+            em = dict(em, ref=prev[0]["message_id"], subject="Re: " + re.sub(r"^(?:re:\s*)+", "", prev[0]["subject"], flags=re.I))
     msg = build_message(lead, dict(em, to_addr=to), s)
     try:
         with _smtp() as smtp:
@@ -139,7 +145,7 @@ def send_email(email_id, s, test_to=None):
     store.update_id("pr_emails", em["id"], {"status": "enviado", "sent_at": store.now_iso(), "to_addr": to, "message_id": msg["Message-ID"], "error": None})
     store.update_id("pr_leads", lead["id"], {"status": "contactado", "contacted_at": store.now_iso(),
                                              "agenda": "contactado" if lead.get("agenda") != "no" else "no"})
-    store.log("Mail enviado a %s (%s)" % (lead["name"], to))
+    store.log("Le escribí a %s" % lead["name"] if em["kind"] != "seguimiento" else "Le volví a escribir a %s" % lead["name"])
     return {"ok": True}
 
 
@@ -190,14 +196,36 @@ def delivery_report(days=2):
     return sent[::-1]
 
 
+CITA = re.compile(r"(?m)^\s*>|^.{0,120}\b(?:escribi[oó]|wrote|ha scritto)\s*:\s*$|^-{2,}\s*(?:Original|Mensaje)|^_{8,}|^De:\s|^From:\s|^El (?:lun|mar|mi[eé]|jue|vie|s[aá]b|dom)\b.{5,}", re.I)
+AUTO = re.compile(r"respuesta autom[aá]tica|autorespuesta|automatic reply|auto.?reply|fuera de (?:la )?oficina|out of (?:the )?office|de vacaciones", re.I)
+PIDE_BAJA = re.compile(r"\bbaja\b|\bunsubscribe\b|no (?:me|nos) (?:escriban|manden|env[ií]en|contacten)|no (?:quiero|queremos|deseo) (?:recibir|m[aá]s)|(?:sacar|borrar|quitar|eliminar)(?:me|nos)\b", re.I)
+
+
+def texto_respuesta(msg):
+    """Lo que escribió la persona, sin el mail nuestro citado abajo (que dice BAJA en el pie y confundiría todo)."""
+    plain = html = ""
+    for part in msg.walk():
+        if part.get_content_maintype() != "text" or part.get_filename():
+            continue
+        body = (part.get_payload(decode=True) or b"").decode(part.get_content_charset() or "utf-8", "ignore")
+        if part.get_content_subtype() == "plain":
+            plain = plain or body
+        else:
+            html = html or body
+    if not plain and html:
+        html = re.split(r"(?i)<blockquote|class=[\"']gmail_quote|id=[\"']?divRplyFwdMsg", html)[0]
+        plain = re.sub(r"<[^>]*(?:>|$)", " ", re.sub(r"(?i)<br\s*/?>|</(?:p|div)>", "\n", html))
+    cut = CITA.search(plain)
+    return re.sub(r"[ \t]+", " ", plain[:cut.start()] if cut else plain).strip()[:1500]
+
+
 def check_replies(days=10):
+    """Lee la casilla: marca quién respondió, quién pidió la baja y frena los seguimientos. Las respuestas automáticas no cuentan."""
     if not configured():
         return {"checked": 0}
-    sent = store.select("pr_emails", [("status", "eq", "enviado"), ("sent_at", "gte", store.ago_iso(days=60))], limit=2000)
-    by_addr = {}
-    for e in sent:
-        if e.get("to_addr"):
-            by_addr[e["to_addr"].lower()] = e["lead_id"]
+    sent = store.select("pr_emails", [("status", "eq", "enviado"), ("sent_at", "gte", store.ago_iso(days=60))], limit=2000, cols="id,lead_id,to_addr,message_id")
+    by_addr = {e["to_addr"].lower(): e["lead_id"] for e in sent if e.get("to_addr")}
+    by_id = {e["message_id"]: e["lead_id"] for e in sent if e.get("message_id")}
     if not by_addr:
         return {"checked": 0}
     since = (store.local_now() - timedelta(days=days)).strftime("%d-%b-%Y")
@@ -207,41 +235,43 @@ def check_replies(days=10):
         m.login(SMTP_USER, SMTP_PASS)
         m.select("INBOX", readonly=True)
         _, data = m.search(None, "SINCE", since)
-        ids = (data[0] or b"").split()[-300:]
-        for i in ids:
-            _, parts = m.fetch(i, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)] BODY.PEEK[TEXT]<0.1500>)")
-            raw = b"".join(p[1] for p in parts if isinstance(p, tuple))
-            msg = email.message_from_bytes(raw)
-            addr = parseaddr(msg.get("From", ""))[1].lower()
-            if addr == SMTP_USER.lower() or addr not in by_addr:
+        for i in (data[0] or b"").split()[-300:]:
+            _, parts = m.fetch(i, "(BODY.PEEK[HEADER.FIELDS (FROM IN-REPLY-TO REFERENCES)])")
+            head = email.message_from_bytes(b"".join(p[1] for p in parts if isinstance(p, tuple)))
+            addr = parseaddr(head.get("From", ""))[1].lower()
+            if addr == SMTP_USER.lower() or re.match(r"mailer-daemon|postmaster", addr):
                 continue
-            subj = str(email.header.make_header(email.header.decode_header(msg.get("Subject", ""))))
-            found.append((by_addr[addr], subj, raw.decode("utf-8", "ignore")))
+            refs = re.findall(r"<[^>]+>", "%s %s" % (head.get("In-Reply-To", ""), head.get("References", "")))
+            lead_id = next((by_id[x] for x in refs if x in by_id), None) or by_addr.get(addr)  # también si contesta otra persona de la empresa
+            if lead_id:
+                _, parts = m.fetch(i, "(BODY.PEEK[]<0.60000>)")
+                found.append((lead_id, email.message_from_bytes(b"".join(p[1] for p in parts if isinstance(p, tuple)))))
     finally:
         try:
             m.logout()
         except Exception:
             pass
     news = 0
-    for lead_id, subj, body in found:
+    for lead_id, msg in found:
         lead = store.one("pr_leads", [("id", "eq", lead_id)])
         if not lead or lead["status"] in ("respondio", "baja"):
             continue
-        baja = bool(re.search(r"\bbaja\b|\bunsubscribe\b|no me escriban|no quiero recibir", subj + " " + body[:600], re.I))
+        subj, body = _hdr(msg, "Subject"), texto_respuesta(msg)
+        if (msg.get("Auto-Submitted") or "no").lower() != "no" or msg.get("X-Autoreply") or AUTO.search(subj + " " + body[:200]):
+            continue
+        baja = bool(PIDE_BAJA.search(body[:600]) or re.match(r"\W*(?:re:\s*)?baja\W*$", subj, re.I))
+        nota = "%s (%s): %s" % ("Pidió la baja" if baja else "Respondió", store.local_now().strftime("%d/%m"), body[:500] or subj)
         store.update_id("pr_leads", lead_id, {"status": "baja" if baja else "respondio", "replied_at": store.now_iso(),
+                                               "notes": ((lead.get("notes") or "") + "\n" + nota).strip(),
                                                "do_not_contact": True if baja else lead.get("do_not_contact")})
         store.update("pr_emails", [("lead_id", "eq", lead_id), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
         news += 1
-        notify(("🚫 %s pidió la BAJA" if baja else "📩 %s respondió tu mail: %s") % (lead["name"], subj))
+        store.log("%s pidió no recibir más mails" % lead["name"] if baja else "¡%s respondió! %s" % (lead["name"], body[:120]))
+        notify(("🚫 %s pidió la BAJA" if baja else "📩 %s respondió tu mail: %s") % ((lead["name"],) if baja else (lead["name"], subj)))
     return {"checked": len(found), "nuevas": news}
 
 
 # =========================================================================== piloto automático
-def _is_target(r):
-    """Afuera: las descartadas, el simulador, los contactos del celular (a esos les escribís vos) y las que no tienen un nombre de verdad."""
-    return bool(r.get("email")) and leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
-
-
 def _gate(s, r=None):
     """¿Puede salir un mail ahora? -> (listo | espera | descansa | trabado, por qué, próximo momento en UTC)"""
     r = r or ritmo.hoy(s)
@@ -283,16 +313,23 @@ def campaign_state(s):
                                       cols="id,name,email,phone,agenda,source,score,status"),
         aprobados=cnt("aprobado"), borradores=cnt("borrador"),
         ultimos=lambda: store.select("pr_emails", [("status", "eq", "enviado")], order="sent_at", desc=True, limit=3, cols="id,lead_id,to_addr,sent_at"),
-        cron=lambda: store.get_kv("ultimo_cron"), ritmo=lambda: ritmo.hoy(s), freno=lambda: store.get_kv("campania_frenada"))
+        cron=lambda: store.get_kv("ultimo_cron"), ritmo=lambda: ritmo.hoy(s), freno=lambda: store.get_kv("campania_frenada"),
+        respondio=lambda: store.count("pr_leads", [("status", "eq", "respondio")]),
+        p_busco=lambda: sum(len(x.get("queries") or []) for x in store.select("pr_searches", [("created_at", "gte", store.today_start_iso())], limit=200, cols="queries")),
+        p_hallo=lambda: store.count("pr_leads", [("created_at", "gte", store.today_start_iso()), ("source", "neq", "Celular"), ("source", "neq", "Simulador")]),
+        p_resp=lambda: store.count("pr_leads", [("status", "eq", "respondio"), ("replied_at", "gte", store.today_start_iso())]), aprende=lambda: cerebro.resumen(s, ai.VARIANTES),
+        diario=lambda: store.select("pr_log", [("level", "neq", "warn")], order="id", desc=True, limit=7), sin_web=lambda: cerebro.reciente("web_caido", hours=24))
     r = d["ritmo"]
     cli = [r for r in d["clientes"] if r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")]
-    ready = [r["score"] or 0 for r in cli if _is_target(r) and r["status"] == "analizado"]
+    ready = [r["score"] or 0 for r in cli if cerebro.es_objetivo(r) and r["status"] == "analizado"]
     minimo = int(e["score_minimo"])
     listas = {str(n): sum(x >= n for x in ready) for n in {45, 60, 75, minimo}}
     names = {r["id"]: r["name"] for r in store.select("pr_leads", [("id", "in", [u["lead_id"] for u in d["ultimos"]])], cols="id,name")} if d["ultimos"] else {}
     at = (d["cron"] or {}).get("at")
     out = {"activo": bool(e.get("activo")), "modo": "auto" if auto else "aprobar", "hoy": len(r["enviados"]), "tope": len(r["turnos"]) or r["cupo"],
            "subiendo": r["cupo"] < int(e["max_por_dia"]), "max": int(e["max_por_dia"]), "frenada": bool(d["freno"]),
+           "respondieron": d["respondio"], "parte": {"busco": d["p_busco"], "hallo": d["p_hallo"], "escribio": len(r["enviados"]), "respondieron": d["p_resp"]}, "aprende": d["aprende"], "sin_web": d["sin_web"], "meta": cerebro.meta(s, r["cupo"]),
+           "diario": [{"at": x["created_at"], "msg": x["msg"], "mal": x["level"] == "error"} for x in d["diario"]],
            "plan": {"turnos": [t.hour * 60 + t.minute for t in r["turnos"]], "enviados": [t.hour * 60 + t.minute for t in r["enviados"]],
                     "ahora": r["ahora"].hour * 60 + r["ahora"].minute, "desde": int(e["hora_desde"]), "hasta": int(e["hora_hasta"])},
            "clientes": len(cli), "con_mail": sum(bool(r.get("email")) for r in cli),
@@ -316,6 +353,8 @@ def campaign_state(s):
             return say("espera", "El bot te está esperando", "Hay %s mail%s escrito%s para que revises. Los que apruebes salen solos." % (
                 (d["borradores"],) + (("s", "s") if d["borradores"] != 1 else ("", ""))))
         if not n:
+            if s["recoleccion"].get("activo"):
+                return say("busca", "El bot está buscando empresas", "Se quedó sin empresas para escribirles y salió a buscar más. Cuando encuentra una con mail, sigue solo.")
             return say("busca", "El bot no tiene a quién escribirle", "Ya les escribió a todas las que cumplen. Cuando aparezcan nuevas, sigue solo." if d["ultimos"]
                        else "Ninguna empresa con mail llega al puntaje que elegiste.")
         return say("trabaja", "El bot está escribiendo", "Arma los mails y los deja en Para revisar. No manda nada hasta que los apruebes.")
@@ -344,10 +383,16 @@ def _prepare(s, auto):
         return
     cands = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(e["score_minimo"])), ("status", "eq", "analizado"),
                                       ("do_not_contact", "eq", False), ("email", "neq", "")], order="score", desc=True, limit=40)
-    for lead in filter(_is_target, cands):
+    for lead in filter(cerebro.es_objetivo, cands):
         if store.count("pr_emails", [("to_addr", "eq", lead["email"]), ("status", "eq", "enviado")]):
             store.update_id("pr_leads", lead["id"], {"status": "contactado"})  # misma casilla que otra empresa ya contactada
             continue
+        ok = leads.mail_valido(lead)
+        if ok != lead["email"]:
+            store.update_id("pr_leads", lead["id"], {"email": ok or None, "last_error": None if ok else "Su mail no recibe correo: " + lead["email"]})
+            if not ok:
+                continue
+            lead["email"] = ok
         if not store.update("pr_leads", [("id", "eq", lead["id"]), ("status", "eq", "analizado")], {"status": "borrador"}):
             continue  # la tomó otra pestaña
         try:

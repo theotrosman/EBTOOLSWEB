@@ -1,10 +1,9 @@
 """IA con Groq: sugerir búsquedas, analizar empresas, escribir mails e informe de competencia."""
 import json
-import random
 import re
 import time
 
-from . import catalog, http, store
+from . import catalog, cerebro, http, store
 from .config import GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -277,7 +276,8 @@ def _write_once(lead, analysis, products, kind, s, recent):
     system = ("Escribís mails comerciales B2B en tono %s. Cortos, humanos, concretos, sin emojis ni frases de marketing vacías. "
               "Respondé SOLO JSON." % n.get("tono", "cercano y profesional"))
     prods = "\n".join("- %s: %s" % (p["name"], p.get("short") or p.get("categoria")) for p in products)
-    v = {k: random.choice(x) for k, x in VARIANTES.items()}
+    estilo_v = cerebro.elegir_estilo(VARIANTES)  # casi al azar al principio; con el tiempo, más de lo que recibe respuestas
+    v = {k: VARIANTES[k][i] for k, i in estilo_v.items()}
     usados = "; ".join('"%s…"' % " ".join((r.get("body") or "").split()[:12]) for r in recent[:6])
     asuntos = "; ".join('"%s"' % (r.get("subject") or "") for r in recent[:8])
     estilo = """Saludo: "%s", sin inventar el nombre de una persona.
@@ -330,10 +330,24 @@ JSON: {"asunto": "3 a 6 palabras, como un asunto normal entre personas, sin ganc
                              estilo, n["nombre"])
     out = _json(system, user, temperature=0.9, max_tokens=1200)
     return {
+        "estilo_v": estilo_v,
         "subject": (out.get("asunto") or "%s para %s" % (n["nombre"], lead["name"]))[:90],
         "body": (out.get("cuerpo") or "").strip(),
         "wa_text": (out.get("wa_texto") or "Hola %s! Soy de %s, recibí su mail y quiero consultar." % (n["nombre"], lead["name"])).strip()[:600],
     }
+
+
+def nuevas_busquedas(s, buenas, usadas):
+    out = _json("Sos experto en prospección B2B en Argentina. Respondé SOLO JSON.", """%s
+
+Buscamos: %s
+Búsquedas que mejor anduvieron: %s
+Ya usadas (no repetir ni hacer variantes mínimas): %s
+
+Proponé 6 búsquedas nuevas para Google, de 3 a 6 palabras, que encuentren webs de EMPRESAS argentinas que comprarían o revenderían estos productos.
+Pensá en rubros vecinos, tipos de comercio y formas en que se llaman a sí mismas. Sin nombres de provincias ni marcas.
+JSON: {"consultas": ["..."]}""" % (_negocio(s), s["recoleccion"].get("objetivo") or "", "; ".join(buenas) or "(todavía ninguna)", "; ".join(usadas)), temperature=0.8, max_tokens=500)
+    return [str(q).strip().lower()[:70] for q in out.get("consultas") or [] if 2 <= len(str(q).split()) <= 8][:6]
 
 
 def competitor_report(competitors, s):
