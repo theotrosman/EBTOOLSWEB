@@ -190,6 +190,20 @@ def parecido(a, b):
     return len(a & b) / min(len(a), len(b)) if a and b else 0.0
 
 
+# Cosas que la IA no puede saber y a veces promete igual: stock, plazos, descuentos, garantías, porcentajes o precios con número.
+PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
+
+
+def sin_promesas(text):
+    """Saca las oraciones que prometen algo de eso; el resto del mail queda igual."""
+    paras = []
+    for para in (text or "").split("\n\n"):
+        keep = [x for x in re.split(r"(?<=[.!?])\s+", para) if not PROMESAS.search(x)]
+        if keep:
+            paras.append(" ".join(keep) if len(keep) < len(re.split(r"(?<=[.!?])\s+", para)) else para)
+    return "\n\n".join(paras)
+
+
 def write_email(lead, analysis, products, kind, s):
     """Escribe con una combinación sorteada de saludo, arranque, largo, cierre y asunto. Si igual sale parecido a uno
     de los últimos 25, lo escribe de nuevo con otra combinación."""
@@ -198,10 +212,17 @@ def write_email(lead, analysis, products, kind, s):
     for _ in range(2):
         out = _write_once(lead, analysis, products, kind, s, recent)
         out["parecido"] = max([parecido(out["body"], r.get("body")) for r in recent] or [0.0])
-        if best is None or out["parecido"] < best["parecido"]:
+        out["promete"] = bool(PROMESAS.search(out["subject"] + " " + out["body"]))
+        if best is None or (out["promete"], out["parecido"]) < (best["promete"], best["parecido"]):
             best = out
-        if best["parecido"] <= 0.25:
+        if best["parecido"] <= 0.25 and not best["promete"]:
             break
+    if best["promete"]:
+        best["body"] = sin_promesas(best["body"])
+        if PROMESAS.search(best["subject"]):
+            best["subject"] = "%s para %s" % (s["negocio"]["nombre"], lead["name"])
+        if len(best["body"].split()) < 20:
+            raise RuntimeError("La IA no logró un mail sin promesas inventadas. Probá de nuevo.")
     return best
 
 
@@ -217,7 +238,7 @@ def _write_once(lead, analysis, products, kind, s, recent):
 - Arrancá %s.
 - Largo %s.
 - Cerrá %s.
-- Asunto: %s.%s""" % (v["saludo"].format(n=lead["name"]), v["arranque"], v["largo"], v["cierre"], v["asunto"],
+- Asunto: %s. Sin verbos en imperativo ("optimiza", "descubre", "potencia").%s""" % (v["saludo"].format(n=lead["name"]), v["arranque"], v["largo"], v["cierre"], v["asunto"],
                        "\n- No repitas frases ni asuntos de los últimos mails. Asuntos usados: %s. Comienzos usados: %s" % (asuntos, usados) if recent else "")
     extra = ("Es un SEGUIMIENTO: no respondieron el primer mail. Muy breve (3-4 oraciones), sin insistir de más."
              if kind == "seguimiento" else "Es el PRIMER contacto.")
@@ -232,7 +253,7 @@ Productos que se muestran debajo del texto con foto y link (NO pongas links vos)
 Reglas:
 - %s
 - Explicá por qué esos productos les sirven a ELLOS.
-- No firmes. No inventes precios, descuentos, stock ni plazos de envío.
+- No firmes. PROHIBIDO mencionar stock, disponibilidad, plazos, descuentos, garantías, porcentajes o precios con número.
 - Tratalos de "ustedes" en tono rioplatense (escríbannos, cuéntennos), nunca de usted.
 
 JSON: {"asunto": "máx 60 caracteres",
