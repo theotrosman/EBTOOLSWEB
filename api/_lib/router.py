@@ -55,7 +55,7 @@ def a_status(b, s):
         "counts": counts, "tipos": tipos,
         "emails": {st: store.count("pr_emails", [("status", "eq", st)]) for st in ("borrador", "aprobado", "enviado", "error")},
         "enviados_hoy": store.count("pr_emails", [("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())]),
-        "pendientes": tasks.pending_count(),
+        "pendientes": tasks.pending_count(), "pausada": tasks.paused(),
         "ultimo_cron": store.get_kv("ultimo_cron"),
         "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS,
         "productos": len(catalog.products()),
@@ -255,7 +255,13 @@ def a_tasks(b, s):
 
 def a_tasks_clear(b, s):
     store.update("pr_tasks", [("status", "in", ["pendiente", "procesando"])], {"status": "cancelada"})
+    tasks.set_paused(False)
     return {"ok": True}
+
+
+def a_queue_pause(b, s):
+    tasks.set_paused(b.get("on"))
+    return {"pausada": bool(b.get("on")), "pendientes": tasks.pending_count()}
 
 
 def a_competitors(b, s):

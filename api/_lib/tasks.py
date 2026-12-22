@@ -153,6 +153,15 @@ def harvest_step(s, force=False):
     return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "%s/%s" % ((cur + len(picked)) % len(combos) or len(combos), len(combos))}
 
 
+def paused():
+    """Pausa guardada en la base: vale para todos los dispositivos y para la tarea automática, hasta tocar Reanudar."""
+    return bool(store.get_kv("cola_pausada"))
+
+
+def set_paused(on):
+    store.set_kv("cola_pausada", bool(on))
+
+
 def tick(budget_s=40, cron=False):
     t0 = time.time()
     s = store.get_settings()
@@ -160,7 +169,8 @@ def tick(budget_s=40, cron=False):
     store.update("pr_tasks", [("status", "eq", "procesando"), ("claimed_at", "lt", store.ago_iso(minutes=5))], {"status": "pendiente"})
     done = errors = 0
     failed = set()  # si una tarea falla, no la reintentamos en esta misma pasada (que avancen las demás)
-    while time.time() - t0 < budget_s:
+    stop = paused()
+    while not stop and time.time() - t0 < budget_s:
         nxt = [t for t in store.select("pr_tasks", [("status", "eq", "pendiente")], order="id", limit=len(failed) + 1) if t["id"] not in failed]
         if not nxt:
             break
@@ -187,10 +197,14 @@ def tick(budget_s=40, cron=False):
                 store.update_id("pr_leads", (task.get("payload") or {}).get("lead_id"), {"last_error": str(e)[:300]})
             errors += 1
             failed.add(task["id"])
+        stop = paused()  # se mira después de cada tarea: al pausar, termina la que está haciendo y frena
     _finish_searches()
-    out = {"hechas": done, "errores": errors, "pendientes": pending_count()}
+    out = {"hechas": done, "errores": errors, "pendientes": pending_count(), "pausada": stop}
+    if stop and not out["pendientes"]:
+        set_paused(False)  # no queda nada: que la próxima búsqueda no arranque pausada
+        out["pausada"] = False
     if cron:
-        out["recoleccion"] = harvest_step(s)
+        out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s)
         out["pendientes"] = pending_count()
         try:
             from . import mail

@@ -223,7 +223,7 @@ async function refreshStatus() {
   const n = (key, v) => { const el = $(`[data-n="${key}"]`); if (el) el.textContent = v ? v : ''; };
   n('mails', S.status.emails.borrador + S.status.emails.aprobado);
   n('competencia', S.status.tipos.competidor);
-  if (S.status.pendientes && !Q.running) runQueue();
+  if (!Q.running) { if (S.status.pausada && S.status.pendientes) drawPaused(S.status.pendientes); else if (S.status.pendientes) runQueue(); }
   return S.status;
 }
 
@@ -234,10 +234,17 @@ async function loadProducts(force) {
 
 // ---------------------------------------------------------------- cola de tareas
 const Q = { running: false, stop: false };
+function drawPaused(n) {
+  const bar = $('#pr-queue');
+  Q.paused = true; bar.hidden = false; bar.classList.remove('ok'); bar.classList.add('off');
+  $('#pr-queue-txt').textContent = `En pausa. ${n === 1 ? 'Queda 1 tarea' : `Quedan ${fmtN(n)} tareas`} sin hacer`;
+  const b = $('#pr-queue-stop'); b.disabled = false; b.textContent = 'Reanudar';
+}
 async function runQueue() {
   if (Q.running) return;
-  Q.running = true; Q.stop = false;
-  const bar = $('#pr-queue'); bar.hidden = false; bar.classList.remove('ok', 'off');
+  Q.running = true; Q.stop = false; Q.paused = false;
+  const bar = $('#pr-queue'), btn = $('#pr-queue-stop'); bar.hidden = false; bar.classList.remove('ok', 'off');
+  btn.disabled = false; btn.textContent = 'Pausar';
   const pct = v => { $('#pr-queue-bar').style.width = Math.max(4, v) + '%'; };
   let done = 0;
   $('#pr-queue-txt').textContent = 'Buscando y analizando empresas…'; pct(0);
@@ -245,17 +252,27 @@ async function runQueue() {
     let r;
     try { r = await call('tick', { budget: 8 }); } catch (e) { $('#pr-queue-txt').textContent = 'Error: ' + e.message; await new Promise(x => setTimeout(x, 4000)); break; }
     done += r.hechas || 0;
-    $('#pr-queue-txt').textContent = r.pendientes ? `Buscando y analizando empresas: ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : (done ? '¡Listo! Terminó de buscar y analizar' : 'No queda nada pendiente');
-    pct(r.pendientes ? done / (done + r.pendientes) * 100 : 100); bar.classList.toggle('ok', !r.pendientes);
     if (['empresas', 'inicio', 'buscar', 'agenda'].includes(S.view) && r.hechas) softRefresh();
+    if (r.pausada) { drawPaused(r.pendientes); break; }
+    if (!Q.pausing) $('#pr-queue-txt').textContent = r.pendientes ? `Buscando y analizando empresas: ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : (done ? '¡Listo! Terminó de buscar y analizar' : 'No queda nada pendiente');
+    pct(r.pendientes ? done / (done + r.pendientes) * 100 : 100); bar.classList.toggle('ok', !r.pendientes);
     if (!r.pendientes) break;
     if (!r.hechas && !Q.stop) await new Promise(x => setTimeout(x, 3000));  // nada avanzó (cupo de IA u otra pestaña trabajando): no insistir sin parar
   }
   Q.running = false;
-  setTimeout(() => { if (!Q.running) bar.hidden = true; }, 2500);
+  setTimeout(() => { if (!Q.running && !Q.paused) bar.hidden = true; }, 2500);
   refreshStatus().catch(() => {});
 }
-$('#pr-queue-stop').addEventListener('click', () => { Q.stop = true; $('#pr-queue').classList.add('off'); $('#pr-queue-txt').textContent = 'Pausado (las tareas siguen en la cola)'; });
+$('#pr-queue-stop').addEventListener('click', async e => {
+  const b = e.currentTarget, on = !Q.paused;
+  b.disabled = true; Q.pausing = on;
+  if (on) $('#pr-queue-txt').textContent = 'Pausando… termina la que está haciendo';
+  try {
+    const r = await api('queue_pause', { on });
+    if (!on) { Q.paused = false; runQueue(); } else if (!Q.running) drawPaused(r.pendientes);
+  } catch (_) { b.disabled = false; }
+  finally { Q.pausing = false; }
+});
 let softTimer = null;
 function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (S.view === 'empresas') renderLeads(); else if (S.view === 'inicio') VIEWS.inicio(); else if (S.view === 'agenda') loadBoard(); }, 600); }
 
@@ -1477,7 +1494,7 @@ VIEWS.ajustes = async () => {
   $('#h-save').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast('Recolección guardada'); VIEWS.ajustes(); });
   $('#h-activo').addEventListener('change', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast($('#h-activo').checked ? 'Recolección prendida' : 'Recolección apagada'); });
   $('#h-now').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); const r = await api('harvest_now'); toast(r.busquedas ? `${r.busquedas} búsquedas en marcha` : r.motivo); if (r.busquedas) runQueue(); });
-  $('#t-clear').addEventListener('click', async () => { if (await confirmBox('Vaciar cola', 'Se cancelan las búsquedas y análisis pendientes.', 'Vaciar', true)) { await api('tasks_clear'); Q.stop = true; toast('Cola vacía'); } });
+  $('#t-clear').addEventListener('click', async () => { if (await confirmBox('Vaciar cola', 'Se cancelan las búsquedas y análisis pendientes.', 'Vaciar', true)) { await api('tasks_clear'); Q.stop = true; Q.paused = false; $('#pr-queue').hidden = true; toast('Cola vacía'); } });
   $('#c-reload').addEventListener('click', async () => { await loadProducts(true); toast(`Catálogo: ${S.products.length} productos`); });
   const lg = await api('log', {}, true);
   $('#pr-log').innerHTML = lg.log.length ? lg.log.map(l => `<div class="${l.level === 'error' ? 'pr-err-t' : ''}"><span class="pr-muted">${fmtDate(l.created_at)}</span> ${esc(l.msg)}</div>`).join('') : '<span class="pr-muted">Sin eventos.</span>';
