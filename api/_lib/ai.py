@@ -112,7 +112,8 @@ def analyze(lead, objetivo, s):
     system = ("Sos analista comercial B2B en Argentina. Evaluás si una empresa es buen cliente potencial o es competencia. "
               "Sos estricto: sin evidencia, bajá el puntaje. NUNCA inventes datos: no afirmes a qué sector vende, qué productos "
               "tiene o no tiene, ni su tamaño, si no está en los datos. Si solo tenés el nombre y el tipo de comercio, decilo "
-              "(\"por el nombre parece…\") y razoná solo con eso. Respondé SOLO JSON.")
+              "(\"por el nombre parece…\") y razoná solo con eso. Si la web es una revista, blog, nota, portal, marketplace, cámara, "
+              "software o no es de Argentina, es \"descartar\". Respondé SOLO JSON.")
     datos = {k: lead.get(k) for k in ("name", "types", "rubro_fuente", "address", "city", "province", "website", "rating", "reviews", "source")}
     user = """NUESTRA EMPRESA:
 %s
