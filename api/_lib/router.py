@@ -143,20 +143,20 @@ def a_import(b, s):
     if not rows:
         raise ApiError(400, "El archivo está vacío.")
     label = (b.get("source") or "Importado").strip()[:40]
-    found, mapping = sources.parse_table(rows[:20000], label)
-    srch = store.insert("pr_searches", {"objetivo": (b.get("objetivo") or s["busqueda"]["objetivo"]), "queries": ["Archivo: " + label],
-                                        "zones": [], "sources": ["archivo"], "status": "corriendo", "found": len(found), "nuevos": 0,
-                                        "created_at": store.now_iso()})
-    nuevos = 0
-    for f in found:
-        f["search_id"] = srch["id"]
-        lead, is_new = leads.upsert(f)
-        if is_new and lead:
-            nuevos += 1
-            if b.get("auto_analyze", True):
-                tasks.enqueue("analyze", {"lead_id": lead["id"]}, "s%s" % srch["id"])
-    store.update_id("pr_searches", srch["id"], {"nuevos": nuevos})
-    return {"leidas": len(found), "nuevas": nuevos, "columnas": mapping, "search_id": srch["id"]}
+    found, mapping = sources.parse_table(rows[:1000], label)
+    # Las planillas largas llegan en tandas: la primera crea la búsqueda y las demás siguen sobre esa.
+    srch = store.one("pr_searches", [("id", "eq", _int(b["search_id"]))]) if b.get("search_id") else None
+    srch = srch or store.insert("pr_searches", {"objetivo": (b.get("objetivo") or s["busqueda"]["objetivo"]), "queries": ["Archivo: " + label],
+                                                "zones": [], "sources": ["archivo"], "status": "corriendo", "found": 0, "nuevos": 0,
+                                                "created_at": store.now_iso()})
+    nuevas = leads.upsert_many([dict(f, search_id=srch["id"]) for f in found])
+    if b.get("auto_analyze", True):
+        tasks.enqueue_analysis(nuevas, "s%s" % srch["id"])
+    store.update_id("pr_searches", srch["id"], {"found": (srch.get("found") or 0) + len(found), "nuevos": (srch.get("nuevos") or 0) + len(nuevas),
+                                                "status": "corriendo"})
+    table = [r for r in rows[:30] if any(str(c or "").strip() for c in r)]
+    cab = next((r for r in table[:10] if len(sources.map_columns([str(c or "") for c in r])) >= 2), table[0] if table else [])
+    return {"leidas": len(found), "nuevas": len(nuevas), "columnas": mapping, "cabecera": cab, "search_id": srch["id"]}
 
 
 def _lead_filters(b):
@@ -542,26 +542,49 @@ def a_contacts_import(b, s):
         raise ApiError(400, "No elegiste ningún contacto.")
     if len(rows) > 40:
         raise ApiError(400, "Mandá hasta 40 contactos por tanda.")
-    nuevos = existentes = 0
+    try:
+        return _save_contacts(rows, b.get("analizar"))
+    except RuntimeError:  # otra carga guardó alguno en el medio: al reintentar ya figura como existente
+        return _save_contacts(rows, b.get("analizar"))
+
+
+def _save_contacts(rows, analizar):
+    """Guarda la tanda entera en 2 pedidos a la base (antes eran 3 por contacto)."""
+    now, items = store.now_iso(), []
     for c in rows:
         tels = [str(t).strip()[:40] for t in c.get("tels") or [] if str(t).strip()]
         mails = [str(m).strip().lower()[:120] for m in c.get("emails") or [] if "@" in str(m)]
-        name = str(c.get("name") or "").strip()[:120] or (tels + mails + [""])[0]
-        if not tels and not mails:
+        if tels or mails:
+            name = str(c.get("name") or "").strip()[:120] or (tels + mails)[0]
+            items.append((leads.dedupe_key({"name": name, "source": "Celular", "phone": tels[0] if tels else "",
+                                            "email": mails[0] if mails else ""}), name, tels, mails))
+    old = {r["dedupe_key"]: r for r in store.select("pr_leads", [("dedupe_key", "in", [i[0] for i in items])])} if items else {}
+    new, existentes = {}, 0
+    for key, name, tels, mails in items:
+        ex = old.get(key) or new.get(key)
+        if not ex:
+            extra = tels[1:] + mails[1:]
+            new[key] = {"name": name, "source": "Celular", "phone": tels[0] if tels else None, "email": mails[0] if mails else None,
+                        "agenda": "si", "notes": "Otros datos: " + ", ".join(extra) if extra else None, "dedupe_key": key,
+                        "status": "nuevo", "do_not_contact": False, "created_at": now, "updated_at": now}
             continue
-        lead, is_new = leads.upsert({"name": name, "source": "Celular", "phone": tels[0] if tels else "", "email": mails[0] if mails else ""})
-        fields = {}
-        if lead.get("agenda") not in ("si", "contactado"):
-            fields["agenda"] = "si"
-        extra = tels[1:] + mails[1:]
-        if is_new and extra:
-            fields["notes"] = "Otros datos: " + ", ".join(extra)
-        if fields:
-            store.update_id("pr_leads", lead["id"], fields)
-        nuevos, existentes = nuevos + bool(is_new), existentes + (not is_new)
-        if is_new and b.get("analizar"):
-            tasks.enqueue("analyze", {"lead_id": lead["id"]})
-    return {"nuevos": nuevos, "existentes": existentes, "pendientes": tasks.pending_count()}
+        existentes += 1
+        ch = {}
+        if ex.get("agenda") not in ("si", "contactado"):
+            ch["agenda"] = "si"
+        if tels and not ex.get("phone"):
+            ch["phone"] = tels[0]
+        elif tels and re.sub(r"\D", "", tels[0])[-10:] not in re.sub(r"\D", "", "%s %s" % (ex.get("phone"), ex.get("notes") or "")):
+            ch["notes"] = ((ex.get("notes") or "") + "\nOtro teléfono: %s (%s)" % (tels[0], name)).strip()  # mismo mail, otra persona
+        if ch and key in new:
+            ex.update(ch)
+        elif ch:
+            store.update_id("pr_leads", ex["id"], ch)
+            ex.update(ch)
+    saved = store.db().insert("pr_leads", list(new.values())) if new else []
+    if analizar:
+        tasks.enqueue_analysis(saved)
+    return {"nuevos": len(saved), "existentes": existentes, "pendientes": len(saved) if analizar else 0}
 
 
 def a_harvest_now(b, s):

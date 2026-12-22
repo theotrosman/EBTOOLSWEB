@@ -32,9 +32,69 @@ function toast(msg, kind) {
   setTimeout(() => t.remove(), kind === 'err' ? 6500 : 3700);
 }
 
+// ---------- "Estoy trabajando": todo pedido al servidor se ve ----------
+// Barra finita arriba en todos; el botón que lo disparó queda girando; y los que tardan muestran qué se está haciendo.
+const ACT = {
+  suggest: 'La IA está pensando las búsquedas', draft_now: 'La IA está escribiendo el mail', email_regen: 'La IA está reescribiendo el mail',
+  analyze_now: 'La IA está analizando la empresa', report: 'La IA está armando el informe', sim_generate: 'La IA está armando la prueba',
+  sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
+  email_test: 'Enviando la prueba', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
+  autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
+  leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
+  email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
+};
+const W = { list: [], btn: null, t: 0, timer: null };
+function work(a) {
+  const now = performance.now();
+  const w = { a, t: now, btn: W.btn && now - W.t < 80 ? W.btn : null };
+  if (w.btn) w.btn.classList.add('is-busy');
+  W.list.push(w); paintWork();
+  return () => {
+    W.list = W.list.filter(x => x !== w);
+    if (w.btn && !W.list.some(x => x.btn === w.btn)) w.btn.classList.remove('is-busy');
+    paintWork();
+  };
+}
+function paintWork() {
+  clearTimeout(W.timer);
+  const top = $('#pr-topbar'), box = $('#pr-work'); if (!top) return;
+  top.hidden = !W.list.length;
+  const w = W.list.find(x => ACT[x.a]), ms = w ? performance.now() - w.t : 0;
+  box.hidden = !w || ms < 700;
+  if (!w) return;
+  const sec = Math.floor(ms / 1000), lb = $('#pr-work-l');
+  if (lb.textContent !== ACT[w.a]) lb.textContent = ACT[w.a];
+  $('#pr-work-s').textContent = sec < 15 ? `${sec} s` : `${sec} s · sigue trabajando, puede tardar hasta un minuto`;
+  W.timer = setTimeout(paintWork, ms < 700 ? 710 - ms : 1000 - (ms % 1000) + 5);
+}
 async function api(a, body, quiet) {
+  const done = a === 'status' || a === 'contacts_import' || a === 'import' ? null : work(a);  // esos tienen su propia barra o son de fondo
   try { return await call(a, body); }
   catch (e) { if (!quiet) toast(e.message, 'err'); throw e; }
+  finally { if (done) done(); }
+}
+
+const loadingHTML = t => `<div class="pr-loading"><i class="pr-spin"></i>${esc(t)}</div>`;
+function skel(kind) {
+  const many = (n, h) => Array(n).fill(h).join('');
+  const body = kind === 'cards' ? many(6, '<i class="pr-sk card"></i>')
+    : kind === 'rows' ? `<div class="pr-card">${many(7, '<div class="pr-sk-row"><i class="pr-sk"></i><i class="pr-sk"></i><i class="pr-sk"></i></div>')}</div>`
+    : `<div class="pr-kpis">${many(4, '<i class="pr-sk kpi"></i>')}</div><i class="pr-sk block"></i><i class="pr-sk block"></i>`;
+  return kind === 'cards' ? body : `<div class="pr-skel" role="status" aria-label="Cargando">${body}</div>`;
+}
+
+function pagerHTML(page, total, per, word) {
+  const pages = Math.ceil(total / per);
+  if (pages < 2) return `<div class="pr-pager-i">${fmtN(total)} ${word}${total === 1 ? '' : 's'}</div>`;
+  const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter(n => n >= 1 && n <= pages);
+  let prev = 0, mid = '';
+  for (const n of nums) {
+    if (n - prev > 1) mid += '<span class="gap">…</span>';
+    mid += `<button data-pg="${n}" class="n${n === page ? ' on' : ''}" ${n === page ? 'aria-current="page"' : ''} aria-label="Página ${n}">${n}</button>`; prev = n;
+  }
+  return `<div class="pr-pager-b"><button data-pg="${page - 1}" class="nav" ${page <= 1 ? 'disabled' : ''} aria-label="Página anterior">←<span> Anterior</span></button>${mid}
+    <button data-pg="${page + 1}" class="nav" ${page >= pages ? 'disabled' : ''} aria-label="Página siguiente"><span>Siguiente </span>→</button></div>
+    <div class="pr-pager-i"><b>${fmtN((page - 1) * per + 1)} a ${fmtN(Math.min(total, page * per))}</b> de ${fmtN(total)} ${word}s</div>`;
 }
 
 function modal(title, html, { wide, onClose } = {}) {
@@ -43,20 +103,21 @@ function modal(title, html, { wide, onClose } = {}) {
   wrap.innerHTML = `<div class="pr-modal${wide ? ' wide' : ''}" role="dialog" aria-label="${esc(title)}">
     <div class="pr-modal-head"><h3>${esc(title)}</h3><button class="pr-x" aria-label="Cerrar">✕</button></div>
     <div class="pr-modal-body">${html}</div></div>`;
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onEsc); onClose && onClose(); };
+  let locked = false;  // mientras guarda, que un toque afuera no la cierre
+  const close = () => { if (locked) return; wrap.remove(); document.removeEventListener('keydown', onEsc); onClose && onClose(); };
   const onEsc = e => { if (e.key === 'Escape') close(); };
   wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
   wrap.querySelector('.pr-x').addEventListener('click', close);
   document.addEventListener('keydown', onEsc);
   (root.querySelector('.pr') || root).appendChild(wrap);
-  return { el: wrap.querySelector('.pr-modal-body'), close };
+  return { el: wrap.querySelector('.pr-modal-body'), close, title(t) { wrap.querySelector('h3').textContent = t; }, lock(v) { locked = v; wrap.querySelector('.pr-x').hidden = v; } };
 }
 
 function confirmBox(title, text, okLabel, danger) {
   return new Promise(res => {
     const m = modal(title, `<p class="pr-p">${text}</p><div class="pr-row end"><button class="pr-btn ghost" data-r="0">Cancelar</button><button class="pr-btn ${danger ? 'danger' : ''}" data-r="1">${esc(okLabel || 'Confirmar')}</button></div>`,
       { onClose: () => res(false) });
-    m.el.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.r === '1'; m.close(); res(v); }));
+    m.el.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { res(b.dataset.r === '1'); m.close(); }));
   });
 }
 
@@ -133,10 +194,13 @@ root.innerHTML = `
     <div class="pr-top-right"><div class="pr-keys" id="pr-keys"></div><button class="pr-btn ghost sm" id="pr-logout">Salir de prospección</button></div>
   </header>
   <nav class="pr-nav" id="pr-nav">${NAV.map(([k, l]) => `<button data-v="${k}">${l}<span class="pr-nav-n" data-n="${k}"></span></button>`).join('')}</nav>
-  <div class="pr-queue" id="pr-queue" hidden><div class="pr-spin"></div><span id="pr-queue-txt">Procesando…</span><button class="pr-btn ghost sm" id="pr-queue-stop">Pausar</button></div>
+  <div class="pr-queue" id="pr-queue" hidden><div class="pr-spin"></div><div class="pr-queue-m"><span id="pr-queue-txt">Procesando…</span><div class="pr-load-bar sm"><i id="pr-queue-bar"></i></div></div><button class="pr-btn ghost sm" id="pr-queue-stop">Pausar</button></div>
   <main id="pr-view" class="pr-view"></main>
   <div id="pr-toasts" class="pr-toasts"></div>
+  <div class="pr-topbar" id="pr-topbar" hidden><i></i></div>
+  <div class="pr-work" id="pr-work" hidden><i class="pr-spin"></i><div><b id="pr-work-l" role="status"></b><small id="pr-work-s"></small></div></div>
 </div>`;
+$('.pr').addEventListener('click', e => { W.btn = e.target.closest('.pr-btn'); W.t = performance.now(); }, true);
 $('#pr-logout').addEventListener('click', () => logout(false));
 $('#pr-nav').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
 
@@ -144,7 +208,7 @@ function go(v) {
   S.view = v;
   $$('#pr-nav button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
   const view = $('#pr-view');
-  view.innerHTML = '<div class="pr-empty">Cargando…</div>';
+  view.innerHTML = v === 'agenda' ? `<div class="pr-bcards">${skel('cards')}</div>` : skel(['empresas', 'mails', 'competencia'].includes(v) ? 'rows' : 'blocks');
   VIEWS[v]().catch(e => { view.innerHTML = `<div class="pr-empty err">${esc(e.message)}</div>`; });
 }
 
@@ -173,21 +237,25 @@ const Q = { running: false, stop: false };
 async function runQueue() {
   if (Q.running) return;
   Q.running = true; Q.stop = false;
-  const bar = $('#pr-queue'); bar.hidden = false;
+  const bar = $('#pr-queue'); bar.hidden = false; bar.classList.remove('ok', 'off');
+  const pct = v => { $('#pr-queue-bar').style.width = Math.max(4, v) + '%'; };
   let done = 0;
+  $('#pr-queue-txt').textContent = 'Buscando y analizando empresas…'; pct(0);
   while (!Q.stop) {
     let r;
-    try { r = await call('tick', { budget: 22 }); } catch (e) { $('#pr-queue-txt').textContent = 'Error: ' + e.message; await new Promise(x => setTimeout(x, 4000)); break; }
+    try { r = await call('tick', { budget: 8 }); } catch (e) { $('#pr-queue-txt').textContent = 'Error: ' + e.message; await new Promise(x => setTimeout(x, 4000)); break; }
     done += r.hechas || 0;
-    $('#pr-queue-txt').textContent = r.pendientes ? `Buscando y analizando… ${fmtN(done)} listas, quedan ${fmtN(r.pendientes)}` : `Listo: ${fmtN(done)} tareas`;
+    $('#pr-queue-txt').textContent = r.pendientes ? `Buscando y analizando empresas: ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : (done ? '¡Listo! Terminó de buscar y analizar' : 'No queda nada pendiente');
+    pct(r.pendientes ? done / (done + r.pendientes) * 100 : 100); bar.classList.toggle('ok', !r.pendientes);
     if (['empresas', 'inicio', 'buscar', 'agenda'].includes(S.view) && r.hechas) softRefresh();
     if (!r.pendientes) break;
+    if (!r.hechas && !Q.stop) await new Promise(x => setTimeout(x, 3000));  // nada avanzó (cupo de IA u otra pestaña trabajando): no insistir sin parar
   }
   Q.running = false;
   setTimeout(() => { if (!Q.running) bar.hidden = true; }, 2500);
   refreshStatus().catch(() => {});
 }
-$('#pr-queue-stop').addEventListener('click', () => { Q.stop = true; $('#pr-queue-txt').textContent = 'Pausado (las tareas siguen en la cola)'; });
+$('#pr-queue-stop').addEventListener('click', () => { Q.stop = true; $('#pr-queue').classList.add('off'); $('#pr-queue-txt').textContent = 'Pausado (las tareas siguen en la cola)'; });
 let softTimer = null;
 function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (S.view === 'empresas') renderLeads(); else if (S.view === 'inicio') VIEWS.inicio(); else if (S.view === 'agenda') loadBoard(); }, 600); }
 
@@ -357,10 +425,10 @@ VIEWS.agenda = async () => {
         <label class="pr-check"><input type="checkbox" id="ag-tel" ${f.con_tel ? 'checked' : ''}> Con teléfono</label>
       </div>
     </div>
-    <div class="pr-bcards" id="ag-cards"><div class="pr-empty">Cargando…</div></div>
+    <div class="pr-bcards" id="ag-cards">${skel('cards')}</div>
     <div class="pr-pager" id="ag-pager"></div>`;
   let qt;
-  const reload = (delay) => { clearTimeout(qt); AG.page = 1; qt = setTimeout(loadBoard, delay || 0); };
+  const reload = (delay) => { clearTimeout(qt); AG.page = 1; qt = setTimeout(() => loadBoard(), delay || 0); };
   $('#ag-q').addEventListener('input', e => { f.q = e.target.value; reload(250); });
   $('#ag-rubro').addEventListener('input', e => { f.rubro = e.target.value; reload(300); });
   [['#ag-prov', 'province'], ['#ag-prod', 'producto'], ['#ag-score', 'min_score'], ['#ag-orden', 'orden']].forEach(([sel, k]) => $(sel).addEventListener('change', e => { f[k] = e.target.value; reload(); }));
@@ -376,8 +444,21 @@ VIEWS.agenda = async () => {
   await loadBoard();
 };
 
-async function loadBoard() {
-  AG.data = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 12 }, AG.f), true);
+async function loadBoard(fresh) {
+  const seq = AG.seq = (AG.seq || 0) + 1, box = $('#ag-cards');
+  if (box) { if (fresh) box.innerHTML = skel('cards'); else box.classList.add('dim'); }
+  let d;
+  try { d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 12 }, AG.f), true); }
+  catch (e) {
+    if (seq !== AG.seq || !$('#ag-cards')) return;
+    $('#ag-cards').classList.remove('dim');
+    $('#ag-cards').innerHTML = `<div class="pr-empty err">No se pudieron traer las tarjetas: ${esc(e.message)}<br><br><button class="pr-btn ghost sm">Reintentar</button></div>`;
+    $('#ag-cards button').addEventListener('click', () => loadBoard(true));
+    return;
+  }
+  if (seq !== AG.seq) return;  // llegó tarde: ya se pidió otra página o pestaña
+  if ($('#ag-cards')) $('#ag-cards').classList.remove('dim');
+  AG.data = d;
   const h = AG.data.recoleccion, sub = $('#ag-sub');
   if (sub) sub.textContent = `Tocá una tarjeta para abrirla · arrastrala a otra pestaña para moverla · recolección automática ${h.activo ? 'prendida' : 'apagada'}${AG.data.ultima_recoleccion ? ' (última hace ' + ago(AG.data.ultima_recoleccion) + ')' : ''}`;
   drawBoard();
@@ -389,11 +470,11 @@ function drawBoard() {
   for (const [k] of COLS) { const n = $(`[data-cn="${k}"]`); if (n) n.textContent = fmtN(d.totales[k]); }
   el.innerHTML = d.items.length ? d.items.map(l => cardHTML(l, String(AG.open) === String(l.id))).join('')
     : `<div class="pr-empty">${AG.col === 'sugeridos' ? 'Sin sugeridos con estos filtros. La recolección automática los va sumando cada 2 h, o tocá "Buscar sugeridos ahora".' : 'No hay tarjetas acá todavía.'}</div>`;
-  const pages = Math.ceil(d.total / d.per);
-  $('#ag-pager').innerHTML = `<span class="pr-muted sm">${fmtN(d.total)} tarjeta${d.total === 1 ? '' : 's'}</span>` + (pages > 1 ? `
-    <button class="pr-btn ghost sm" ${d.page <= 1 ? 'disabled' : ''} data-agp="${d.page - 1}">← Anterior</button><span class="sm">${d.page} / ${pages}</span>
-    <button class="pr-btn ghost sm" ${d.page >= pages ? 'disabled' : ''} data-agp="${d.page + 1}">Siguiente →</button>` : '');
-  $$('[data-agp]').forEach(b => b.addEventListener('click', () => { AG.page = Number(b.dataset.agp); AG.open = null; loadBoard(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  $('#ag-pager').innerHTML = pagerHTML(d.page, d.total, d.per, 'tarjeta');
+  $$('#ag-pager [data-pg]').forEach(b => b.addEventListener('click', () => {
+    AG.page = Number(b.dataset.pg); AG.open = null; loadBoard(true);
+    $('#ag-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
 }
 
 const findLead = id => (AG.data ? AG.data.items.find(l => String(l.id) === String(id)) : null);
@@ -412,7 +493,7 @@ async function moveCard(id, to) {
 function bindBoard() {
   const tabs = $('#ag-tabs'), cards = $('#ag-cards');
   let dragId = null;
-  tabs.addEventListener('click', e => { const t = e.target.closest('[data-col]'); if (!t) return; AG.col = t.dataset.col; AG.page = 1; AG.open = null; $$('.pr-ag-tab', tabs).forEach(x => x.classList.toggle('active', x === t)); loadBoard(); });
+  tabs.addEventListener('click', e => { const t = e.target.closest('[data-col]'); if (!t) return; AG.col = t.dataset.col; AG.page = 1; AG.open = null; $$('.pr-ag-tab', tabs).forEach(x => x.classList.toggle('active', x === t)); loadBoard(true); });
   cards.addEventListener('dragstart', e => { const c = e.target.closest('.pr-bcard'); if (!c) return; dragId = c.dataset.id; c.classList.add('dragging'); tabs.classList.add('dropping'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
   cards.addEventListener('dragend', e => { const c = e.target.closest('.pr-bcard'); c && c.classList.remove('dragging'); tabs.classList.remove('dropping'); $$('.over', tabs).forEach(x => x.classList.remove('over')); });
   tabs.addEventListener('dragover', e => { const t = e.target.closest('[data-col]'); if (!t || !dragId || t.dataset.col === AG.col) return; e.preventDefault(); $$('.over', tabs).forEach(x => x !== t && x.classList.remove('over')); t.classList.add('over'); });
@@ -544,25 +625,68 @@ function previewContacts(raw) {
     boxes.forEach(b => { const c = list[b.dataset.i]; b.closest('.pr-pc').hidden = !!q && !(c.name + ' ' + c.tels.join(' ') + ' ' + c.emails.join(' ')).toLowerCase().includes(q); });
   });
   $('#pc-cancel', m.el).addEventListener('click', m.close);
-  ok.addEventListener('click', async () => {
-    const todo = boxes.filter(b => b.checked), total = todo.length, analizar = $('#pc-ai', m.el).checked;
-    let nuevos = 0, existentes = 0, pend = 0;
-    ok.disabled = true;
-    try {
-      while (todo.length) {  // de a tandas: Vercel corta los pedidos largos
-        ok.textContent = `Guardando ${fmtN(total - todo.length)} de ${fmtN(total)}…`;
-        const part = todo.slice(0, 25);
-        const r = await api('contacts_import', { contacts: part.map(b => list[b.dataset.i]), analizar });
-        nuevos += r.nuevos; existentes += r.existentes; pend = r.pendientes;
-        part.forEach(b => { b.checked = false; }); todo.splice(0, 25);
-      }
-    } catch (_) { count(); return; }  // lo ya guardado quedó destildado: se puede seguir desde ahí
-    m.close();
-    toast(`${fmtN(nuevos)} ${nuevos === 1 ? 'contacto sumado' : 'contactos sumados'} a tu agenda${existentes ? ` · ${fmtN(existentes)} ya ${existentes === 1 ? 'estaba' : 'estaban'}` : ''}`);
-    if (analizar && pend) runQueue();
-    AG.col = 'agenda'; AG.page = 1; AG.open = null;
-    VIEWS.agenda();
+  ok.addEventListener('click', () => {
+    saveContacts(m, boxes.filter(b => b.checked).map(b => list[b.dataset.i]), $('#pc-ai', m.el).checked);
   });
+}
+
+function saveContacts(m, todo, analizar) {
+  let nuevos = 0, existentes = 0, pend = 0;
+  m.title('Sumando contactos');
+  batchLoad(m, {
+    items: todo, size: Math.max(5, Math.min(40, Math.ceil(todo.length / 12))),  // unas 12 tandas: la barra avanza seguido
+    msg: 'Guardando en tu agenda. No cierres esta pantalla.', okLabel: 'Ver mi agenda',
+    who: part => part.map(c => c.name || c.tels[0] || c.emails[0]).join(', '),
+    send: async part => { const r = await api('contacts_import', { contacts: part, analizar }, true); nuevos += r.nuevos; existentes += r.existentes; pend += r.pendientes; },
+    done: () => {
+      AG.col = 'agenda'; AG.page = 1; AG.open = null;
+      if (S.view === 'agenda') VIEWS.agenda();
+      if (pend) runQueue();
+      return [nuevos && `${fmtN(nuevos)} ${nuevos === 1 ? 'contacto nuevo' : 'contactos nuevos'} en tu agenda`, existentes && `${fmtN(existentes)} ya ${existentes === 1 ? 'estaba' : 'estaban'}`].filter(Boolean).join(' · ')
+        + (pend ? '. La IA los va analizando de fondo.' : '');
+    },
+  });
+}
+
+/** Barra grande con número, qué está guardando, y "seguir desde ahí" si se corta. */
+function batchLoad(m, { items, size, msg, who, send, done, okLabel }) {
+  const todo = items.slice(), total = todo.length;
+  let hechos = 0;
+  m.el.innerHTML = `
+    <div class="pr-load" id="pl">
+      <div class="pr-load-n"><b id="pl-n">0</b> de ${fmtN(total)}</div>
+      <div class="pr-load-bar" role="progressbar" aria-label="${esc(msg)}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="0"><i id="pl-bar"></i></div>
+      <div class="pr-load-who" id="pl-who"></div>
+      <p class="pr-muted sm" id="pl-msg"></p>
+      <div class="pr-row" id="pl-btns" hidden></div>
+    </div>`;
+  const box = $('#pl', m.el), btns = $('#pl-btns', m.el), bar = $('.pr-load-bar', m.el);
+  const draw = () => { $('#pl-n', m.el).textContent = fmtN(hechos); $('#pl-bar', m.el).style.width = Math.max(4, hechos / total * 100) + '%'; bar.setAttribute('aria-valuenow', hechos); };
+  const button = (label, fn) => { btns.innerHTML = `<button class="pr-btn big">${label}</button>`; btns.hidden = false; btns.firstChild.addEventListener('click', fn); };
+  const warn = e => { e.preventDefault(); e.returnValue = ''; };
+  const run = async () => {
+    m.lock(true); btns.hidden = true; box.classList.remove('bad'); addEventListener('beforeunload', warn);
+    $('#pl-msg', m.el).textContent = msg;
+    try {
+      while (todo.length) {
+        const part = todo.slice(0, size);
+        $('#pl-who', m.el).textContent = who(part); draw();
+        await send(part);
+        hechos += part.length; todo.splice(0, size); draw();
+      }
+    } catch (e) {
+      box.classList.add('bad');
+      $('#pl-who', m.el).textContent = 'Se cortó la carga';
+      $('#pl-msg', m.el).textContent = `Ya se guardaron ${fmtN(hechos)}. Faltan ${fmtN(todo.length)}. (${e.message})`;
+      button('Seguir desde ahí', run);
+      return;
+    } finally { m.lock(false); removeEventListener('beforeunload', warn); }
+    box.classList.add('ok');
+    $('#pl-who', m.el).textContent = '¡Listo!';
+    $('#pl-msg', m.el).textContent = done();
+    button(okLabel, m.close);
+  };
+  run();
 }
 
 // ---------------------------------------------------------------- Buscar
@@ -576,7 +700,7 @@ VIEWS.buscar = async () => {
       <div class="pr-card">
         <h3>1. ¿Qué clientes buscás?</h3>
         <textarea id="pr-obj" rows="2" class="pr-in">${esc((sug && sug._obj) || b.objetivo)}</textarea>
-        <div class="pr-row"><button class="pr-btn" id="pr-suggest">Sugerir búsquedas con IA</button><span class="pr-muted sm">La IA propone cómo buscarlos y qué productos les sirven.</span></div>
+        <div class="pr-row wrap"><button class="pr-btn" id="pr-suggest">Sugerir búsquedas con IA</button><span class="pr-muted sm">La IA propone cómo buscarlos y qué productos les sirven.</span></div>
         <div id="pr-sug-info">${sug ? sugInfo(sug) : ''}</div>
 
         <h3>2. Búsquedas</h3>
@@ -619,7 +743,7 @@ VIEWS.buscar = async () => {
         </div>
         <div class="pr-card">
           <h3>Búsquedas anteriores</h3>
-          <div id="pr-searches" class="pr-muted sm">Cargando…</div>
+          <div id="pr-searches" class="pr-muted sm">${loadingHTML('Trayendo las búsquedas…')}</div>
         </div>
       </div>
     </div>`;
@@ -716,7 +840,7 @@ function bindImport() {
 
 async function handleFile(f) {
   const out = $('#pr-imp-res');
-  out.innerHTML = '<div class="pr-muted sm">Leyendo archivo…</div>';
+  out.innerHTML = loadingHTML('Leyendo el archivo…');
   try {
     let rows;
     if (/\.xlsx?$/i.test(f.name)) {
@@ -732,10 +856,22 @@ async function handleFile(f) {
     if (rows.length < 2) throw new Error('El archivo no tiene filas.');
     const ok = await confirmBox('Importar ' + f.name, `Se van a importar <b>${fmtN(rows.length - 1)}</b> filas como fuente <b>${esc($('#pr-imp-src').value)}</b> y la IA las va a analizar de a poco.`, 'Importar');
     if (!ok) { out.innerHTML = ''; return; }
-    const r = await api('import', { rows, source: $('#pr-imp-src').value, objetivo: $('#pr-obj') ? $('#pr-obj').value : '' });
-    out.innerHTML = `<div class="pr-ok">Leídas ${fmtN(r.leidas)} · nuevas ${fmtN(r.nuevas)}.<br><span class="pr-muted sm">Columnas detectadas: ${Object.entries(r.columnas).map(([k, v]) => `${esc(k)} ← "${esc(v)}"`).join(', ')}</span></div>`;
-    S.leads.search_id = r.search_id;
-    runQueue(); loadSearches();
+    out.innerHTML = '';
+    const source = $('#pr-imp-src').value, objetivo = $('#pr-obj') ? $('#pr-obj').value : '';
+    let id = 0, cab = null, leidas = 0, nuevas = 0, cols = {};
+    batchLoad(modal('Importando ' + f.name, ''), {
+      items: rows, size: 150, msg: 'Guardando las empresas de la planilla. No cierres esta pantalla.', okLabel: 'Listo', who: () => source,
+      send: async part => {  // de a tandas: cada una lleva los títulos de las columnas
+        const r = await api('import', { rows: cab ? [cab, ...part] : part, source, objetivo, search_id: id || undefined }, true);
+        if (!cab) { cab = r.cabecera; cols = r.columnas; } id = r.search_id; leidas += r.leidas; nuevas += r.nuevas;
+      },
+      done: () => {
+        out.innerHTML = `<div class="pr-ok">Leídas ${fmtN(leidas)} · nuevas ${fmtN(nuevas)}.<br><span class="pr-muted sm">Columnas detectadas: ${Object.entries(cols).map(([k, v]) => `${esc(k)} ← "${esc(v)}"`).join(', ')}</span></div>`;
+        S.leads.search_id = id;
+        runQueue(); loadSearches();
+        return `${fmtN(nuevas)} empresas nuevas de ${fmtN(leidas)} leídas. La IA las va analizando de fondo.`;
+      },
+    });
   } catch (e) { out.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
 }
 
@@ -780,7 +916,13 @@ VIEWS.empresas = async () => {
 
 async function renderLeads() {
   const el = $('#pr-leads'); if (!el) return;
-  const r = await api('leads', S.leads, true);
+  const seq = S.leadsSeq = (S.leadsSeq || 0) + 1;
+  if (el.childElementCount) el.classList.add('dim'); else el.innerHTML = skel('rows');
+  let r;
+  try { r = await api('leads', S.leads); }
+  catch (e) { if (seq === S.leadsSeq) { el.classList.remove('dim'); el.innerHTML = `<div class="pr-empty err">${esc(e.message)}</div>`; } return; }
+  if (seq !== S.leadsSeq) return;
+  el.classList.remove('dim');
   if (!r.leads.length) {
     el.innerHTML = `<div class="pr-empty">No hay empresas con estos filtros. <button class="pr-btn ghost sm" id="pr-to-search">Hacer una búsqueda</button></div>`;
     $('#pr-to-search').addEventListener('click', () => go('buscar'));
@@ -796,11 +938,8 @@ async function renderLeads() {
       <td class="sm">${l.email ? `<div>${esc(l.email)}</div>` : '<div class="pr-muted">sin mail</div>'}${l.phone ? `<div class="pr-muted">${esc(l.phone)}</div>` : ''}</td>
       <td>${badge(STATUS, l.status)}${l.do_not_contact ? ' <span class="pr-badge red">No contactar</span>' : ''}${l.last_error ? ` <span title="${esc(l.last_error)}">⚠️</span>` : ''}</td>
       <td class="r"><button class="pr-btn ghost sm" data-open="${l.id}">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
-  const pages = Math.ceil(r.total / r.per);
-  $('#pr-pager').innerHTML = `<span class="pr-muted sm">${fmtN(r.total)} empresas</span>` + (pages > 1 ? `
-    <button class="pr-btn ghost sm" ${r.page <= 1 ? 'disabled' : ''} data-p="${r.page - 1}">←</button><span class="sm">Página ${r.page} de ${pages}</span>
-    <button class="pr-btn ghost sm" ${r.page >= pages ? 'disabled' : ''} data-p="${r.page + 1}">→</button>` : '');
-  $$('#pr-pager [data-p]').forEach(b => b.addEventListener('click', () => { S.leads.page = Number(b.dataset.p); renderLeads(); }));
+  $('#pr-pager').innerHTML = pagerHTML(r.page, r.total, r.per, 'empresa');
+  $$('#pr-pager [data-pg]').forEach(b => b.addEventListener('click', () => { S.leads.page = Number(b.dataset.pg); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); renderLeads(); }));
   $$('.pr-cb', el).forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.sel.add(cb.value) : S.sel.delete(cb.value); syncBulk(); }));
   $('#pr-all').addEventListener('change', e => { $$('.pr-cb', el).forEach(cb => { cb.checked = e.target.checked; e.target.checked ? S.sel.add(cb.value) : S.sel.delete(cb.value); }); syncBulk(); });
   $$('tbody tr', el).forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('input,button') || e.target.dataset.open) openLead(tr.dataset.id); }));
@@ -819,7 +958,7 @@ async function bulk(action) {
 }
 
 async function openLead(id) {
-  const m = modal('Empresa', '<div class="pr-empty">Cargando…</div>', { wide: true });
+  const m = modal('Empresa', skel('blocks'), { wide: true });
   const draw = async () => {
     const { lead: l } = await api('lead', { id });
     const a = l.analysis || {};
@@ -911,7 +1050,7 @@ VIEWS.mails = async () => {
     <div class="pr-seg">${tabs.map(([k, l, n]) => `<button data-f="${k}" class="${S.mailsFilter === k ? 'active' : ''}">${l} <span>${fmtN(n)}</span></button>`).join('')}</div>
     ${!st.keys.smtp && st.features.mail ? '<div class="pr-note">El mail todavía no está conectado: podés generar, revisar y aprobar, pero no enviar. Ver Ajustes → Mail.</div>' : ''}
     ${S.mailsFilter === 'borrador' && e.borrador ? '<div class="pr-row"><button class="pr-btn ghost sm" id="pr-approve-all">Aprobar todos los borradores</button><span class="pr-muted sm">Aprobado = listo para que el envío automático lo mande (si está prendido) o para mandarlo vos.</span></div>' : ''}
-    <div class="pr-card flush"><div id="pr-mails"><div class="pr-empty">Cargando…</div></div></div>`;
+    <div class="pr-card flush"><div id="pr-mails">${loadingHTML('Trayendo los mails…')}</div></div>`;
   $$('.pr-seg button').forEach(b => b.addEventListener('click', () => { S.mailsFilter = b.dataset.f; VIEWS.mails(); }));
   const aa = $('#pr-approve-all');
   aa && aa.addEventListener('click', async () => {
@@ -932,7 +1071,7 @@ VIEWS.mails = async () => {
 async function openEmail(id) {
   await loadProducts();
   const st = S.status || await refreshStatus();
-  const m = modal('Mail', '<div class="pr-empty">Cargando…</div>', { wide: true, onClose: () => { if (S.view === 'mails') VIEWS.mails(); } });
+  const m = modal('Mail', skel('blocks'), { wide: true, onClose: () => { if (S.view === 'mails') VIEWS.mails(); } });
   let data, prods;
   const draw = async () => {
     data = await api('email', { id });
@@ -1154,7 +1293,7 @@ VIEWS.estadisticas = async () => {
   $('#pr-view').innerHTML = `
     <div class="pr-row between wrap"><div class="pr-seg" id="pr-days">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [0, 'Siempre']].map(([d, l]) => `<button data-d="${d}" class="${S.statsDays === d ? 'active' : ''}">${l}</button>`).join('')}</div>
     <span class="pr-muted sm">Clicks y consultas salen de la web (links con <code>?m=</code>), sin bots ni escáneres de mail.</span></div>
-    <div id="pr-stats"><div class="pr-empty">Cargando…</div></div>`;
+    <div id="pr-stats">${skel('blocks')}</div>`;
   $$('#pr-days button').forEach(b => b.addEventListener('click', () => { S.statsDays = Number(b.dataset.d); VIEWS.estadisticas(); }));
   const r = await api('stats', { days: S.statsDays || '' });
   const k = r.kpis;
@@ -1298,7 +1437,7 @@ VIEWS.ajustes = async () => {
           <p class="pr-muted sm">Las claves se cargan en Vercel → Settings → Environment Variables. Nunca se guardan en el código.</p>
         </div>
         ${form('links')}
-        <div class="pr-card"><h3>Registro</h3><div id="pr-log" class="pr-log sm">Cargando…</div>
+        <div class="pr-card"><h3>Registro</h3><div id="pr-log" class="pr-log sm">${loadingHTML('Trayendo el registro…')}</div>
           <div class="pr-row"><button class="pr-btn ghost sm" id="t-clear">Vaciar cola de tareas</button><button class="pr-btn ghost sm" id="c-reload">Recargar catálogo</button></div></div>
       </div>
     </div>`;

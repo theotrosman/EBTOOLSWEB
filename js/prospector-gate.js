@@ -117,7 +117,8 @@
 
   async function submit() {
     if (busy || !pin) return;
-    busy = true; setMsg('Verificando…');
+    const enter = root.querySelector('#prg-enter');
+    busy = true; setMsg(''); enter.classList.add('busy'); enter.textContent = 'VERIFICANDO';
     try {
       const r = await call('login', { pin, device: device() });
       localStorage.setItem(LS_TOKEN, r.token);
@@ -125,6 +126,7 @@
       pin = '';
       await loadApp();
     } catch (e) {
+      if (!root.querySelector('#prg-enter')) renderPin('');  // el PIN estaba bien pero falló la descarga
       pin = ''; drawDots();
       const card = root.querySelector('.prg-card');
       card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
@@ -133,11 +135,14 @@
         setMsg(e.message, 'err');
         if (e.data && e.data.tries_left != null) root.querySelector('#prg-hint').textContent = `Te quedan ${e.data.tries_left} intento${e.data.tries_left === 1 ? '' : 's'}.`;
       }
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      const b = root.querySelector('#prg-enter'); if (b) { b.classList.remove('busy'); b.textContent = 'ENTRAR'; }
+    }
   }
 
   async function loadApp() {
-    root.innerHTML = '<div class="prg-loading">Cargando prospección…</div>';
+    root.innerHTML = '<div class="prg-loading" role="status"><i class="prg-spin"></i>Abriendo Prospección…</div>';
     const { js, css } = await call('ui');
     let st = document.getElementById('pr-style');
     if (!st) { st = document.createElement('style'); st.id = 'pr-style'; document.head.appendChild(st); }

@@ -69,6 +69,35 @@ def upsert(lead):
         return store.one("pr_leads", [("dedupe_key", "eq", key)]), False
 
 
+def upsert_many(items):
+    """Como upsert pero de a tandas (una lectura y una escritura cada 60). Devuelve las nuevas."""
+    todo, nuevas = {}, []
+    for lead in items:
+        if (lead.get("name") or "").strip():
+            prev = todo.setdefault(dedupe_key(lead), {})
+            prev.update({k: lead[k] for k in FIELDS if lead.get(k) not in (None, "") and not prev.get(k)})
+    keys = list(todo)
+    for i in range(0, len(keys), 60):
+        part = keys[i:i + 60]
+        old = {r["dedupe_key"]: r for r in store.select("pr_leads", [("dedupe_key", "in", part)])}
+        for k in part:
+            fill = {f: v for f, v in todo[k].items() if f != "source" and not old[k].get(f)} if k in old else None
+            if fill:
+                store.update_id("pr_leads", old[k]["id"], fill)
+        news = [k for k in part if k not in old]
+        if not news:
+            continue
+        cols = {f for k in news for f in todo[k]}  # la API pide que todas las filas traigan las mismas columnas
+        now = store.now_iso()
+        rows = [dict({f: todo[k].get(f) for f in cols}, source=todo[k].get("source") or "Manual", dedupe_key=k, status="nuevo",
+                     created_at=now, updated_at=now, do_not_contact=False) for k in news]
+        try:
+            nuevas += store.db().insert("pr_leads", rows)
+        except RuntimeError:  # otra tarea insertó alguna recién: van de a una
+            nuevas += [lead for lead, is_new in (upsert(todo[k]) for k in news) if is_new]
+    return nuevas
+
+
 # =========================================================================== enriquecer
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
       "Accept-Language": "es-AR,es;q=0.9", "Accept": "text/html,*/*"}

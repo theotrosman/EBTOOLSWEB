@@ -14,6 +14,13 @@ def enqueue(kind, payload, grp=None):
                                      "grp": grp, "created_at": store.now_iso()})
 
 
+def enqueue_analysis(leads_, grp=None):
+    if leads_:
+        now = store.now_iso()
+        store.db().insert("pr_tasks", [{"kind": "analyze", "payload": {"lead_id": l["id"]}, "status": "pendiente", "tries": 0,
+                                        "grp": grp, "created_at": now} for l in leads_])
+
+
 def pending_count():
     return store.count("pr_tasks", [("status", "in", ["pendiente", "procesando"])])
 
@@ -64,14 +71,10 @@ def _run(task, s):
             found = sources.datos_abiertos(p.get("query") or (p.get("keywords") or [""])[0], zone=p.get("zone"))
         else:
             found = sources.osm(p.get("keywords") or [p["query"]], p.get("zone"), int(p.get("max") or 120))
-        nuevos = 0
-        for f in found:
-            f["search_id"] = p["search_id"]
-            lead, is_new = leads.upsert(f)
-            if is_new and lead:
-                nuevos += 1
-                if p.get("auto_analyze", True):
-                    enqueue("analyze", {"lead_id": lead["id"]}, grp=task.get("grp"))
+        nuevas = leads.upsert_many([dict(f, search_id=p["search_id"]) for f in found])
+        nuevos = len(nuevas)
+        if p.get("auto_analyze", True):
+            enqueue_analysis(nuevas, task.get("grp"))
         srch = store.one("pr_searches", [("id", "eq", p["search_id"])])
         if srch:
             store.update_id("pr_searches", srch["id"], {"found": (srch.get("found") or 0) + len(found), "nuevos": (srch.get("nuevos") or 0) + nuevos})

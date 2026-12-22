@@ -60,6 +60,9 @@ def mode():
     return "supabase" if SUPABASE_SERVICE_KEY else "local"
 
 
+PAGED = {"pr_leads", "pr_emails"}
+
+
 # =========================================================================== Supabase
 class _Rest:
     def __init__(self):
@@ -104,7 +107,9 @@ class _Rest:
     def select(self, table, where=None, order=None, desc=False, limit=None, offset=None, cols="*"):
         p = [("select", cols)] + self._params(where)
         if order:
-            p.append(("order", "%s.%s" % (order, "desc" if desc else "asc")))
+            # sin dato, al final; y a igual valor desempata el id, para que las páginas no repitan ni salteen filas
+            tie = ",id.desc" if table in PAGED and order != "id" else ""
+            p.append(("order", "%s.%s.nullslast%s" % (order, "desc" if desc else "asc", tie)))
         if limit:
             p.append(("limit", str(limit)))
         if offset:
@@ -198,7 +203,7 @@ class _Local:
         w, v = self._where(where)
         sql = "select %s from %s%s" % (cols if re.match(r"^[\w,\s*]+$", cols) else "*", table, w)
         if order:
-            sql += " order by %s %s" % (order, "desc" if desc else "asc")
+            sql += " order by %s %s%s" % (order, "desc" if desc else "asc", ", id desc" if table in PAGED and order != "id" else "")
         if limit:
             sql += " limit %d" % int(limit)
             if offset:
