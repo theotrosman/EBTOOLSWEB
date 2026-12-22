@@ -370,6 +370,8 @@ REHACER = "El bot lo está rehaciendo"
 def _resolver_borrador(s):
     """En automático nadie revisa borradores: el bot rehace uno, lo aprueba si pasa el control y lo descarta si no pasa en 2 intentos.
     No toca los de contactos del celular ni los que escribiste vos. Devuelve True si trabajó en alguno."""
+    if cerebro.reciente("revisando", minutes=2):  # lo está haciendo el panel abierto o la otra vuelta del reloj
+        return True
     for d in store.select("pr_emails", [("status", "eq", "borrador"), ("kind", "in", ["inicial", "seguimiento"])], order="created_at", limit=30):
         lead = store.one("pr_leads", [("id", "eq", d["lead_id"])]) or {}
         if not cerebro.es_objetivo(lead) or lead.get("tipo") != "cliente":
@@ -389,27 +391,33 @@ def _resolver_borrador(s):
         antes = d.get("error")
         m = re.search(r"intento (\d)", antes or "")
         n = int(m.group(1)) + 1 if m else 1
+        marca = "%s (intento %d)" % (REHACER, n)
         if not store.update("pr_emails", [("id", "eq", d["id"]), ("status", "eq", "borrador"), ("error", "eq", antes) if antes else ("error", "is", None)],
-                            {"error": "%s (intento %d)" % (REHACER, n)}):
+                            {"error": marca}):
             continue  # lo tomó otra vuelta
+        store.set_kv("revisando", store.now_iso())
+        # solo si sigue siendo el mismo borrador: nunca vuelve a la cola uno que mientras tanto se aprobó o se mandó
+        guardar = lambda f: store.update("pr_emails", [("id", "eq", d["id"]), ("status", "eq", "borrador"), ("error", "eq", marca)], f)
         try:
             out = ai.write_email(lead, lead.get("analysis") or {}, catalog.by_ids(d.get("products") or []), d["kind"], s, True)
         except Exception:
-            store.update_id("pr_emails", d["id"], {"error": antes})  # sin cupo de IA: no gasta intento
+            guardar({"error": antes})  # sin cupo de IA: no gasta intento
+            store.set_kv("revisando", None)
             raise
         f = {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"], "to_addr": to}
         if to != lead["email"]:
             store.update_id("pr_leads", lead["id"], {"email": to})
         if out.get("revisado"):
-            store.update_id("pr_emails", d["id"], dict(f, status="aprobado", error=None))
-            if out.get("estilo_v"):
-                cerebro.anotar_estilo(d["id"], out["estilo_v"])
-            store.log("Revisé y aprobé el mail para %s" % lead["name"])
+            if guardar(dict(f, status="aprobado", error=None)):
+                if out.get("estilo_v"):
+                    cerebro.anotar_estilo(d["id"], out["estilo_v"])
+                store.log("Revisé y aprobé el mail para %s" % lead["name"])
         elif n >= 2:
-            store.update_id("pr_emails", d["id"], dict(f, status="cancelado", error=NO_PASO))
-            store.log("Descarté el mail para %s: no quedó bien ni rehaciéndolo" % lead["name"], "warn")
+            if guardar(dict(f, status="cancelado", error=NO_PASO)):
+                store.log("Descarté el mail para %s: no quedó bien ni rehaciéndolo" % lead["name"], "warn")
         else:
-            store.update_id("pr_emails", d["id"], f)
+            guardar(f)
+        store.set_kv("revisando", None)
         return True
     return False
 
