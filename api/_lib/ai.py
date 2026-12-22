@@ -203,6 +203,10 @@ FICHA = re.compile(r",?\s*(?:que cumplen? con|tal como|seg[uú]n|como)\s[^.,;\n]
 PUBLI = re.compile(r"\b(?:ofert|promo|descuent|precio|mayorist|gratis|oportunidad|exclusiv|eficien|soluci|optimi|potenci|calidad|importador|profesional|l[ií]der|r[aá]pid|m[aá]xim|mejor)\w*|[!¡%$]", re.I)
 
 
+# escribe una empresa a otra: ni tuteo ni una persona suelta que "es importador"
+TUTEO = re.compile(r"\b(?:tu|tus|te|vos|ti|contigo|soy|me|mi|mis|escribinos|contanos|avisanos|llamanos|(?:presentar|contar|mostrar|ofrecer|acercar|escribir|enviar|pasar)te)\b", re.I)
+
+
 def asunto_limpio(subject, products, lead, negocio):
     if not PUBLI.search(subject) and not PROMESAS.search(subject):
         return subject
@@ -299,7 +303,7 @@ Asunto: %s
 
 Devolvé el mismo mail, corregido:
 1. Sacá lo que afirme algo que no esté en los HECHOS: stock, repuestos, plazos, ahorros, resultados, otros clientes, experiencia, trato previo o datos de ellos.
-2. Arreglá errores y frases que no se entiendan. Español rioplatense, tratándolos de "ustedes". Si algo suena a folleto ("alta eficiencia", "soluciones", "les ofrecemos", "a precio de importador"), decilo como lo diría una persona.
+2. Arreglá errores y frases que no se entiendan. Español rioplatense: a ellos siempre de "ustedes" (escríbannos, nunca "escribinos" ni "tu") y nosotros siempre en plural ("somos", "tenemos", nunca "soy" ni "me"). El asunto tiene que ser algo que una persona diría. Si algo suena a folleto ("alta eficiencia", "soluciones", "les ofrecemos", "a precio de importador"), decilo como lo diría una persona.
 3. No agregues nada nuevo ni cambies lo que está bien. Mantené el saludo y los párrafos. NUNCA menciones "fichas", "hechos" ni que algo está comprobado.
 JSON: {"asunto": "...", "cuerpo": "mail completo, párrafos separados por una línea en blanco"}"""
     juzgar = """HECHOS:
@@ -324,7 +328,7 @@ JSON: {"graves": ["frase exacta"]}  (lista vacía si no hay)"""
             subject, body = (out.get("asunto") or subject).strip()[:90], new
         v = _json("Sos un verificador de datos. Marcás solo lo grave, no el estilo. Respondé SOLO JSON.", juzgar % (hechos, subject, body),
                   temperature=0, max_tokens=700, prefer="openai/gpt-oss-120b")
-        graves = [g for g in v.get("graves") or [] if str(g).strip()]
+        graves = [g for g in v.get("graves") or [] if str(g).strip()] + (["(tutea o habla en singular)"] if TUTEO.search(body) else [])
         if not graves:
             break
         # lo que el verificador señaló con frase exacta se saca; el resto se vuelve a corregir
@@ -393,7 +397,7 @@ JSON: {"asunto": "3 a 6 palabras, como un asunto normal entre personas, sin ganc
        "wa_texto": ""}""" % (n["nombre"], lead["name"], lead.get("city") or lead.get("province") or "Argentina", extra, n["descripcion"],
                              analysis.get("resumen", ""), analysis.get("rubro", lead.get("types") or ""), prods or "- (contá en general qué traemos para su rubro)",
                              estilo, n["nombre"])
-    out = _json(system, user, temperature=0.9, max_tokens=1200)
+    out = _json(system, user, temperature=0.75, max_tokens=1200)
     return {
         "estilo_v": estilo_v,
         "subject": (out.get("asunto") or "%s para %s" % (n["nombre"], lead["name"]))[:90],
