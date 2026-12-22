@@ -37,7 +37,7 @@ class Dev(SimpleHTTPRequestHandler):
         if p.startswith("/api/prospector"):
             return self._api()
         if p == "/__prospector":  # solo local: la pestaña Prospección sin el login del panel
-            html = (b'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Prospeccion (dev)</title>'
+            html = (b'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prospeccion (dev)</title>'
                     b'<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">'
                     b'<link rel="stylesheet" href="/css/panel.css"></head><body style="padding:24px;max-width:1280px;margin:0 auto">'
                     b'<div id="pr-root"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>'

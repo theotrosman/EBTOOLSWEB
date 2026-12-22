@@ -340,3 +340,12 @@ textarea.pr-in{resize:vertical;line-height:1.45}
 .pr-btn.wa:hover{background:#1da851;border-color:#1da851}
 a.pr-prod{text-decoration:none;color:inherit}
 a.pr-prod:hover{border-color:var(--k)}
+/* contactos del celular */
+.pr-pclist{max-height:46vh;overflow-y:auto;border:1px solid #e8e8e8;border-radius:10px;margin:10px 0 12px}
+.pr-pc{display:flex;gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid #f0f0f0;cursor:pointer}
+.pr-pc[hidden]{display:none}
+.pr-pc:last-child{border-bottom:0}
+.pr-pc input{width:18px;height:18px;flex:none;accent-color:#0f0f0f}
+.pr-pc span{min-width:0}
+.pr-pc b,.pr-pc small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-pc small{color:#6b6b6b}

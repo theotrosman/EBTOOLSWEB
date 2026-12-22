@@ -535,6 +535,35 @@ def a_lead_add(b, s):
     return {"lead": lead, "nueva": is_new, "pendientes": tasks.pending_count()}
 
 
+def a_contacts_import(b, s):
+    """Contactos del celular (selector de Android o archivo .vcf) → Mi agenda. La IA solo los ve si se pide."""
+    rows = [c for c in b.get("contacts") or [] if isinstance(c, dict)]
+    if not rows:
+        raise ApiError(400, "No elegiste ningún contacto.")
+    if len(rows) > 40:
+        raise ApiError(400, "Mandá hasta 40 contactos por tanda.")
+    nuevos = existentes = 0
+    for c in rows:
+        tels = [str(t).strip()[:40] for t in c.get("tels") or [] if str(t).strip()]
+        mails = [str(m).strip().lower()[:120] for m in c.get("emails") or [] if "@" in str(m)]
+        name = str(c.get("name") or "").strip()[:120] or (tels + mails + [""])[0]
+        if not tels and not mails:
+            continue
+        lead, is_new = leads.upsert({"name": name, "source": "Celular", "phone": tels[0] if tels else "", "email": mails[0] if mails else ""})
+        fields = {}
+        if lead.get("agenda") not in ("si", "contactado"):
+            fields["agenda"] = "si"
+        extra = tels[1:] + mails[1:]
+        if is_new and extra:
+            fields["notes"] = "Otros datos: " + ", ".join(extra)
+        if fields:
+            store.update_id("pr_leads", lead["id"], fields)
+        nuevos, existentes = nuevos + bool(is_new), existentes + (not is_new)
+        if is_new and b.get("analizar"):
+            tasks.enqueue("analyze", {"lead_id": lead["id"]})
+    return {"nuevos": nuevos, "existentes": existentes, "pendientes": tasks.pending_count()}
+
+
 def a_harvest_now(b, s):
     return tasks.harvest_step(s, force=True)
 

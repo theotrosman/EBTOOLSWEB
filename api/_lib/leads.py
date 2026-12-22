@@ -35,6 +35,9 @@ def dedupe_key(lead):
         return "web:" + d
     if lead.get("email"):
         return "mail:" + lead["email"].lower()
+    tel = re.sub(r"\D", "", lead.get("phone") or "")
+    if lead.get("source") == "Celular" and len(tel) >= 8:
+        return "tel:" + tel[-10:]  # en un celu hay varios "Juan": los distingue el número, no el nombre
     return "name:%s|%s" % (slugify(lead.get("name", "")), slugify(lead.get("city", "") or lead.get("province", "") or "ar"))
 
 

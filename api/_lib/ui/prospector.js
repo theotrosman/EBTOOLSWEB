@@ -339,7 +339,7 @@ VIEWS.agenda = async () => {
   $('#pr-view').innerHTML = `
     <div class="pr-ag-head">
       <div><h2>Agenda de clientes</h2><div class="pr-muted sm" id="ag-sub">Tocá una tarjeta para abrirla. Para moverla, arrastrala a otra pestaña.</div></div>
-      <div class="pr-row wrap" style="margin:0"><button class="pr-btn ghost sm" id="ag-harvest">Buscar sugeridos ahora</button><button class="pr-btn sm" id="ag-add">+ Agregar cliente</button></div>
+      <div class="pr-row wrap" style="margin:0"><button class="pr-btn ghost sm" id="ag-harvest">Buscar sugeridos ahora</button><button class="pr-btn ghost sm" id="ag-phone">Traer del celular</button><button class="pr-btn sm" id="ag-add">+ Agregar cliente</button></div>
     </div>
     <div class="pr-ag-tabs" id="ag-tabs">${COLS.map(([k, label, sub, col]) => `
       <button class="pr-ag-tab${AG.col === k ? ' active' : ''}" data-col="${k}" style="--cc:${col}"><b>${label}</b><span class="pr-ag-tab-n" data-cn="${k}">…</span><small>${sub}</small></button>`).join('')}</div>
@@ -367,6 +367,7 @@ VIEWS.agenda = async () => {
   [['#ag-mail', 'con_mail'], ['#ag-tel', 'con_tel'], ['#ag-star', 'destacadas']].forEach(([sel, k]) => $(sel).addEventListener('change', e => { f[k] = e.target.checked; reload(); }));
   $('#ag-more-btn').addEventListener('click', e => { const m = $('#ag-more'); m.hidden = !m.hidden; e.target.textContent = m.hidden ? 'Más filtros' : 'Menos filtros'; });
   $('#ag-add').addEventListener('click', () => addClientModal(st));
+  $('#ag-phone').addEventListener('click', phoneContacts);
   $('#ag-harvest').addEventListener('click', async e => {
     e.target.disabled = true;
     try { const r = await api('harvest_now'); toast(r.busquedas ? `Buscando ${r.busquedas} tandas nuevas (${r.vuelta})` : r.motivo); if (r.busquedas) runQueue(); } finally { e.target.disabled = false; }
@@ -466,6 +467,101 @@ function addClientModal(st) {
     m.close(); toast(r.nueva ? 'Cliente agregado a tu agenda' : 'Ya existía: lo pasé a tu agenda');
     if (r.pendientes) runQueue();
     loadBoard();
+  });
+}
+
+// ---------- Contactos del celular ----------
+// Android (Chrome) deja elegir contactos desde la web. iPhone y computadora no: ahí se sube el .vcf.
+async function phoneContacts() {
+  if (!(navigator.contacts && navigator.contacts.select)) return vcfModal();
+  let picked;
+  try { picked = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: true }); }
+  catch (e) { return vcfModal('El celular no dejó abrir los contactos. Podés subirlos en un archivo:'); }
+  if (picked.length) previewContacts(picked.map(c => ({ name: (c.name || [])[0], tels: c.tel, emails: c.email })));
+}
+
+function vcfModal(why) {
+  const m = modal('Traer del celular', `
+    <p class="pr-p">${esc(why || 'Este navegador no deja elegir contactos directamente. Subilos en un archivo:')}</p>
+    <ul class="pr-p sm"><li><b>Android:</b> abrí este panel en Chrome y tocá el mismo botón, sin archivo. O en Contactos → Exportar a archivo.</li>
+      <li><b>iPhone:</b> Contactos → Listas → mantené apretada una lista → Exportar.</li></ul>
+    <label class="pr-drop"><input type="file" id="vc-file" accept=".vcf,text/vcard,text/x-vcard" hidden><b>Elegí el archivo</b><span class="pr-muted sm">.vcf</span></label>
+    <div id="vc-err"></div>`);
+  $('#vc-file', m.el).addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const list = parseVCF(await f.text());
+    if (!list.length) { $('#vc-err', m.el).innerHTML = '<div class="pr-err">No encontré contactos con teléfono o mail en ese archivo.</div>'; e.target.value = ''; return; }
+    m.close(); previewContacts(list);
+  });
+}
+
+function parseVCF(text) {
+  const qp = v => { try { return decodeURIComponent(v.replace(/%/g, '%25').replace(/=([0-9A-F]{2})/gi, '%$1')); } catch (_) { return v; } };
+  const un = v => v.replace(/\\n/gi, ' ').replace(/\\([,;:\\])/g, '$1').trim();
+  const lines = [];
+  for (const l of text.split(/\r?\n/)) {  // une los renglones cortados (los del Android viejo terminan en "=")
+    const k = lines.length - 1, prev = k >= 0 ? lines[k] : '';
+    if (/^[^:]*QUOTED-PRINTABLE[^:]*:/i.test(prev) && prev.endsWith('=')) lines[k] = prev.slice(0, -1) + l;
+    else if (k >= 0 && /^[ \t]/.test(l)) lines[k] = prev + l.slice(1);
+    else lines.push(l);
+  }
+  const out = []; let c = null;
+  for (const line of lines) {
+    if (/^BEGIN:VCARD/i.test(line)) { c = { name: '', n: '', org: '', tels: [], emails: [] }; continue; }
+    if (!c) continue;
+    if (/^END:VCARD/i.test(line)) { c.name = c.name || c.n || c.org; if (c.tels.length || c.emails.length) out.push(c); c = null; continue; }
+    const i = line.indexOf(':'); if (i < 0) continue;
+    const head = line.slice(0, i).replace(/^[\w-]+\./, ''), key = head.split(';')[0].toUpperCase();
+    let v = line.slice(i + 1); if (/QUOTED-PRINTABLE/i.test(head)) v = qp(v);
+    if (key === 'FN') c.name = un(v);
+    else if (key === 'N') { const p = v.split(/(?<!\\);/).map(un); c.n = [p[1], p[2], p[0]].filter(Boolean).join(' '); }
+    else if (key === 'ORG') c.org = v.split(/(?<!\\);/).map(un).filter(Boolean).join(' ');
+    else if (key === 'TEL') c.tels.push(un(v).replace(/^tel:/i, ''));
+    else if (key === 'EMAIL') c.emails.push(un(v));
+  }
+  return out;
+}
+
+function previewContacts(raw) {
+  const uniq = a => [...new Set((a || []).map(x => String(x || '').trim()).filter(Boolean))];
+  const uniqTel = a => { const seen = new Set(); return uniq(a).filter(t => { const k = t.replace(/\D/g, '').slice(-10); return seen.has(k) ? false : seen.add(k); }); };
+  const list = raw.map(c => ({ name: String(c.name || '').trim(), tels: uniqTel(c.tels), emails: uniq(c.emails) })).filter(c => c.tels.length || c.emails.length)
+    .sort((a, b) => (a.name || '~').localeCompare(b.name || '~', 'es'));
+  if (!list.length) return toast('Esos contactos no tienen teléfono ni mail', 'err');
+  const m = modal('Elegí a quién sumar', `
+    <div class="pr-row" style="margin-top:0"><input class="pr-in" id="pc-q" placeholder="Buscar…"><button class="pr-btn ghost sm" id="pc-all">Todos</button><button class="pr-btn ghost sm" id="pc-none">Ninguno</button></div>
+    <div class="pr-pclist" id="pc-list">${list.map((c, i) => `<label class="pr-pc"><input type="checkbox" data-i="${i}" checked><span><b>${esc(c.name || 'Sin nombre')}</b><small>${esc([c.tels[0], c.emails[0]].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+    <label class="pr-check"><input type="checkbox" id="pc-ai"> Que la IA los analice y sugiera productos (le manda los nombres a Groq)</label>
+    <div class="pr-row end"><button class="pr-btn ghost" id="pc-cancel">Cancelar</button><button class="pr-btn" id="pc-ok"></button></div>`);
+  const boxes = [...m.el.querySelectorAll('[data-i]')], ok = $('#pc-ok', m.el);
+  const count = () => { const n = boxes.filter(b => b.checked).length; ok.textContent = `Sumar ${fmtN(n)} a mi agenda`; ok.disabled = !n; };
+  const setAll = v => { boxes.forEach(b => { if (!b.closest('.pr-pc').hidden) b.checked = v; }); count(); };
+  m.el.addEventListener('change', count); count();
+  $('#pc-all', m.el).addEventListener('click', () => setAll(true));
+  $('#pc-none', m.el).addEventListener('click', () => setAll(false));
+  $('#pc-q', m.el).addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    boxes.forEach(b => { const c = list[b.dataset.i]; b.closest('.pr-pc').hidden = !!q && !(c.name + ' ' + c.tels.join(' ') + ' ' + c.emails.join(' ')).toLowerCase().includes(q); });
+  });
+  $('#pc-cancel', m.el).addEventListener('click', m.close);
+  ok.addEventListener('click', async () => {
+    const todo = boxes.filter(b => b.checked), total = todo.length, analizar = $('#pc-ai', m.el).checked;
+    let nuevos = 0, existentes = 0, pend = 0;
+    ok.disabled = true;
+    try {
+      while (todo.length) {  // de a tandas: Vercel corta los pedidos largos
+        ok.textContent = `Guardando ${fmtN(total - todo.length)} de ${fmtN(total)}…`;
+        const part = todo.slice(0, 25);
+        const r = await api('contacts_import', { contacts: part.map(b => list[b.dataset.i]), analizar });
+        nuevos += r.nuevos; existentes += r.existentes; pend = r.pendientes;
+        part.forEach(b => { b.checked = false; }); todo.splice(0, 25);
+      }
+    } catch (_) { count(); return; }  // lo ya guardado quedó destildado: se puede seguir desde ahí
+    m.close();
+    toast(`${fmtN(nuevos)} ${nuevos === 1 ? 'contacto sumado' : 'contactos sumados'} a tu agenda${existentes ? ` · ${fmtN(existentes)} ya ${existentes === 1 ? 'estaba' : 'estaban'}` : ''}`);
+    if (analizar && pend) runQueue();
+    AG.col = 'agenda'; AG.page = 1; AG.open = null;
+    VIEWS.agenda();
   });
 }
 
