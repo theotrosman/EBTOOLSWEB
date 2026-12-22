@@ -42,23 +42,24 @@ def _lead(id_):
 
 # =========================================================================== acciones
 def a_status(b, s):
-    counts = {}
-    for st in ("nuevo", "enriquecido", "analizado", "borrador", "contactado", "respondio", "baja", "descartado"):
-        counts[st] = store.count("pr_leads", [("status", "eq", st)])
-    tipos = {t: store.count("pr_leads", [("tipo", "eq", t), ("source", "neq", "Simulador")]) for t in ("cliente", "competidor", "descartar")}
+    n = lambda table, *w: (lambda: store.count(table, list(w)))
+    sts = ("nuevo", "enriquecido", "analizado", "borrador", "contactado", "respondio", "baja", "descartado")
+    ems, tps = ("borrador", "aprobado", "enviado", "error"), ("cliente", "competidor", "descartar")
+    r = store.parallel(
+        **{"c_" + x: n("pr_leads", ("status", "eq", x)) for x in sts},
+        **{"t_" + x: n("pr_leads", ("tipo", "eq", x), ("source", "neq", "Simulador")) for x in tps},
+        **{"e_" + x: n("pr_emails", ("status", "eq", x)) for x in ems},
+        hoy=n("pr_emails", ("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())),
+        pend=tasks.pending_count, pausa=tasks.paused, cron=lambda: store.get_kv("ultimo_cron"), prods=lambda: len(catalog.products()))
     return {
         "modo_db": store.mode(),
         "features": {"mail": mail is not None},
         "keys": {"groq": bool(GROQ_API_KEY), "google": bool(GOOGLE_MAPS_API_KEY), "web": sources.web_available(), "smtp": bool(mail and mail.configured()),
                  "supabase": store.mode() == "supabase"},
         "smtp_user": re.sub(r"^(.{2}).*(@.*)$", r"\1***\2", SMTP_USER) if (mail and mail.configured()) else "",
-        "counts": counts, "tipos": tipos,
-        "emails": {st: store.count("pr_emails", [("status", "eq", st)]) for st in ("borrador", "aprobado", "enviado", "error")},
-        "enviados_hoy": store.count("pr_emails", [("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())]),
-        "pendientes": tasks.pending_count(), "pausada": tasks.paused(),
-        "ultimo_cron": store.get_kv("ultimo_cron"),
-        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS,
-        "productos": len(catalog.products()),
+        "counts": {x: r["c_" + x] for x in sts}, "tipos": {x: r["t_" + x] for x in tps}, "emails": {x: r["e_" + x] for x in ems},
+        "enviados_hoy": r["hoy"], "pendientes": r["pend"], "pausada": r["pausa"], "ultimo_cron": r["cron"],
+        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS, "productos": r["prods"],
     }
 
 
@@ -66,9 +67,11 @@ def a_settings_save(b, s):
     sec = b.get("section")
     if sec not in DEFAULT_SETTINGS:
         raise ApiError(400, "Sección inválida")
-    val = dict(DEFAULT_SETTINGS[sec], **(b.get("value") or {}))
+    base = s[sec] if b.get("merge") else DEFAULT_SETTINGS[sec]  # merge: cambia solo lo que viene
+    val = dict(base, **{k: v for k, v in (b.get("value") or {}).items() if k in DEFAULT_SETTINGS[sec]})
     store.save_settings(sec, val)
-    if sec == "envio":
+    if sec == "envio" and val.get("activo") != s[sec].get("activo"):
+        store.set_kv("campania_frenada", None)
         store.log("Envío automático %s (modo %s)" % ("ACTIVADO" if val.get("activo") else "apagado", val.get("modo")))
     return {"ok": True, "settings": store.get_settings()}
 
@@ -384,7 +387,7 @@ def a_mail_custom(b, s):
     subject, body = (b.get("subject") or "").strip()[:200], (b.get("body") or "").strip()[:8000]
     prods = [p["id"] for p in catalog.by_ids((b.get("productos") or [])[:6])]
     lead = {"id": 0, "name": "Mail a mano"}
-    em = {"kind": "libre", "campaign": "mail-a-mano", "subject": " ".join(subject.split()), "body": body, "products": prods,
+    em = {"kind": "libre", "campaign": "mail-a-mano", "estilo": "diseno" if b.get("diseno") else "personal", "subject": " ".join(subject.split()), "body": body, "products": prods,
           "wa_text": (b.get("wa_text") or "").strip()[:300] or "Hola! Recibí un mail de %s y quiero hacer una consulta." % s["negocio"]["nombre"]}
     if b.get("preview"):
         return {"html": emailbuild.render(lead, em, s)[0]}
@@ -417,6 +420,16 @@ def a_mail_test(b, s):
 def a_check_replies(b, s):
     _need_mail()
     return mail.check_replies()
+
+
+def a_campaign(b, s):
+    """Estado de la campaña; con run=True antes da un paso (respeta apagado, horario y topes)."""
+    _need_mail()
+    if b.get("seguir"):
+        store.set_kv("campania_frenada", None)
+        store.log("Campaña: se decidió seguir pese a los rebotes")
+    hizo = mail.autopilot_step(s) if b.get("run") else None
+    return dict(mail.campaign_state(s), hizo=hizo)
 
 
 def a_autopilot_run(b, s):

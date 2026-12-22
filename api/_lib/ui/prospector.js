@@ -200,7 +200,7 @@ root.innerHTML = `
       <div class="pr-brand">Prospección</div>
       <div class="pr-muted sm">Buscá clientes por rubro, analizalos con IA, mirá la competencia y contactalos.</div>
     </div>
-    <div class="pr-top-right"><div class="pr-keys" id="pr-keys"></div><button class="pr-btn ghost sm" id="pr-logout">Salir de prospección</button></div>
+    <div class="pr-top-right"><button class="pr-botchip" id="pr-botchip" hidden></button><div class="pr-keys" id="pr-keys"></div><button class="pr-btn ghost sm" id="pr-logout">Salir de prospección</button></div>
   </header>
   <nav class="pr-nav" id="pr-nav">${NAV.map(([k, l]) => `<button data-v="${k}">${l}<span class="pr-nav-n" data-n="${k}"></span></button>`).join('')}</nav>
   <div class="pr-queue" id="pr-queue" hidden><div class="pr-spin"></div><div class="pr-queue-m"><span id="pr-queue-txt">Procesando…</span><div class="pr-load-bar sm"><i id="pr-queue-bar"></i></div></div><button class="pr-btn ghost sm" id="pr-queue-stop">Pausar</button></div>
@@ -307,6 +307,7 @@ VIEWS.inicio = async () => {
   const kpi = (label, v, sub, go) => `<button class="pr-kpi" ${go ? `data-go="${go}"` : ''}><div class="pr-kpi-l">${label}</div><div class="pr-kpi-v">${fmtN(v)}</div>${sub ? `<div class="pr-kpi-s">${sub}</div>` : ''}</button>`;
   const total = Object.values(c).reduce((a, b) => a + b, 0);
   $('#pr-view').innerHTML = `
+    ${st.features.mail ? heroHTML() : ''}
     <div class="pr-kpis">
       ${kpi('Empresas encontradas', total, `${fmtN(c.nuevo + c.enriquecido)} sin analizar`, 'empresas')}
       ${kpi('Clientes potenciales', t.cliente, 'según la IA', 'empresas')}
@@ -315,7 +316,7 @@ VIEWS.inicio = async () => {
       ${kpi('Enviados hoy', st.enviados_hoy, `${fmtN(e.enviado)} en total`, 'estadisticas')}
       ${kpi('Respondieron', c.respondio, `${fmtN(c.baja)} pidieron baja`, 'estadisticas')}
     </div>
-    <div class="pr-grid2">
+    <div>
       <div class="pr-card">
         <h3>Cómo se usa</h3>
         <ol class="pr-steps">
@@ -326,17 +327,9 @@ VIEWS.inicio = async () => {
         </ol>
         <div class="pr-row"><button class="pr-btn" data-go="buscar">Empezar una búsqueda</button><button class="pr-btn ghost" data-go="simulador">Probar la IA en el simulador</button></div>
       </div>
-      <div class="pr-card">
-        <h3>Envío automático</h3>
-        ${st.features.mail ? `
-        <div class="pr-auto ${env.activo ? 'on' : 'off'}"><span class="pr-auto-dot"></span>${env.activo ? `ACTIVADO · modo ${env.modo === 'auto' ? 'automático' : 'solo aprobados'}` : 'APAGADO'}</div>
-        <p class="pr-p pr-muted">${env.activo ? `Manda hasta ${env.max_por_dia} mails por día, uno cada ${env.intervalo_min} min, de ${env.hora_desde} a ${env.hora_hasta} h.` : 'No se manda nada solo. Cuando quieras, lo prendés desde Ajustes.'}
-        ${!st.keys.smtp ? '<br><b>Todavía no conectaste el mail.</b>' : ''}</p>
-        <p class="pr-p pr-muted sm">Último ciclo automático (GitHub Actions, cada 2 h): ${st.ultimo_cron ? ago(st.ultimo_cron.at) + (st.ultimo_cron.piloto ? ' · ' + esc(st.ultimo_cron.piloto.motivo || st.ultimo_cron.piloto.accion) : '') : 'todavía no corrió'}</p>
-        <button class="pr-btn ghost" data-go="ajustes">Configurar</button>` : '<p class="pr-p pr-muted">Esta versión no incluye envío de mails.</p>'}
-      </div>
     </div>
     <div class="pr-card"><h3>Catálogo conectado</h3><p class="pr-p">${fmtN(st.productos)} productos leídos directo de la base de EBTOOLS (los mismos de la web, siempre actualizados).</p></div>`;
+  if (st.features.mail) { if (CAMP.d) drawHero(); else loadCamp(); }
   $$('#pr-view [data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
 };
 
@@ -1087,7 +1080,7 @@ VIEWS.mails = async () => {
   $('#pr-view').innerHTML = `
     ${st.features.mail ? '<div class="pr-row between wrap"><span class="pr-muted sm">Mails que arma la IA para las empresas. También podés escribir uno vos y mandarlo a quien quieras.</span><span class="pr-row" style="margin:0"><button class="pr-btn ghost" id="pr-report">¿Llegó? Revisar envíos</button><button class="pr-btn" id="pr-write">Escribir un mail</button></span></div>' : ''}
     <div class="pr-seg">${tabs.map(([k, l, n]) => `<button data-f="${k}" class="${S.mailsFilter === k ? 'active' : ''}">${l} <span>${fmtN(n)}</span></button>`).join('')}</div>
-    ${!st.keys.smtp && st.features.mail ? '<div class="pr-note">El mail todavía no está conectado: podés generar, revisar y aprobar, pero no enviar. Ver Ajustes → Mail.</div>' : ''}
+    ${!st.keys.smtp && st.features.mail ? '<div class="pr-note">El mail todavía no está conectado: podés generar, revisar y aprobar, pero no enviar. Se conecta en Vercel con SMTP_USER y SMTP_PASS.</div>' : ''}
     ${S.mailsFilter === 'borrador' && e.borrador ? '<div class="pr-row"><button class="pr-btn ghost sm" id="pr-approve-all">Aprobar todos los borradores</button><span class="pr-muted sm">Aprobado = listo para que el envío automático lo mande (si está prendido) o para mandarlo vos.</span></div>' : ''}
     <div class="pr-card flush"><div id="pr-mails">${loadingHTML('Trayendo los mails…')}</div></div>`;
   $$('.pr-seg button').forEach(b => b.addEventListener('click', () => { S.mailsFilter = b.dataset.f; rerender('mails'); }));
@@ -1119,11 +1112,11 @@ async function mailReport() {
     : `<p class="pr-p">En los últimos 2 días no salió ningún mail desde ${esc(r.desde)}.</p>`);
 }
 
-/** Mail a mano: destinatario, asunto y texto propios, con el mismo diseño, fotos y links que los demás. */
+/** Mail a mano: destinatario, asunto y texto propios, simple o con diseño. */
 async function writeMail() {
   const st = S.status || await refreshStatus();
   await loadProducts();
-  const d = S.mailDraft = S.mailDraft || { to: '', subject: '', body: '', prods: [] };
+  const d = S.mailDraft = S.mailDraft || { to: '', subject: '', body: '', prods: [], diseno: true };
   const m = modal('Escribir un mail', `
     <div class="pr-mail-grid">
       <div class="pr-mail-form">
@@ -1131,10 +1124,11 @@ async function writeMail() {
         <div class="pr-muted sm">Hasta 10, separados por coma. A cada uno le llega por separado.</div>
         <label class="pr-label" for="w-subj">Asunto</label><input class="pr-in" id="w-subj" value="${esc(d.subject)}">
         <label class="pr-label" for="w-body">Texto</label><textarea class="pr-in" id="w-body" rows="9" placeholder="Hola Juan, ¿cómo estás?…">${esc(d.body)}</textarea>
-        <label class="pr-label">Productos con foto y link (opcional, hasta 6)</label>
+        <label class="pr-label">Productos (opcional, hasta 6)</label>
         ${chips('w-prods', d.prods, 'Escribí y elegí un producto')}
+        <label class="pr-check"><input type="checkbox" id="w-dis" ${d.diseno ? 'checked' : ''}> Con logo, fotos y botones</label>
         <datalist id="w-dl">${S.products.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist>
-        ${st.keys.smtp ? '' : '<div class="pr-note">Para enviar, conectá el mail (Ajustes → Mail).</div>'}
+        ${st.keys.smtp ? '' : '<div class="pr-note">Para enviar, conectá el mail en Vercel (SMTP_USER y SMTP_PASS).</div>'}
         <div class="pr-row end"><button class="pr-btn ghost" id="w-cancel">Cerrar</button><button class="pr-btn" id="w-send" ${st.keys.smtp ? '' : 'disabled'}>Enviar</button></div>
       </div>
       <div class="pr-mail-preview"><div class="pr-muted sm">Así le llega</div><iframe id="w-frame" title="Vista previa del mail"></iframe></div>
@@ -1142,13 +1136,13 @@ async function writeMail() {
   bindChips('w-prods'); $('#w-prods input').setAttribute('list', 'w-dl');
   const read = () => {
     const el = $('#w-to', m.el); if (!el || !m.el.isConnected) return null;
-    Object.assign(d, { to: el.value, subject: $('#w-subj').value, body: $('#w-body').value, prods: chipValues('w-prods') });
-    return { to: d.to, subject: d.subject, body: d.body, productos: d.prods.map(n => (S.products.find(p => p.name === n) || {}).id).filter(Boolean) };
+    Object.assign(d, { to: el.value, subject: $('#w-subj').value, body: $('#w-body').value, prods: chipValues('w-prods'), diseno: $('#w-dis').checked });
+    return { to: d.to, subject: d.subject, body: d.body, diseno: d.diseno, productos: d.prods.map(n => (S.products.find(p => p.name === n) || {}).id).filter(Boolean) };
   };
   let t, seq = 0, last = '';
   const preview = async () => {
     const f = read(); if (!f) return;
-    const key = JSON.stringify([f.body, f.productos]); if (key === last) return;
+    const key = JSON.stringify([f.body, f.productos, f.diseno]); if (key === last) return;
     last = key; const n = ++seq;
     try {
       const r = await call('mail_custom', Object.assign({ preview: true }, f, { body: f.body || 'Acá va tu texto.' }));
@@ -1333,7 +1327,7 @@ function drawSim(r, st) {
         <button class="pr-btn ghost sm" data-edit="${v.email.id}">Editar</button>
         <button class="pr-btn ghost sm" data-copy="${i}">Copiar HTML</button>
       </div>
-      ${st.features.mail && !st.keys.smtp ? '<div class="pr-muted sm">Para mandar pruebas conectá el mail (Ajustes → Mail).</div>' : ''}
+      ${st.features.mail && !st.keys.smtp ? '<div class="pr-muted sm">Para mandarlo, conectá el mail en Vercel (SMTP_USER y SMTP_PASS).</div>' : ''}
     </div>`).join('')}`;
   $$('.pr-sim-frame').forEach(f => { f.srcdoc = r.variantes[f.dataset.i].html; });
   $$('[data-copy]').forEach(b => b.addEventListener('click', async () => { await navigator.clipboard.writeText(r.variantes[b.dataset.copy].html); toast('HTML copiado'); }));
@@ -1452,139 +1446,252 @@ const FORMS = {
     ['inicio', 'Link a la web'], ['producto', 'Link a cada producto'], ['whatsapp', 'Botón de WhatsApp']] },
 };
 
+// ================================================================ Campaña: el bot
+// Un solo dibujo; lo que cambia es data-e (dormido, trabaja, espera, descansa, busca, trabado) y el CSS lo anima.
+function botSVG(mini) {
+  const env = i => `<g class="b-env e${i}"><rect x="-15" y="-10" width="30" height="20" rx="3" fill="#fff" stroke="#16181c" stroke-width="2.5"/><path d="M-14 -8 L0 3 L14 -8" fill="none" stroke="#16181c" stroke-width="2.5" stroke-linejoin="round"/></g>`;
+  return `<svg viewBox="${mini ? '70 6 120 106' : '0 0 260 200'}" aria-hidden="true" focusable="false">
+    <ellipse class="b-floor" cx="130" cy="186" rx="104" ry="9"/>
+    <g class="b-all">
+      <rect x="94" y="98" width="72" height="64" rx="18" fill="#2b2f36"/>
+      <g class="b-head">
+        <path d="M130 38 V24" stroke="#2b2f36" stroke-width="5" stroke-linecap="round"/><circle class="b-led" cx="130" cy="19" r="7"/>
+        <rect x="72" y="58" width="12" height="26" rx="6" fill="#2b2f36"/><rect x="176" y="58" width="12" height="26" rx="6" fill="#2b2f36"/>
+        <rect x="80" y="36" width="100" height="68" rx="22" fill="#F47B20"/><rect x="90" y="47" width="80" height="46" rx="14" fill="#16181c"/>
+        <g class="b-eyes"><rect x="107" y="60" width="11" height="16" rx="5.5"/><rect x="142" y="60" width="11" height="16" rx="5.5"/></g>
+        <g class="b-shut"><path d="M104 69 q8 6 16 0 M140 69 q8 6 16 0"/></g>
+        <path class="b-mouth" d="M122 83 q8 5 16 0"/>
+      </g>
+    </g>
+    <g class="b-envs" transform="translate(130 116)">${env(1)}${env(2)}${env(3)}</g>
+    <rect x="26" y="162" width="208" height="12" rx="6" fill="#c9ced6"/>
+    <g class="b-lap"><rect x="93" y="118" width="74" height="46" rx="7" fill="#eef0f3" stroke="#2b2f36" stroke-width="3"/><rect x="123" y="134" width="14" height="14" rx="2" fill="#F47B20" transform="rotate(45 130 141)"/></g>
+    <g class="b-arm l"><path d="M98 122 Q72 138 90 158" /></g><g class="b-arm r"><path d="M162 122 Q188 138 170 158"/></g>
+    <g class="b-zzz"><text x="184" y="50">z</text><text x="198" y="34">z</text><text x="214" y="16">Z</text></g>
+    <g class="b-clock"><circle cx="212" cy="52" r="21" fill="#fff" stroke="#16181c" stroke-width="3"/><path class="b-hand" d="M212 52 V38"/><path d="M212 52 H221"/></g>
+    <g class="b-lens"><circle cx="206" cy="70" r="16" fill="#dff0ff" stroke="#16181c" stroke-width="4"/><path d="M217 82 L229 95" stroke="#16181c" stroke-width="7" stroke-linecap="round"/></g>
+    <g class="b-bang"><circle cx="208" cy="46" r="19" fill="#c0392b"/><path d="M208 36 V48 M208 55 V56" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>
+    <g class="b-pile"><rect x="190" y="146" width="36" height="16" rx="2" fill="#fff" stroke="#16181c" stroke-width="2.5"/><rect x="194" y="133" width="36" height="16" rx="2" fill="#fff" stroke="#16181c" stroke-width="2.5"/><rect x="188" y="120" width="36" height="16" rx="2" fill="#fff" stroke="#16181c" stroke-width="2.5"/><path d="M190 122 L206 131 L222 122" fill="none" stroke="#16181c" stroke-width="2.5"/></g>
+    <g class="b-ok"><circle cx="130" cy="70" r="30" fill="#1e8e4e"/><path d="M116 71 L126 81 L145 60" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </svg>`;
+}
+
+const CAMP = { d: null, timer: null, busy: false };
+const plural = (n, s, p) => `${fmtN(n)} ${n === 1 ? s : p || s + 's'}`;
+/** "en 12 min", "hoy a las 16", "mañana a las 9", "el lunes a las 9" */
+function whenTxt(iso) {
+  const t = new Date(iso), min = Math.ceil((t - Date.now()) / 60000);
+  if (min <= 1) return 'en un minuto';
+  if (min < 60) return `en ${min} min`;
+  const day = x => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(x);
+  const h = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', minute: '2-digit', hour12: false }).format(t).replace(/^0/, '').replace(':00', '');
+  if (day(t) === day(new Date())) return `hoy a las ${h}`;
+  if (day(t) === day(new Date(Date.now() + 864e5))) return `mañana a las ${h}`;
+  return `el ${new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long' }).format(t)} a las ${h}`;
+}
+const heroHTML = () => `<section class="pr-camp" id="camp-hero" data-e="carga"><div class="pr-bot" id="camp-bot">${botSVG()}</div>
+  <div class="pr-camp-t"><h2 id="camp-h" role="status">Viendo qué hace el bot…</h2><p id="camp-p"></p><div id="camp-x"></div></div></section>`;
+
+function drawHero() {
+  const c = CAMP.d, el = $('#camp-hero'); if (!c || !el) return;
+  el.dataset.e = c.estado;  // el dibujo no se rehace: así la animación no salta
+  $('#camp-h').textContent = c.titulo;
+  $('#camp-p').textContent = c.detalle + (c.proximo ? ` ${c.estado === 'descansa' ? 'Vuelve' : 'El próximo sale'} ${whenTxt(c.proximo)}.` : '');
+  const cta = c.estado === 'espera' && c.borradores ? `<button class="pr-btn" data-c="revisar">Revisar ${plural(c.borradores, 'mail')}</button>`
+    : c.frenada ? '<button class="pr-btn" data-c="seguir">Seguir igual</button>' : c.estado === 'busca' ? '<button class="pr-btn" data-c="buscar">Buscar empresas</button>' : '';
+  const enAjustes = S.view === 'ajustes';
+  $('#camp-x').innerHTML = `
+    ${c.activo ? `<div class="pr-camp-day"><b>${fmtN(c.hoy)}</b> de ${fmtN(c.tope)} mails hoy${c.subiendo ? `<small>Arranca de a poco y sube cada día, hasta ${fmtN(c.max)}</small>` : ''}</div>${planHTML(c.plan)}` : ''}
+    <div class="pr-row wrap">${cta}
+      ${c.activo ? `<button class="pr-btn ${cta ? 'ghost' : 'danger'} big" data-c="apagar">Apagar</button>` : `<button class="pr-btn big go" data-c="prender">Prender campaña</button>`}
+      ${enAjustes ? '' : '<button class="pr-btn ghost" data-c="ajustes">Cambiar opciones</button>'}</div>
+    ${c.ultimos.length ? `<div class="pr-camp-last"><b>Últimos que mandó</b>${c.ultimos.map(u => `<span>${esc(u.name)} <small>${fmtDate(u.at)}</small></span>`).join('')}</div>` : ''}`;
+  $$('#camp-x [data-c]').forEach(b => b.addEventListener('click', () => campAction(b.dataset.c)));
+}
+/** La línea del día: un punto por mail, a la hora que le tocó en el sorteo. */
+function planHTML(p) {
+  if (!p.turnos.length) return '';
+  const a = p.desde * 60, w = (p.hasta - p.desde) * 60, x = m => Math.max(0, Math.min(100, (m - a) / w * 100)).toFixed(1);
+  const hh = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, hs = [];
+  for (let h = p.desde; h <= p.hasta; h += Math.ceil((p.hasta - p.desde) / 5)) hs.push(h);
+  const next = p.turnos.filter(m => m > p.ahora);
+  return `<div class="pr-plan" role="img" aria-label="Plan de hoy: ${p.enviados.length} enviados, ${next.length} por salir">
+    <div class="pr-plan-l"><s style="width:${x(p.ahora)}%"></s>${p.enviados.map(m => `<i class="sent" style="left:${x(m)}%" title="Mandado ${hh(m)}">✓</i>`).join('')}${next.map(m => `<i style="left:${x(m)}%" title="Sale ${hh(m)}"></i>`).join('')}</div>
+    <div class="pr-plan-h">${hs.map(h => `<span style="left:${x(h * 60)}%">${h} h</span>`).join('')}</div></div>`;
+}
+function drawBotChip() {
+  const c = CAMP.d, b = $('#pr-botchip'); if (!b) return;
+  b.hidden = !c; if (!c) return;
+  if (!b.firstChild) b.innerHTML = `<span class="pr-bot mini">${botSVG(true)}</span><span id="pr-botchip-t"></span>`;
+  b.dataset.e = c.estado;
+  $('#pr-botchip-t').textContent = c.activo ? { trabaja: `Trabajando · ${fmtN(c.hoy)} hoy`, espera: 'Te espera a vos', descansa: `Descansando · ${fmtN(c.hoy)} hoy`, busca: 'Sin empresas', trabado: 'Necesita algo' }[c.estado] : 'Campaña apagada';
+  b.title = c.titulo;
+}
+async function campAction(a) {
+  if (a === 'revisar') { S.mailsFilter = 'borrador'; return go('mails'); }
+  if (a === 'buscar') return go('buscar');
+  if (a === 'ajustes') { S.ajTab = 'camp'; return go('ajustes'); }
+  const c = CAMP.d;
+  if (a === 'seguir') { await api('campaign', { seguir: true }); return loadCamp(); }
+  if (a === 'prender') {
+    const e = S.status.settings.envio;
+    const ok = await confirmBox('Prender campaña', `${c.modo === 'auto' ? 'El bot va a escribir y <b>mandar mails solo, sin que los revises</b>' : 'El bot va a escribir los mails y <b>solo salen los que apruebes</b>'}: hasta <b>${e.max_por_dia} por día</b> (los primeros días, menos), ${diasTxt(e.dias)}, de ${e.hora_desde} a ${e.hora_hasta} h.<br><br>Hoy hay <b>${plural(c.listas[c.score] || 0, 'empresa lista', 'empresas listas')}</b> para escribirles. Lo podés apagar cuando quieras.`, 'Prender');
+    if (!ok) return;
+  }
+  await saveCamp({ activo: a === 'prender' }, a === 'prender' ? 'Campaña prendida' : 'Campaña apagada. No sale ningún mail más.');
+}
+async function saveCamp(value, msg) {
+  const r = await api('settings_save', { section: 'envio', value, merge: true });
+  S.status.settings = r.settings;
+  toast(msg || 'Guardado');
+  await loadCamp();
+}
+/** Trae el estado. Con run, además le hace dar un paso (escribir o mandar uno), si está prendida y en horario. */
+async function loadCamp(run) {
+  if (CAMP.busy) return;
+  CAMP.busy = true;
+  try {
+    CAMP.d = await call('campaign', { run: !!run });
+    const h = CAMP.d.hizo;
+    if (h && h.accion === 'enviado') {
+      toast(`El bot le escribió a ${h.a}`);
+      $$('.pr-bot').forEach(b => { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 2600); });
+    }
+  } catch (_) { /* se reintenta en el próximo minuto */ } finally { CAMP.busy = false; }
+  drawHero(); drawBotChip();
+  if (S.view === 'ajustes' && $('#camp-steps')) drawSteps();
+}
+/** Mientras el panel está abierto, el bot da un paso por minuto (el servidor respeta horario, tope y pausas). */
+function campLoop() {
+  clearInterval(CAMP.timer);
+  CAMP.timer = setInterval(() => {
+    if (!root.isConnected || !$('#pr-botchip')) return clearInterval(CAMP.timer);
+    loadCamp(CAMP.d && CAMP.d.activo);
+  }, 60000);
+  loadCamp();
+}
+
+const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+function diasTxt(d) {
+  const x = (d || []).slice().sort().join('');
+  return x === '01234' ? 'de lunes a viernes' : x === '0123456' ? 'todos los días' : x === '012345' ? 'de lunes a sábado' : (d || []).slice().sort().map(i => DIAS[i].toLowerCase()).join(', ');
+}
+/** Las 3 decisiones de la campaña. Cada una se guarda al tocarla. */
+function drawSteps() {
+  const c = CAMP.d, e = S.status.settings.envio; if (!c) return;
+  const opt = (grp, val, on, title, sub, extra) => `<button class="pr-opt${on ? ' on' : ''}" data-g="${grp}" data-v="${val}" aria-pressed="${on}"><b>${title}</b><span>${sub}</span>${extra ? `<em>${extra}</em>` : ''}</button>`;
+  const scores = [[75, 'Solo las mejores', 'Las que más chances tienen de comprar'], [60, 'Las buenas', 'Lo recomendado para empezar'], [45, 'Todas las posibles', 'Más cantidad, menos puntería']];
+  if (!scores.some(x => x[0] === c.score)) scores.push([c.score, 'A tu medida', `Puntaje ${c.score} o más`]);
+  const caps = [[10, 'Tranquilo', 'Lo mejor para una cuenta nueva'], [20, 'Normal', 'Después de una o dos semanas'], [30, 'Rápido', 'Cuando ya te responden seguido']];
+  if (!caps.some(x => x[0] === e.max_por_dia)) caps.push([e.max_por_dia, 'A tu medida', 'Lo que tenías puesto']);
+  const hs = (id, v, a, b) => `<select class="pr-in" id="${id}">${Array.from({ length: b - a + 1 }, (_, i) => `<option value="${a + i}" ${a + i === v ? 'selected' : ''}>${a + i} h</option>`).join('')}</select>`;
+  const m = c.motor, okList = c.listas[c.score] || 0;
+  const row = (ok, t, sub, btn) => `<li class="${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '!'}</i><div><b>${t}</b><div class="pr-muted sm">${sub}</div></div>${btn || ''}</li>`;
+  const ghOpen = $('#gh-how') && $('#gh-how').open;
+  $('#camp-steps').innerHTML = `
+    <div class="pr-card"><h3><span class="pr-num">1</span>¿A quién le escribe?</h3>
+      <div class="pr-opts">${scores.map(([n, t, d]) => opt('score', n, c.score === n, t, d, plural(c.listas[n] || 0, 'empresa lista', 'empresas listas'))).join('')}</div>
+      <p class="pr-muted sm">De ${plural(c.clientes, 'cliente posible', 'clientes posibles')}, ${fmtN(c.con_mail)} ${c.con_mail === 1 ? 'tiene' : 'tienen'} mail. A los que solo tienen teléfono (${fmtN(c.solo_tel)}) escribiles por WhatsApp desde la Agenda. Tus contactos del celular nunca reciben mails solos.</p></div>
+    <div class="pr-card"><h3><span class="pr-num">2</span>¿Quién revisa los mails?</h3>
+      <div class="pr-opts two">${opt('modo', 'aprobar', c.modo !== 'auto', 'Los reviso yo', 'El bot los escribe y te los deja en Mails. Sale solo lo que apruebes.', 'Recomendado para empezar')}
+        ${opt('modo', 'auto', c.modo === 'auto', 'Que mande solo', 'El bot escribe y manda sin preguntarte.')}</div></div>
+    <div class="pr-card"><h3><span class="pr-num">3</span>¿Cuántos y cuándo?</h3>
+      <div class="pr-opts">${caps.map(([n, t, d]) => opt('max', n, e.max_por_dia === n, `${n} por día`, d, t)).join('')}</div>
+      <div class="pr-when"><span>De</span>${hs('c-h1', e.hora_desde, 6, 21)}<span>a</span>${hs('c-h2', e.hora_hasta, 7, 22)}
+        <div class="pr-days">${DIAS.map((d, i) => `<button data-day="${i}" class="${(e.dias || []).includes(i) ? 'on' : ''}" aria-pressed="${(e.dias || []).includes(i)}">${d}</button>`).join('')}</div></div>
+      <p class="pr-muted sm" style="margin:12px 0 0">Cada día sortea a qué hora sale cada mail, con pausas distintas y más movimiento a media mañana y media tarde. Arranca con unos 5 por día y sube de a poco. Si rebotan varios, se frena solo.</p></div>
+    <div class="pr-card"><h3>¿Está todo para que ande?</h3><ul class="pr-checks">
+      ${row(S.status.keys.smtp, S.status.keys.smtp ? 'Tu mail está conectado' : 'Falta conectar tu mail', S.status.keys.smtp ? esc(S.status.smtp_user) : 'Se carga en Vercel: SMTP_USER y SMTP_PASS.', S.status.keys.smtp ? '<button class="pr-btn ghost sm" id="m-test">Probar</button>' : '')}
+      ${row(okList > 0, okList ? `${plural(okList, 'empresa lista', 'empresas listas')} para recibir` : 'No quedan empresas para escribirles', okList ? 'Con mail y con el puntaje que elegiste.' : (S.status.keys.google || S.status.keys.web ? 'Buscá más empresas o bajá la exigencia en el paso 1.' : 'Las fuentes gratis casi no traen mails. Conectando Google Maps o Brave vas a tener muchas más.'), okList ? '' : `<button class="pr-btn ghost sm" data-c2="${S.status.keys.google || S.status.keys.web ? 'buscar' : 'claves'}">${S.status.keys.google || S.status.keys.web ? 'Buscar' : 'Cómo conectarlo'}</button>`)}
+      ${row(m.ok, m.ok ? 'Trabaja aunque cierres el panel' : 'Por ahora, solo trabaja con esta página abierta', m.ok ? `Última vuelta: ${ago(m.at)}.` : `Para que ande con el panel cerrado falta un paso en GitHub.
+        <details class="pr-details" id="gh-how" ${ghOpen ? 'open' : ''}><summary>Ver el paso</summary><ol class="pr-steps sm"><li>${m.repo ? `Abrí <a href="https://github.com/${esc(m.repo)}/settings/secrets/actions/new" target="_blank" rel="noopener">esta página de GitHub</a>.` : 'En GitHub, abrí tu repositorio → Settings → Secrets and variables → Actions → New repository secret.'}</li><li>En <b>Name</b> poné <code>CRON_SECRET</code>.</li><li>En <b>Secret</b> pegá ${m.clave ? 'el mismo valor que ya tenés en Vercel' : 'una clave larga inventada, y cargá la misma en Vercel como <code>CRON_SECRET</code>'}.</li><li>Tocá <b>Add secret</b>. En unas horas esto se pone en verde.</li></ol></details>`)}
+    </ul></div>
+    <p class="pr-camp-end">Con esto alcanza. Lo de <b>Avanzado</b> no hace falta tocarlo.</p>`;
+  $$('#camp-steps [data-g]').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.v, g = b.dataset.g; if (b.classList.contains('on')) return;
+    if (g === 'modo' && v === 'auto' && c.activo) return confirmBox('Que mande solo', 'La campaña está prendida: desde ahora el bot va a mandar mails <b>sin que los revises</b>.', 'Dale').then(ok => ok && saveCamp({ modo: 'auto' }));
+    saveCamp(g === 'modo' ? { modo: v } : g === 'score' ? { score_minimo: Number(v) } : { max_por_dia: Number(v) });
+  }));
+  $$('#camp-steps [data-day]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.dataset.day), now = e.dias || [], dias = now.includes(i) ? now.filter(x => x !== i) : now.concat(i).sort();
+    if (!dias.length) return toast('Dejá al menos un día', 'err');
+    saveCamp({ dias });
+  }));
+  ['#c-h1', '#c-h2'].forEach(q => $(q).addEventListener('change', () => {
+    const h1 = Number($('#c-h1').value), h2 = Number($('#c-h2').value);
+    if (h2 <= h1) { toast('La hora de fin tiene que ser después de la de inicio', 'err'); return drawSteps(); }
+    saveCamp({ hora_desde: h1, hora_hasta: h2 });
+  }));
+  const mt = $('#m-test'); mt && mt.addEventListener('click', async () => { const r = await api('mail_test'); toast(r.msg, r.ok ? '' : 'err'); });
+  $$('#camp-steps [data-c2]').forEach(b => b.addEventListener('click', () => { if (b.dataset.c2 === 'buscar') return go('buscar'); S.ajTab = 'adv'; S.ajOpen = 'claves'; rerender('ajustes'); }));
+}
 VIEWS.ajustes = async () => {
   const st = await refreshStatus();
-  const s = st.settings;
-  const field = (sec, [k, label, type]) => {
-    const v = s[sec][k];
-    if (type === 'textarea') return `<label class="pr-label">${label}<textarea class="pr-in" data-sec="${sec}" data-k="${k}" rows="3">${esc(v)}</textarea></label>`;
-    return `<label class="pr-label">${label}<input class="pr-in" type="${type || 'text'}" data-sec="${sec}" data-k="${k}" value="${esc(v)}"></label>`;
+  const s = st.settings, e = s.envio, k = st.keys, h = s.recoleccion;
+  const tab = S.ajTab = st.features.mail ? (S.ajTab || 'camp') : (S.ajTab === 'adv' ? 'adv' : 'datos');
+  const field = (sec, [key, label, type]) => {
+    const v = s[sec][key];
+    if (type === 'textarea') return `<label class="pr-label">${label}<textarea class="pr-in" data-sec="${sec}" data-k="${key}" rows="3">${esc(v)}</textarea></label>`;
+    return `<label class="pr-label">${label}<input class="pr-in" type="${type || 'text'}" data-sec="${sec}" data-k="${key}" value="${esc(v)}"></label>`;
   };
-  const form = sec => `<div class="pr-card"><h3>${FORMS[sec].title}</h3>${FORMS[sec].help ? `<p class="pr-muted sm">${esc(FORMS[sec].help)}</p>` : ''}
-    ${FORMS[sec].fields.map(f => field(sec, f)).join('')}<div class="pr-row"><button class="pr-btn sm" data-save="${sec}">Guardar</button></div></div>`;
-  const e = s.envio, k = st.keys;
-  const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const form = sec => `${FORMS[sec].help ? `<p class="pr-muted sm">${esc(FORMS[sec].help)}</p>` : ''}${FORMS[sec].fields.map(f => field(sec, f)).join('')}<div class="pr-row"><button class="pr-btn sm" data-save="${sec}">Guardar</button></div>`;
+  const fold = (id, title, sub, body) => `<details class="pr-card pr-fold" id="f-${id}" ${S.ajOpen === id ? 'open' : ''}><summary><b>${title}</b><span class="pr-muted sm">${sub}</span></summary><div>${body}</div></details>`;
+  const src = (v, l) => `<label class="pr-check"><input type="checkbox" class="h-src" value="${v}" ${(h.fuentes || []).includes(v) ? 'checked' : ''}> ${l}</label>`;
+  const keyRow = (l, ok, miss, tone) => `<tr><td>${l}</td><td>${ok ? '<span class="pr-badge green">Conectado</span>' : `<span class="pr-badge ${tone || 'gray'}">${miss}</span>`}</td></tr>`;
+  const TABS = [st.features.mail && ['camp', 'Campaña automática'], ['datos', 'Datos de tu negocio'], ['adv', 'Avanzado']].filter(Boolean);
   $('#pr-view').innerHTML = `
-    <div class="pr-grid2">
-      <div>
-        ${st.features.mail ? `
-        <div class="pr-card">
-          <h3>Envío automático</h3>
-          <div class="pr-switch-row">
-            <label class="pr-switch"><input type="checkbox" id="e-activo" ${e.activo ? 'checked' : ''}><span></span></label>
-            <div><b id="e-activo-l">${e.activo ? 'Activado' : 'Apagado'}</b><div class="pr-muted sm">Si está apagado no se manda ningún mail solo, nunca.</div></div>
-          </div>
-          <label class="pr-label">Modo</label>
-          <label class="pr-radio"><input type="radio" name="e-modo" value="aprobar" ${e.modo !== 'auto' ? 'checked' : ''}><div><b>Solo lo que apruebo</b><div class="pr-muted sm">La IA arma borradores; vos los revisás en Mails y el sistema manda los aprobados respetando los límites.</div></div></label>
-          <label class="pr-radio"><input type="radio" name="e-modo" value="auto" ${e.modo === 'auto' ? 'checked' : ''}><div><b>Automático total</b><div class="pr-muted sm">Toma las mejores empresas (puntaje mínimo), escribe el mail y lo manda sin pasar por vos.</div></div></label>
-          <div class="pr-form2">
-            <label class="pr-label">Puntaje mínimo <b id="e-score-v">${e.score_minimo}</b><input type="range" min="30" max="95" step="5" id="e-score" value="${e.score_minimo}"></label>
-            <label class="pr-label">Máximo de mails por día<input class="pr-in" type="number" id="e-max" min="1" max="200" value="${e.max_por_dia}"></label>
-            <label class="pr-label">Minutos entre mails<input class="pr-in" type="number" id="e-int" min="3" max="240" value="${e.intervalo_min}"></label>
-            <label class="pr-label">Seguimiento a los (días, 0 = no)<input class="pr-in" type="number" id="e-seg" min="0" max="30" value="${e.seguimiento_dias}"></label>
-            <label class="pr-label">Desde (hora)<input class="pr-in" type="number" id="e-desde" min="0" max="23" value="${e.hora_desde}"></label>
-            <label class="pr-label">Hasta (hora)<input class="pr-in" type="number" id="e-hasta" min="1" max="24" value="${e.hora_hasta}"></label>
-            <label class="pr-label">Productos por mail<input class="pr-in" type="number" id="e-np" min="1" max="6" value="${e.productos_por_mail}"></label>
-            <label class="pr-label">Nombre de campaña<input class="pr-in" id="e-camp" value="${esc(e.campania)}"></label>
-          </div>
-          <label class="pr-label">Días</label>
-          <div class="pr-row wrap">${days.map((d, i) => `<label class="pr-check"><input type="checkbox" class="e-day" value="${i}" ${(e.dias || []).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
-          <label class="pr-check"><input type="checkbox" id="e-fotos" ${e.adjuntar_fotos ? 'checked' : ''}> Adjuntar las fotos de los productos (si pesan mucho van por link)</label>
-          <div class="pr-row wrap"><button class="pr-btn" id="e-save">Guardar envío</button><button class="pr-btn ghost sm" id="e-step">Ejecutar un ciclo ahora</button></div>
-          <p class="pr-muted sm">Último ciclo automático: ${st.ultimo_cron ? ago(st.ultimo_cron.at) : 'todavía no corrió'}. Lo dispara GitHub Actions cada 2 horas (necesita el secret <code>CRON_SECRET</code>).</p>
-        </div>
-        <div class="pr-card">
-          <h3>Mail</h3>
-          ${k.smtp ? `<p class="pr-p">Conectado como <b>${esc(st.smtp_user)}</b>.</p><div class="pr-row wrap"><button class="pr-btn ghost sm" id="m-test">Probar conexión</button><button class="pr-btn ghost sm" id="m-replies">Revisar respuestas ahora</button></div>`
-            : `<p class="pr-p">Todavía no está conectado. Se conecta con dos variables en Vercel: <code>SMTP_USER</code> (tu mail) y <code>SMTP_PASS</code> (contraseña de aplicación).</p>`}
-          <p class="pr-muted sm">Las respuestas y los pedidos de BAJA se detectan solos leyendo la bandeja de entrada: frenan los seguimientos y marcan a la empresa.</p>
-        </div>` : ''}
-        <div class="pr-card">
-          <h3>Recolección automática</h3>
-          <div class="pr-switch-row">
-            <label class="pr-switch"><input type="checkbox" id="h-activo" ${s.recoleccion.activo ? 'checked' : ''}><span></span></label>
-            <div><b>${s.recoleccion.activo ? 'Prendida' : 'Apagada'}</b><div class="pr-muted sm">Cada 2 horas (GitHub Actions) busca y analiza empresas nuevas y las deja en Agenda → Sugeridos. No contacta a nadie.</div></div>
-          </div>
-          <label class="pr-label">Qué busca</label><textarea class="pr-in" id="h-obj" rows="2">${esc(s.recoleccion.objetivo)}</textarea>
-          <label class="pr-label">Búsquedas en Google Maps</label>${chips('h-q', s.recoleccion.consultas, 'Agregar y Enter')}
-          <label class="pr-label">Palabras para OpenStreetMap</label>${chips('h-k', s.recoleccion.palabras, 'Agregar y Enter')}
-          <label class="pr-label">Provincias <span class="pr-muted">(ninguna marcada = rota por todas)</span></label>
-          <div class="pr-provs">${st.provincias.map(p => `<label class="pr-check"><input type="checkbox" class="h-z" value="${esc(p)}" ${(s.recoleccion.zonas || []).includes(p) ? 'checked' : ''}> ${esc(p)}</label>`).join('')}</div>
-          <div class="pr-form2">
-            <label class="pr-label">Búsquedas por ciclo<input class="pr-in" type="number" id="h-pc" min="1" max="10" value="${s.recoleccion.por_ciclo}"></label>
-            <label class="pr-label">Resultados por búsqueda<input class="pr-in" type="number" id="h-max" min="5" max="60" value="${s.recoleccion.max_por_busqueda}"></label>
-            <label class="pr-label">Puntaje mínimo para sugerir<input class="pr-in" type="number" id="h-sc" min="30" max="95" value="${s.recoleccion.agenda_score}"></label>
-          </div>
-          <div class="pr-row wrap"><label class="pr-check"><input type="checkbox" class="h-src" value="google" ${(s.recoleccion.fuentes || []).includes('google') ? 'checked' : ''}> Google Maps</label>
-            <label class="pr-check"><input type="checkbox" class="h-src" value="web" ${(s.recoleccion.fuentes || []).includes('web') ? 'checked' : ''}> Búsqueda web${k.web ? '' : ' <span class="pr-muted">(sin clave)</span>'}</label>
-            <label class="pr-check"><input type="checkbox" class="h-src" value="datos" ${(s.recoleccion.fuentes || []).includes('datos') ? 'checked' : ''}> Datos abiertos</label>
-            <label class="pr-check"><input type="checkbox" class="h-src" value="osm" ${(s.recoleccion.fuentes || []).includes('osm') ? 'checked' : ''}> OpenStreetMap</label></div>
-          <div class="pr-row wrap"><button class="pr-btn" id="h-save">Guardar recolección</button><button class="pr-btn ghost sm" id="h-now">Correr un ciclo ahora</button></div>
-          <p class="pr-muted sm">Cada ciclo usa cuota de Google Maps y de Groq: con ${s.recoleccion.por_ciclo} búsquedas cada 2 h son ~${s.recoleccion.por_ciclo * 12 * 30} búsquedas por mes.</p>
-        </div>
-        ${form('busqueda')}
-      </div>
-      <div>
-        ${form('negocio')}
-        <div class="pr-card">
-          <h3>Claves y conexiones</h3>
-          <table class="pr-table compact"><tbody>
-            <tr><td>IA (Groq)</td><td>${k.groq ? '<span class="pr-badge green">Conectada</span>' : '<span class="pr-badge red">Falta GROQ_API_KEY</span>'}</td></tr>
-            <tr><td>Búsqueda web</td><td>${k.web ? '<span class="pr-badge green">Conectada</span>' : '<span class="pr-badge gray">Opcional — falta BRAVE_SEARCH_API_KEY o SERPER_API_KEY</span>'}</td></tr>
-            <tr><td>Google Maps</td><td>${k.google ? '<span class="pr-badge green">Conectado</span>' : '<span class="pr-badge gray">Opcional — falta GOOGLE_MAPS_API_KEY</span>'}</td></tr>
-            ${st.features.mail ? `<tr><td>Mail</td><td>${k.smtp ? '<span class="pr-badge green">Conectado</span>' : '<span class="pr-badge gray">Sin conectar</span>'}</td></tr>` : ''}
-            <tr><td>Base de datos</td><td>${k.supabase ? '<span class="pr-badge green">Supabase</span>' : '<span class="pr-badge orange">Local (prueba)</span>'}</td></tr>
-          </tbody></table>
-          <details class="pr-details"><summary>Cómo sacar la clave de Google Maps</summary><ol class="pr-steps sm">
-            <li>Entrá a console.cloud.google.com y creá un proyecto.</li><li>APIs y servicios → Biblioteca → activá <b>Places API (New)</b>.</li>
-            <li>Credenciales → Crear credencial → Clave de API. Restringila a "Places API (New)".</li><li>Cargala en Vercel como <code>GOOGLE_MAPS_API_KEY</code> y redeployá.</li>
-            <li>Google pide una tarjeta para activar la facturación, pero trae una cuota gratis por mes. Sin clave, OpenStreetMap funciona gratis igual.</li></ol></details>
-          <details class="pr-details"><summary>Cómo sacar la clave de búsqueda web</summary><ol class="pr-steps sm">
-            <li><b>Brave Search</b> (recomendado): brave.com/search/api → plan gratis (2000 búsquedas por mes) → copiá la clave como <code>BRAVE_SEARCH_API_KEY</code>.</li>
-            <li>O <b>Serper</b> (resultados de Google): serper.dev → 2500 búsquedas gratis → <code>SERPER_API_KEY</code>.</li></ol></details>
-          <p class="pr-muted sm">Las claves se cargan en Vercel → Settings → Environment Variables. Nunca se guardan en el código.</p>
-        </div>
-        ${form('links')}
-        <div class="pr-card"><h3>Registro</h3><div id="pr-log" class="pr-log sm">${loadingHTML('Trayendo el registro…')}</div>
-          <div class="pr-row"><button class="pr-btn ghost sm" id="t-clear">Vaciar cola de tareas</button><button class="pr-btn ghost sm" id="c-reload">Recargar catálogo</button></div></div>
-      </div>
-    </div>`;
+    <div class="pr-seg" id="aj-tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${tab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+    ${tab === 'camp' ? `${heroHTML()}<div id="camp-steps">${skel('rows')}</div>` : ''}
+    ${tab === 'datos' ? `<div class="pr-card pr-narrow"><h3>Datos de tu negocio</h3>${form('negocio')}</div>` : ''}
+    ${tab === 'adv' ? `<p class="pr-note">Esta parte es opcional: ya viene configurada. Tocala solo si querés afinar algo.</p>
+      ${fold('recol', 'Buscar empresas nuevas solo', h.activo ? 'Prendido' : 'Apagado', `
+        <div class="pr-switch-row"><label class="pr-switch"><input type="checkbox" id="h-activo" ${h.activo ? 'checked' : ''} aria-label="Buscar empresas nuevas solo"><span></span></label>
+          <div class="sm">Cada 2 horas busca empresas, las analiza y las deja en Agenda → Sugeridos. No le escribe a nadie.</div></div>
+        <label class="pr-label">Qué busca</label><textarea class="pr-in" id="h-obj" rows="2">${esc(h.objetivo)}</textarea>
+        <label class="pr-label">Búsquedas en Google Maps</label>${chips('h-q', h.consultas, 'Agregar y Enter')}
+        <label class="pr-label">Palabras para OpenStreetMap</label>${chips('h-k', h.palabras, 'Agregar y Enter')}
+        <label class="pr-label">Provincias <span class="pr-muted">(ninguna marcada = va rotando por todas)</span></label>
+        <div class="pr-provs">${st.provincias.map(p => `<label class="pr-check"><input type="checkbox" class="h-z" value="${esc(p)}" ${(h.zonas || []).includes(p) ? 'checked' : ''}> ${esc(p)}</label>`).join('')}</div>
+        <div class="pr-form2"><label class="pr-label">Búsquedas por vuelta<input class="pr-in" type="number" id="h-pc" min="1" max="10" value="${h.por_ciclo}"></label>
+          <label class="pr-label">Resultados por búsqueda<input class="pr-in" type="number" id="h-max" min="5" max="60" value="${h.max_por_busqueda}"></label>
+          <label class="pr-label">Puntaje mínimo para sugerir<input class="pr-in" type="number" id="h-sc" min="30" max="95" value="${h.agenda_score}"></label></div>
+        <label class="pr-label">Dónde busca</label><div class="pr-row wrap" style="margin-top:4px">${src('google', 'Google Maps' + (k.google ? '' : ' (sin clave)'))}${src('web', 'Búsqueda web' + (k.web ? '' : ' (sin clave)'))}${src('datos', 'Datos abiertos')}${src('osm', 'OpenStreetMap')}</div>
+        <div class="pr-row wrap"><button class="pr-btn sm" id="h-save">Guardar</button><button class="pr-btn ghost sm" id="h-now">Buscar ahora</button></div>`)}
+      ${st.features.mail ? fold('mail', 'Detalles de los mails', `${e.seguimiento_dias ? `Segundo mail a los ${e.seguimiento_dias} días` : 'Sin segundo mail'}`, `
+        <div class="pr-form2"><label class="pr-label">Productos por mail<input class="pr-in" type="number" id="e-np" min="1" max="6" value="${e.productos_por_mail}"></label>
+          <label class="pr-label">Si no contesta, escribirle de nuevo a los… días (0 = nunca)<input class="pr-in" type="number" id="e-seg" min="0" max="30" value="${e.seguimiento_dias}"></label>
+          <label class="pr-label">Nombre de la campaña (para las estadísticas)<input class="pr-in" id="e-camp" value="${esc(e.campania)}"></label></div>
+        <label class="pr-check"><input type="checkbox" id="e-fotos" ${e.adjuntar_fotos ? 'checked' : ''}> Adjuntar las fotos de los productos</label>
+        <label class="pr-check"><input type="checkbox" id="e-simple" ${e.estilo === 'personal' ? 'checked' : ''}> Mandar solo texto, sin logo, fotos ni botones</label>
+        <p class="pr-muted sm">Si alguien contesta, el bot no le vuelve a escribir. Si pide BAJA, queda marcado para siempre.</p>
+        <div class="pr-row wrap"><button class="pr-btn sm" id="e-save">Guardar</button>${k.smtp ? '<button class="pr-btn ghost sm" id="m-replies">Revisar respuestas ahora</button>' : ''}</div>`) : ''}
+      ${fold('claves', 'Claves y conexiones', [!k.google && 'falta Google Maps', !k.web && 'falta búsqueda web'].filter(Boolean).join(', ') || 'Todo conectado', `
+        <table class="pr-table compact"><tbody>${keyRow('IA (Groq)', k.groq, 'Falta GROQ_API_KEY', 'red')}${st.features.mail ? keyRow('Mail', k.smtp, 'Falta SMTP_USER y SMTP_PASS', 'red') : ''}${keyRow('Base de datos', k.supabase, 'Local (prueba)', 'orange')}${keyRow('Google Maps', k.google, 'Opcional: GOOGLE_MAPS_API_KEY')}${keyRow('Búsqueda web', k.web, 'Opcional: BRAVE_SEARCH_API_KEY o SERPER_API_KEY')}</tbody></table>
+        <h4>Google Maps: la que más empresas trae</h4><ol class="pr-steps sm"><li>Entrá a console.cloud.google.com y creá un proyecto.</li><li>APIs y servicios → Biblioteca → activá <b>Places API (New)</b>.</li>
+          <li>Credenciales → Crear credencial → Clave de API. Restringila a "Places API (New)".</li><li>Cargala en Vercel como <code>GOOGLE_MAPS_API_KEY</code> y hacé Redeploy.</li><li>Google pide una tarjeta para activarla y tiene una cuota gratis por mes.</li></ol>
+        <h4>Búsqueda web</h4><ol class="pr-steps sm"><li><b>Brave Search</b>: brave.com/search/api → cargá la clave como <code>BRAVE_SEARCH_API_KEY</code>.</li><li>O <b>Serper</b> (resultados de Google): serper.dev → <code>SERPER_API_KEY</code>.</li></ol>`)}
+      ${fold('busq', 'Búsqueda manual', 'Lo que aparece escrito en Buscar', form('busqueda'))}
+      ${fold('links', 'Links de los mails', 'Sirven para contar los clicks', form('links'))}
+      ${fold('reg', 'Registro y mantenimiento', 'Qué hizo el sistema', `<div id="pr-log" class="pr-log sm">${loadingHTML('Trayendo el registro…')}</div><div class="pr-row wrap"><button class="pr-btn ghost sm" id="t-clear">Vaciar cola de tareas</button><button class="pr-btn ghost sm" id="c-reload">Recargar catálogo</button></div>`)}` : ''}`;
+  $$('#aj-tabs button').forEach(b => b.addEventListener('click', () => { S.ajTab = b.dataset.t; S.ajOpen = ''; rerender('ajustes'); }));
   $$('[data-save]').forEach(b => b.addEventListener('click', async () => {
     const sec = b.dataset.save, val = {};
     $$(`[data-sec="${sec}"]`).forEach(i => { val[i.dataset.k] = i.type === 'number' ? Number(i.value) : i.value; });
-    await api('settings_save', { section: sec, value: val }); toast('Guardado'); refreshStatus();
+    await api('settings_save', { section: sec, value: val, merge: true }); toast('Guardado'); refreshStatus();
   }));
-  if (st.features.mail) {
-    $('#e-score').addEventListener('input', ev => { $('#e-score-v').textContent = ev.target.value; });
-    const collect = () => ({
-      activo: $('#e-activo').checked, modo: (root.querySelector('[name="e-modo"]:checked') || {}).value || 'aprobar',
-      score_minimo: Number($('#e-score').value), max_por_dia: Number($('#e-max').value), intervalo_min: Number($('#e-int').value),
-      seguimiento_dias: Number($('#e-seg').value), hora_desde: Number($('#e-desde').value), hora_hasta: Number($('#e-hasta').value),
-      productos_por_mail: Number($('#e-np').value), campania: $('#e-camp').value.trim() || 'prospeccion',
-      dias: $$('.e-day:checked').map(i => Number(i.value)), adjuntar_fotos: $('#e-fotos').checked,
-    });
-    $('#e-activo').addEventListener('change', async ev => {
-      if (ev.target.checked) {
-        const v = collect();
-        const ok = await confirmBox('Activar envío automático', `Desde ahora se van a mandar mails <b>solos</b>: hasta <b>${v.max_por_dia} por día</b>, uno cada <b>${v.intervalo_min} min</b>, de ${v.hora_desde} a ${v.hora_hasta} h, en modo <b>${v.modo === 'auto' ? 'automático total' : 'solo aprobados'}</b>.${k.smtp ? '' : '<br><br>Ojo: el mail todavía no está conectado, así que no va a mandar nada hasta que lo conectes.'}`, 'Activar');
-        if (!ok) { ev.target.checked = false; return; }
-      }
-      $('#e-activo-l').textContent = ev.target.checked ? 'Activado' : 'Apagado';
-      await api('settings_save', { section: 'envio', value: collect() });
-      toast(ev.target.checked ? 'Envío automático ACTIVADO' : 'Envío automático apagado'); refreshStatus();
-    });
-    $('#e-save').addEventListener('click', async () => { await api('settings_save', { section: 'envio', value: collect() }); toast('Guardado'); refreshStatus(); });
-    $('#e-step').addEventListener('click', async () => { const r = await api('autopilot_run'); toast(r.accion === 'enviado' ? 'Se envió un mail' : (r.motivo || r.accion)); refreshStatus(); });
-    const mt = $('#m-test'); mt && mt.addEventListener('click', async () => { const r = await api('mail_test'); toast(r.msg, r.ok ? '' : 'err'); });
-    const mr = $('#m-replies'); mr && mr.addEventListener('click', async () => { const r = await api('check_replies'); toast(`Revisado: ${r.nuevas || 0} respuestas nuevas`); });
-  }
+  if (tab === 'camp') { if (CAMP.d) { drawHero(); drawSteps(); } await loadCamp(); if (!CAMP.d) throw new Error('no pude consultar el estado de la campaña'); return; }
+  if (tab !== 'adv') return;
+  if (S.ajOpen) $('#f-' + S.ajOpen).scrollIntoView({ block: 'start' });
+  const es = $('#e-save'); es && es.addEventListener('click', () => saveCamp({ productos_por_mail: Number($('#e-np').value), seguimiento_dias: Number($('#e-seg').value), campania: $('#e-camp').value.trim() || 'prospeccion', adjuntar_fotos: $('#e-fotos').checked, estilo: $('#e-simple').checked ? 'personal' : 'diseno' }));
+  const mr = $('#m-replies'); mr && mr.addEventListener('click', async () => { const r = await api('check_replies'); toast(`Revisado: ${r.nuevas || 0} respuestas nuevas`); });
   bindChips('h-q'); bindChips('h-k');
   const hCollect = () => ({ activo: $('#h-activo').checked, objetivo: $('#h-obj').value.trim(), consultas: chipValues('h-q'), palabras: chipValues('h-k'),
     zonas: $$('.h-z:checked').map(i => i.value), por_ciclo: Number($('#h-pc').value), max_por_busqueda: Number($('#h-max').value),
     agenda_score: Number($('#h-sc').value), fuentes: $$('.h-src:checked').map(i => i.value) });
-  $('#h-save').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast('Recolección guardada'); rerender('ajustes'); });
-  $('#h-activo').addEventListener('change', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast($('#h-activo').checked ? 'Recolección prendida' : 'Recolección apagada'); });
-  $('#h-now').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); const r = await api('harvest_now'); toast(r.busquedas ? `${r.busquedas} búsquedas en marcha` : r.motivo); if (r.busquedas) runQueue(); });
+  const hSave = () => api('settings_save', { section: 'recoleccion', value: hCollect(), merge: true });
+  $('#h-save').addEventListener('click', async () => { await hSave(); toast('Guardado'); });
+  $('#h-activo').addEventListener('change', async ev => { const on = ev.target.checked; await hSave(); toast(on ? 'Va a buscar empresas solo' : 'Ya no busca empresas solo'); });
+  $('#h-now').addEventListener('click', async () => { await hSave(); const r = await api('harvest_now'); toast(r.busquedas ? `${r.busquedas} búsquedas en marcha` : r.motivo); if (r.busquedas) runQueue(); });
   $('#t-clear').addEventListener('click', async () => { if (await confirmBox('Vaciar cola', 'Se cancelan las búsquedas y análisis pendientes.', 'Vaciar', true)) { await api('tasks_clear'); Q.stop = true; Q.paused = false; $('#pr-queue').hidden = true; toast('Cola vacía'); } });
   $('#c-reload').addEventListener('click', async () => { await loadProducts(true); toast(`Catálogo: ${S.products.length} productos`); });
   const lg = await api('log', {}, true);
@@ -1593,3 +1700,4 @@ VIEWS.ajustes = async () => {
 
 // ---------------------------------------------------------------- arranque
 go('inicio');
+refreshStatus().then(st => { if (st.features.mail) { $('#pr-botchip').addEventListener('click', () => campAction('ajustes')); campLoop(); } }).catch(() => {});

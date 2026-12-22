@@ -35,6 +35,7 @@ SUPABASE_SERVICE_KEY = env("SUPABASE_SERVICE_ROLE_KEY") or env("SUPABASE_SECRET_
 PANEL_PIN = env("PANEL_PIN")
 SESSION_SECRET = env("SESSION_SECRET")
 CRON_SECRET = env("CRON_SECRET")
+REPO = "/".join(x for x in (env("VERCEL_GIT_REPO_OWNER"), env("VERCEL_GIT_REPO_SLUG")) if x)  # Vercel los completa solo
 PIN_MAX_TRIES = 3           # por dispositivo
 PIN_WINDOW_H = 4            # horas
 PIN_IP_MAX_TRIES = 10       # respaldo anti-bypass (alguien que borra el id del dispositivo)
@@ -120,12 +121,12 @@ DEFAULT_SETTINGS = {
         "modo": "aprobar",          # aprobar = solo manda lo que aprobaste | auto = arma y manda solo
         "score_minimo": 60,
         "max_por_dia": 25,
-        "intervalo_min": 12,
         "hora_desde": 9,
         "hora_hasta": 18,
         "dias": [0, 1, 2, 3, 4],    # 0 = lunes
         "seguimiento_dias": 5,      # 0 = sin seguimiento
         "campania": "prospeccion",
+        "estilo": "diseno",         # diseno = logo, fotos y botones | personal = solo texto corto
         "adjuntar_fotos": True,
         "productos_por_mail": 3,
     },

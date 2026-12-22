@@ -14,8 +14,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import emailbuild, http, store
-from .config import (IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
+from . import emailbuild, http, ritmo, store
+from .config import (CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
 MAX_INLINE_BYTES = 450_000   # fotos más pesadas van por link en vez de adjuntas
@@ -136,7 +136,7 @@ def send_email(email_id, s, test_to=None):
     except Exception as e:
         store.update_id("pr_emails", em["id"], {"status": "error", "error": str(e)[:300]})
         raise
-    store.update_id("pr_emails", em["id"], {"status": "enviado", "sent_at": store.now_iso(), "to_addr": to, "message_id": msg["Message-ID"]})
+    store.update_id("pr_emails", em["id"], {"status": "enviado", "sent_at": store.now_iso(), "to_addr": to, "message_id": msg["Message-ID"], "error": None})
     store.update_id("pr_leads", lead["id"], {"status": "contactado", "contacted_at": store.now_iso(),
                                              "agenda": "contactado" if lead.get("agenda") != "no" else "no"})
     store.log("Mail enviado a %s (%s)" % (lead["name"], to))
@@ -237,51 +237,160 @@ def check_replies(days=10):
 
 
 # =========================================================================== piloto automático
-def autopilot_step(s):
-    e = s["envio"]
-    if not e.get("activo"):
-        return {"accion": "nada", "motivo": "Envío automático apagado"}
-    if not configured():
-        return {"accion": "nada", "motivo": "Mail sin conectar"}
-    ln = store.local_now()
-    if ln.weekday() not in (e.get("dias") or []) or not (int(e["hora_desde"]) <= ln.hour < int(e["hora_hasta"])):
-        return {"accion": "nada", "motivo": "Fuera del horario configurado"}
-    sent_today = store.count("pr_emails", [("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())])
-    if sent_today >= int(e["max_por_dia"]):
-        return {"accion": "nada", "motivo": "Tope diario alcanzado (%s)" % sent_today}
-    last = store.select("pr_emails", [("status", "eq", "enviado")], order="sent_at", desc=True, limit=1)
-    if last and last[0].get("sent_at") and store.parse_iso(last[0]["sent_at"]) > store.parse_iso(store.ago_iso(minutes=int(e["intervalo_min"]))):
-        return {"accion": "nada", "motivo": "Esperando el intervalo entre mails"}
+def _is_target(r):
+    """Afuera: las descartadas, el simulador y los contactos del celular (a esos les escribís vos)."""
+    return bool(r.get("email")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
 
+
+def _gate(s, r=None):
+    """¿Puede salir un mail ahora? -> (listo | espera | descansa | trabado, por qué, próximo momento en UTC)"""
+    r = r or ritmo.hoy(s)
+    nxt = ritmo.to_utc(r["proximo"]) if r["proximo"] else None
+    if not r["ok"]:
+        return "trabado", "No hay días u horario elegidos", None
+    if ritmo.turno(r):
+        return "listo", "", None
+    if r["proximo"] and r["proximo"].date() == r["ahora"].date():
+        if not r["enviados"] and r["ahora"].hour < int(s["envio"]["hora_desde"]):
+            return "descansa", "Está fuera de horario", nxt
+        return "espera", "Espera al próximo turno del plan de hoy", nxt
+    return "descansa", "Terminó por hoy" if r["turnos"] else "Hoy no trabaja", nxt
+
+
+def _health(s):
+    """Una vez por hora mira los rebotes. Si son muchos, frena la campaña: insistir es lo que arruina una cuenta."""
+    last = store.get_kv("salud_mail")
+    if last and store.parse_iso(last) > store.parse_iso(store.ago_iso(minutes=60)):
+        return
+    store.set_kv("salud_mail", store.now_iso())
+    rep = delivery_report(days=4)
+    bad = {x["to"]: x["error"] for x in rep if x["error"]}
+    for to, why in bad.items():
+        store.update("pr_emails", [("to_addr", "eq", to), ("status", "eq", "enviado")], {"error": "Rebotó: " + why})
+        store.update("pr_leads", [("email", "eq", to)], {"last_error": "El mail rebotó: " + why})
+    if len(bad) >= 2 and len(bad) / len({x["to"] for x in rep}) >= 0.15:
+        store.set_kv("campania_frenada", "Rebotaron %s mails de los últimos %s." % (len(bad), len({x["to"] for x in rep})))
+        store.log("Campaña frenada sola: demasiados rebotes", "error")
+
+
+def campaign_state(s):
+    """Todo lo que la pantalla de campaña necesita para contar, en criollo, qué está haciendo el bot."""
+    e = s["envio"]
     auto = e.get("modo") == "auto"
-    # 1) Seguimientos de los que no respondieron
+    cnt = lambda st, *w: (lambda: store.count("pr_emails", [("status", "eq", st), *w]))
+    d = store.parallel(
+        clientes=lambda: store.select("pr_leads", [("tipo", "eq", "cliente"), ("do_not_contact", "eq", False)], order="score", desc=True, limit=1000,
+                                      cols="id,email,phone,agenda,source,score,status"),
+        aprobados=cnt("aprobado"), borradores=cnt("borrador"),
+        ultimos=lambda: store.select("pr_emails", [("status", "eq", "enviado")], order="sent_at", desc=True, limit=3, cols="id,lead_id,to_addr,sent_at"),
+        cron=lambda: store.get_kv("ultimo_cron"), ritmo=lambda: ritmo.hoy(s), freno=lambda: store.get_kv("campania_frenada"))
+    r = d["ritmo"]
+    cli = [r for r in d["clientes"] if r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")]
+    ready = [r["score"] or 0 for r in cli if _is_target(r) and r["status"] == "analizado"]
+    minimo = int(e["score_minimo"])
+    listas = {str(n): sum(x >= n for x in ready) for n in {45, 60, 75, minimo}}
+    names = {r["id"]: r["name"] for r in store.select("pr_leads", [("id", "in", [u["lead_id"] for u in d["ultimos"]])], cols="id,name")} if d["ultimos"] else {}
+    at = (d["cron"] or {}).get("at")
+    out = {"activo": bool(e.get("activo")), "modo": "auto" if auto else "aprobar", "hoy": len(r["enviados"]), "tope": len(r["turnos"]) or r["cupo"],
+           "subiendo": r["cupo"] < int(e["max_por_dia"]), "max": int(e["max_por_dia"]), "frenada": bool(d["freno"]),
+           "plan": {"turnos": [t.hour * 60 + t.minute for t in r["turnos"]], "enviados": [t.hour * 60 + t.minute for t in r["enviados"]],
+                    "ahora": r["ahora"].hour * 60 + r["ahora"].minute, "desde": int(e["hora_desde"]), "hasta": int(e["hora_hasta"])},
+           "clientes": len(cli), "con_mail": sum(bool(r.get("email")) for r in cli),
+           "solo_tel": sum(bool(r.get("phone")) and not r.get("email") for r in cli),
+           "listas": listas, "score": minimo, "aprobados": d["aprobados"], "borradores": d["borradores"], "proximo": None,
+           "ultimos": [{"name": names.get(u["lead_id"], u["to_addr"]), "at": u["sent_at"]} for u in d["ultimos"]],
+           "motor": {"at": at, "ok": bool(at) and store.parse_iso(at) > store.parse_iso(store.ago_iso(hours=5)), "clave": bool(CRON_SECRET), "repo": REPO}}
+    n = listas[str(minimo)]
+    est, why, nxt = _gate(s, r)
+
+    def say(estado, titulo, detalle, proximo=None):
+        return dict(out, estado=estado, titulo=titulo, detalle=detalle, proximo=proximo)
+    if not out["activo"]:
+        return say("dormido", "El bot está dormido", "No se manda ningún mail solo. Elegí las opciones de abajo y prendelo cuando quieras.")
+    if not configured():
+        return say("trabado", "El bot no puede trabajar", "Falta conectar tu mail.")
+    if d["freno"]:
+        return say("trabado", "El bot se frenó solo", d["freno"] + " Seguir así puede hacer que Gmail te bloquee: mirá en Mails cuáles rebotaron.")
+    if not d["aprobados"] and not (auto and n):
+        if not auto and d["borradores"]:
+            return say("espera", "El bot te está esperando", "Hay %s mail%s escrito%s para que revises. Los que apruebes salen solos." % (
+                (d["borradores"],) + (("s", "s") if d["borradores"] != 1 else ("", ""))))
+        if not n:
+            return say("busca", "El bot no tiene a quién escribirle", "Ya les escribió a todas las que cumplen. Cuando aparezcan nuevas, sigue solo." if d["ultimos"]
+                       else "Ninguna empresa con mail llega al puntaje que elegiste.")
+        return say("trabaja", "El bot está escribiendo", "Arma los mails y los deja en Para revisar. No manda nada hasta que los apruebes.")
+    if est in ("trabado", "descansa"):
+        return say(est, "El bot no puede trabajar" if est == "trabado" else "El bot está descansando", why + ".", nxt)
+    return say("trabaja", "El bot está trabajando", "Escribe cada mail distinto y lo manda a una hora sorteada.", nxt)
+
+
+def _prepare(s, auto):
+    """Deja mails listos: en automático, uno aprobado por adelantado; si revisás vos, hasta 10 borradores esperándote."""
+    e = s["envio"]
     dias = int(e.get("seguimiento_dias") or 0)
     if dias > 0:
         due = store.select("pr_leads", [("status", "eq", "contactado"), ("contacted_at", "lte", store.ago_iso(days=dias)),
                                         ("do_not_contact", "eq", False)], order="contacted_at", limit=5)
         for lead in due:
-            if store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "seguimiento")]) == 0:
+            # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
+            if store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "inicial"), ("status", "eq", "enviado"), ("error", "is", None)]) and \
+                    store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "seguimiento")]) == 0:
                 d = emailbuild.make_draft(lead, "seguimiento", s)
                 store.update_id("pr_emails", d["id"], {"status": "aprobado" if auto else "borrador"})
-                store.update_id("pr_leads", lead["id"], {"status": "contactado"})
                 break
-    # 2) En modo automático, preparar el próximo mail para la mejor empresa sin contactar
-    if auto and store.count("pr_emails", [("status", "eq", "aprobado")]) == 0:
-        cands = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(e["score_minimo"])),
-                                          ("status", "eq", "analizado"), ("do_not_contact", "eq", False)],
-                             order="score", desc=True, limit=10)
-        for lead in cands:
-            if lead.get("email"):
-                d = emailbuild.make_draft(lead, "inicial", s)
-                store.update_id("pr_emails", d["id"], {"status": "aprobado"})
-                break
-    # 3) Mandar el aprobado más viejo
+    waiting = store.count("pr_emails", [("status", "eq", "aprobado" if auto else "borrador")])
+    if waiting >= (1 if auto else min(10, int(e["max_por_dia"]))):
+        return
+    cands = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(e["score_minimo"])), ("status", "eq", "analizado"),
+                                      ("do_not_contact", "eq", False), ("email", "neq", "")], order="score", desc=True, limit=40)
+    for lead in filter(_is_target, cands):
+        if store.count("pr_emails", [("to_addr", "eq", lead["email"]), ("status", "eq", "enviado")]):
+            store.update_id("pr_leads", lead["id"], {"status": "contactado"})  # misma casilla que otra empresa ya contactada
+            continue
+        if not store.update("pr_leads", [("id", "eq", lead["id"]), ("status", "eq", "analizado")], {"status": "borrador"}):
+            continue  # la tomó otra pestaña
+        try:
+            d = emailbuild.make_draft(lead, "inicial", s)
+        except Exception:
+            store.update_id("pr_leads", lead["id"], {"status": "analizado"})
+            raise
+        if auto:
+            store.update_id("pr_emails", d["id"], {"status": "aprobado"})
+        return
+
+
+def autopilot_step(s):
+    """Un paso de la campaña: deja un mail preparado y, si toca, manda UNO."""
+    e = s["envio"]
+    if not e.get("activo"):
+        return {"accion": "nada", "motivo": "Envío automático apagado"}
+    if not configured():
+        return {"accion": "nada", "motivo": "Mail sin conectar"}
+    try:
+        _prepare(s, e.get("modo") == "auto")
+    except Exception as ex:  # sin cupo de IA igual tienen que salir los ya aprobados
+        store.log("Campaña: no se pudo escribir un mail (%s)" % str(ex)[:150], "warn")
+    try:
+        _health(s)
+    except Exception as ex:
+        store.log("Campaña: no se pudieron revisar los rebotes (%s)" % str(ex)[:120], "warn")
+    if store.get_kv("campania_frenada"):
+        return {"accion": "nada", "motivo": "Frenada por rebotes"}
+    est, why, _ = _gate(s)
+    if est != "listo":
+        return {"accion": "nada", "motivo": why}
     nxt = store.select("pr_emails", [("status", "eq", "aprobado")], order="created_at", limit=1)
     if not nxt:
         return {"accion": "nada", "motivo": "No hay mails aprobados para enviar"}
+    em = nxt[0]
+    # Se reserva antes de mandarlo: si hay dos pestañas abiertas o se corta en el medio, nunca sale dos veces.
+    if not store.update("pr_emails", [("id", "eq", em["id"]), ("status", "eq", "aprobado")],
+                        {"status": "error", "error": "Se cortó mientras se enviaba. Fijate en Enviados de tu Gmail antes de reintentar."}):
+        return {"accion": "nada", "motivo": "Lo está mandando otra pestaña"}
     try:
-        send_email(nxt[0]["id"], s)
-        return {"accion": "enviado", "email_id": nxt[0]["id"]}
+        send_email(em["id"], s)
+        lead = store.one("pr_leads", [("id", "eq", em["lead_id"])]) or {}
+        return {"accion": "enviado", "email_id": em["id"], "a": lead.get("name") or em.get("to_addr")}
     except Exception as ex:
-        store.log("Piloto: error enviando #%s: %s" % (nxt[0]["id"], ex), "error")
+        store.log("Campaña: error enviando #%s: %s" % (em["id"], ex), "error")
         return {"accion": "error", "motivo": str(ex)[:200]}

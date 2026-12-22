@@ -9,6 +9,7 @@ import re
 import sqlite3
 import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import http
@@ -295,6 +296,15 @@ def update_id(table, id_, fields):
 
 def delete(table, where):
     db().delete(table, where)
+
+
+def parallel(**jobs):
+    """Corre varias consultas a la vez y devuelve {nombre: resultado}: la pantalla espera la más lenta, no la suma."""
+    if mode() == "local":
+        return {k: f() for k, f in jobs.items()}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        futs = {k: ex.submit(f) for k, f in jobs.items()}
+        return {k: f.result() for k, f in futs.items()}
 
 
 def log(msg, level="info"):

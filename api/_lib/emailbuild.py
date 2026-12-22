@@ -22,7 +22,7 @@ def make_links(lead, product_ids, wa_text, s, campaign):
 def make_draft(lead, kind, s):
     """Crea un borrador con la IA. No envía nada."""
     analysis = lead.get("analysis") or {}
-    n = int(s["envio"].get("productos_por_mail") or 3)
+    n = 1 if s["envio"].get("estilo") == "personal" else int(s["envio"].get("productos_por_mail") or 3)
     ids = (analysis.get("productos") or [])[:n]
     prods = catalog.by_ids(ids)
     out = ai.write_email(lead, analysis, prods, kind, s)
@@ -40,8 +40,29 @@ def _p(text):
     return "".join('<p style="margin:0 0 14px;line-height:1.55">%s</p>' % htmllib.escape(x).replace("\n", "<br>") for x in paras)
 
 
+def _render_personal(lead, em, s):
+    """Como lo escribiría una persona: texto, a lo sumo el link del producto, la firma y cómo pedir que no escriban más."""
+    n = s["negocio"]
+    prods = catalog.by_ids(em.get("products") or [])
+    links = make_links(lead, [p["id"] for p in prods], em.get("wa_text"), s, em.get("campaign"))
+    firma = n.get("firma") or n["nombre"]
+    baja = 'Si prefieren que no les escribamos más, respondan "baja" y listo.'
+    url = lambda p: links["productos"][str(p["id"])]
+    intro = "Se los dejo acá para que lo vean:" if len(prods) == 1 else "Les dejo los links:"
+    items = "<br>".join('<a href="%s">%s</a>' % (url(p), htmllib.escape(p["name"])) for p in prods)
+    html = """<!DOCTYPE html><html><body><div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;max-width:620px">%s%s%s
+<p style="margin:18px 0 0;font-size:12px;color:#777">%s</p></div></body></html>""" % (
+        _p(em.get("body")), '<p style="margin:0 0 14px;line-height:1.55">%s<br>%s</p>' % (intro, items) if prods else "",
+        _p(firma), htmllib.escape(baja))
+    text = "\n\n".join(x for x in (em.get("body") or "", intro + "\n" + "\n".join("%s: %s" % (p["name"], url(p)) for p in prods) if prods else "",
+                                   firma, baja) if x)
+    return html, text, links
+
+
 def render(lead, em, s, cid_for=None):
     """Devuelve (html, texto, links). cid_for(url) -> 'cid:...' para fotos adjuntas; None = fotos por URL."""
+    if (em.get("estilo") or s["envio"].get("estilo")) == "personal":
+        return _render_personal(lead, em, s)
     n = s["negocio"]
     color = n.get("color") or "#F47B20"
     prods = catalog.by_ids(em.get("products") or [])

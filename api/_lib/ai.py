@@ -1,9 +1,10 @@
 """IA con Groq: sugerir búsquedas, analizar empresas, escribir mails e informe de competencia."""
 import json
+import random
 import re
 import time
 
-from . import catalog, http
+from . import catalog, http, store
 from .config import GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -167,11 +168,57 @@ def clean_analysis(a):
     return a
 
 
+VARIANTES = {
+    "saludo": ["Hola, equipo de {n}", "Buen día, gente de {n}", "Hola, ¿cómo andan?", "Hola a todos en {n}", "Buenas, ¿cómo están?"],
+    "arranque": ["con una pregunta concreta sobre su trabajo", "contando en una oración por qué les escribís a ellos", "por el problema que resuelve el producto",
+                 "presentándote en media oración y yendo al grano", "por el producto y para qué lo usan otros del mismo rubro", "por lo que más les puede convenir de comprarle a un importador directo"],
+    "largo": ["muy corto: entre 35 y 55 palabras, 1 o 2 párrafos", "corto: entre 60 y 85 palabras, 2 párrafos", "medio: entre 90 y 125 palabras, 3 párrafos"],
+    "cierre": ["con una pregunta fácil de contestar en una línea", "ofreciendo pasar precios mayoristas si responden", "invitando a escribirnos por WhatsApp",
+               "preguntando quién se ocupa de las compras", "dejando la puerta abierta, sin pedir nada concreto"],
+    "asunto": ["una pregunta corta", "el producto y para qué les sirve", "que nombre a la empresa o a su rubro", "simple y bien concreto, como entre conocidos", "que cuente el beneficio principal sin exagerar"],
+}
+
+
+def _trigramas(t):
+    w = re.findall(r"\w+", (t or "").lower())
+    return {tuple(w[i:i + 3]) for i in range(len(w) - 2)}
+
+
+def parecido(a, b):
+    """0 = nada que ver, 1 = el mismo texto (qué parte de las frases de 3 palabras se repite)."""
+    a, b = _trigramas(a), _trigramas(b)
+    return len(a & b) / min(len(a), len(b)) if a and b else 0.0
+
+
 def write_email(lead, analysis, products, kind, s):
+    """Escribe con una combinación sorteada de saludo, arranque, largo, cierre y asunto. Si igual sale parecido a uno
+    de los últimos 25, lo escribe de nuevo con otra combinación."""
+    recent = store.select("pr_emails", [], order="id", desc=True, limit=25, cols="id,subject,body")
+    best = None
+    for _ in range(2):
+        out = _write_once(lead, analysis, products, kind, s, recent)
+        out["parecido"] = max([parecido(out["body"], r.get("body")) for r in recent] or [0.0])
+        if best is None or out["parecido"] < best["parecido"]:
+            best = out
+        if best["parecido"] <= 0.25:
+            break
+    return best
+
+
+def _write_once(lead, analysis, products, kind, s, recent):
     n = s["negocio"]
     system = ("Escribís mails comerciales B2B en tono %s. Cortos, humanos, concretos, sin emojis ni frases de marketing vacías. "
               "Respondé SOLO JSON." % n.get("tono", "cercano y profesional"))
     prods = "\n".join("- %s: %s" % (p["name"], p.get("short") or p.get("categoria")) for p in products)
+    v = {k: random.choice(x) for k, x in VARIANTES.items()}
+    usados = "; ".join('"%s…"' % " ".join((r.get("body") or "").split()[:12]) for r in recent[:6])
+    asuntos = "; ".join('"%s"' % (r.get("subject") or "") for r in recent[:8])
+    estilo = """Saludo: "%s", sin inventar el nombre de una persona.
+- Arrancá %s.
+- Largo %s.
+- Cerrá %s.
+- Asunto: %s.%s""" % (v["saludo"].format(n=lead["name"]), v["arranque"], v["largo"], v["cierre"], v["asunto"],
+                       "\n- No repitas frases ni asuntos de los últimos mails. Asuntos usados: %s. Comienzos usados: %s" % (asuntos, usados) if recent else "")
     extra = ("Es un SEGUIMIENTO: no respondieron el primer mail. Muy breve (3-4 oraciones), sin insistir de más."
              if kind == "seguimiento" else "Es el PRIMER contacto.")
     user = """Mail de %s para %s (%s). %s
@@ -183,18 +230,38 @@ Productos que se muestran debajo del texto con foto y link (NO pongas links vos)
 %s
 
 Reglas:
-- Saludo sin nombre de persona: "Hola, equipo de %s" o parecido.
-- 2 o 3 párrafos cortos. Explicá por qué esos productos les sirven a ELLOS.
-- Cerrá invitando a escribirnos por WhatsApp o responder el mail para precios mayoristas.
+- %s
+- Explicá por qué esos productos les sirven a ELLOS.
 - No firmes. No inventes precios, descuentos, stock ni plazos de envío.
 - Tratalos de "ustedes" en tono rioplatense (escríbannos, cuéntennos), nunca de usted.
 
-JSON: {"asunto": "máx 60 caracteres, concreto",
+JSON: {"asunto": "máx 60 caracteres",
        "cuerpo": "texto del mail, párrafos separados por una línea en blanco",
        "wa_texto": "mensaje corto que ELLOS nos mandarían por WhatsApp al tocar el botón, en primera persona, con el nombre de su empresa y los productos"}""" % (
         n["nombre"], lead["name"], lead.get("city") or lead.get("province") or "Argentina", extra, n["descripcion"],
-        analysis.get("resumen", ""), analysis.get("rubro", lead.get("types") or ""), analysis.get("angulo", ""), prods, lead["name"])
-    out = _json(system, user, temperature=0.6, max_tokens=1200)
+        analysis.get("resumen", ""), analysis.get("rubro", lead.get("types") or ""), analysis.get("angulo", ""), prods, estilo)
+    if s["envio"].get("estilo") == "personal":
+        user = """Escribí un mail de %s para %s (%s), como lo escribiría a mano alguien del equipo. %s
+
+Nosotros: %s
+Ellos: %s Rubro: %s
+Producto del que hablar (el link va aparte, NO lo pongas):
+%s
+
+Reglas:
+- %s
+- Nada de listas, mayúsculas, signos de exclamación ni negritas.
+- Nada de frases hechas: "espero que se encuentren bien", "me pongo en contacto", "líderes", "soluciones", "optimizar", "potenciar", "calidad y confianza".
+- Hablá en plural por %s ("traemos", "tenemos"). No inventes nombres de personas, visitas, charlas previas ni conocidos en común.
+- No inventes precios, descuentos, stock, plazos ni datos sobre ellos que no estén acá.
+- Tratalos de "ustedes" en tono rioplatense. No firmes.
+
+JSON: {"asunto": "3 a 6 palabras, como un asunto normal entre personas, sin gancho publicitario ni el nombre completo del producto",
+       "cuerpo": "saludo corto en su línea y después el texto, párrafos separados por una línea en blanco",
+       "wa_texto": ""}""" % (n["nombre"], lead["name"], lead.get("city") or lead.get("province") or "Argentina", extra, n["descripcion"],
+                             analysis.get("resumen", ""), analysis.get("rubro", lead.get("types") or ""), prods or "- (contá en general qué traemos para su rubro)",
+                             estilo, n["nombre"])
+    out = _json(system, user, temperature=0.9, max_tokens=1200)
     return {
         "subject": (out.get("asunto") or "%s para %s" % (n["nombre"], lead["name"]))[:90],
         "body": (out.get("cuerpo") or "").strip(),
