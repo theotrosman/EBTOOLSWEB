@@ -191,7 +191,7 @@ class NoEncaja(Exception):
 FOLLETO = re.compile(r"\b(?:ideal(?:es)? para|(?:les |le )?permit\w+|optimiz\w+|eficien\w+|soluci[oó]n\w*|sin complicaciones|cadena de suministro|se traduce\w*|experiencia|esencial\w*|fundamental\w*|es clave|"
                      r"diseñad[oa]s? para|pensad[oa]s? para|de (?:manera|forma) \w+|agiliz\w+|consistencia|acabado|a (?:su )?disposici[oó]n|no dud\w+|sin compromisos?|creemos que|potenci\w+|integr(?:ar|arla|arlas|ación)|"
                      r"alta calidad|profesional\w*|l[ií]der\w*|variedad|amplia gama|reduc\w+|mejor(?:ar|ando|a) (?:la|el|su|los|las)|simplific\w+|facilit\w+|colaborar|nos complace|nos dirigimos|esperamos que|"
-                     r"importador(?:es)? directos?|herramientas industriales|productos? c[aá]rnicos|garantiz\w+|asegur\w+|apreciar[aá]n|valor agregado|necesidades)\b", re.I)
+                     r"importador(?:es)? directos?|herramientas industriales|productos? c[aá]rnicos|garantiz\w+|asegur\w+|disponemos|contamos con|actualmente|brind\w+|ofrecemos|nuestr[oa]s? (?:equipos?|productos?|empresa)|m[eé]todo|equipamiento|cuentan con|proceso|procesos|apreciar[aá]n|valor agregado|necesidades)\b", re.I)
 
 
 def web_limpia(text, n=1300):
@@ -305,7 +305,7 @@ def write_email(lead, analysis, products, kind, s, estricto=False):
         out = _versiones(lead, plan, usa, fichas, kind, s, recent, estricto)
         todas += [dict(v, estilo_v=out["estilo_v"], wa_text=out["wa_text"]) for v in out["versiones"]]
         for v in todas:
-            v["nota"] = _puntaje(v, recent, kind)
+            v["nota"] = _puntaje(v, recent, kind) + (0 if kind == "seguimiento" or not plan["de_ellos"] or _los_nombra(v["body"], plan["de_ellos"]) else 4)
         todas.sort(key=lambda v: v["nota"])
         try:
             ok = _elegir(lead, analysis, usa, s, [v for v in todas if v["nota"] < 4 and "graves" not in v][:4], estricto)
@@ -321,6 +321,11 @@ def write_email(lead, analysis, products, kind, s, estricto=False):
     best = ok or todas[0]
     return {"subject": sin_tipeos(asunto_limpio(best["subject"], usa, lead, s["negocio"]["nombre"]), usa, lead), "body": sin_tipeos(best["body"], usa, lead), "wa_text": best["wa_text"],
             "estilo_v": best["estilo_v"], "productos": [p["id"] for p in usa], "revisado": bool(ok)}
+
+
+def _los_nombra(body, de_ellos):
+    raiz = lambda t: {w[:6] for w in re.findall(r"[a-záéíóúñü]{5,}", (t or "").lower())}
+    return bool(raiz(body) & raiz(de_ellos))
 
 
 def _puntaje(v, recent, kind):
@@ -450,6 +455,7 @@ Producto: %s
 
 Escribí 4 versiones distintas entre sí%s. Cada una:
 - Empieza con un saludo corto ("%s" u otro parecido), sin nombre de persona.
+- Nombra en pocas palabras lo que sabemos de ellos y lo engancha con el producto: que se note que no es un mail para cualquiera.
 - Dice qué hace el producto con un verbo simple y nada más. SOLO sabés del producto lo que figura arriba: no le agregues funciones, materiales ni ventajas.
 - Arranca %s y termina %s. Termina ahí: sin despedida, sin firma y sin nada después.
 - Largo %s, en 2 o 3 párrafos cortos.
