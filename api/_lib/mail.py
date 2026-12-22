@@ -65,6 +65,9 @@ def build_message(lead, em, s, to_addr=None):
             return url
         try:
             r = http.get(url, timeout=15, max_bytes=MAX_INLINE_BYTES + 1)
+            if len(r.body) > MAX_INLINE_BYTES and "/storage/v1/object/public/" in url:  # muy pesada: la misma foto, achicada
+                r = http.get(url.replace("/object/public/", "/render/image/public/") + "?width=360&resize=contain&quality=75",
+                             timeout=15, max_bytes=MAX_INLINE_BYTES + 1)
         except Exception:
             return url
         ctype = r.headers.get("content-type", "")
@@ -94,6 +97,15 @@ def build_message(lead, em, s, to_addr=None):
     msg["Message-ID"] = make_msgid(domain=SMTP_USER.split("@")[-1] or "mail.local")
     msg["List-Unsubscribe"] = "<mailto:%s?subject=BAJA>" % SMTP_USER
     return msg
+
+
+def send_custom(lead, em, s, to):
+    """Mail escrito a mano desde el panel. No toca la agenda ni cuenta para el envío automático."""
+    if not configured():
+        raise RuntimeError("Todavía no conectaste el mail (faltan SMTP_USER y SMTP_PASS en Vercel).")
+    with _smtp() as smtp:
+        for t in to:
+            smtp.send_message(build_message(lead, em, s, to_addr=t))
 
 
 def send_email(email_id, s, test_to=None):
@@ -133,6 +145,52 @@ def send_email(email_id, s, test_to=None):
 
 
 # =========================================================================== respuestas
+def _hdr(msg, name):
+    return " ".join(str(email.header.make_header(email.header.decode_header(msg.get(name, "")))).split())
+
+
+def delivery_report(days=2):
+    """Qué pasó con los últimos mails: cuáles figuran en Enviados y cuáles rebotaron (y por qué).
+    De la casilla solo mira los que mandó esta herramienta (llevan el aviso de BAJA) y los avisos de rebote a esas direcciones."""
+    if not configured():
+        raise RuntimeError("Todavía no conectaste el mail (faltan SMTP_USER y SMTP_PASS en Vercel).")
+    since = (store.local_now() - timedelta(days=days)).strftime("%d-%b-%Y")
+    sent, bounces = [], {}
+    m = imaplib.IMAP4_SSL(IMAP_HOST, 993, timeout=25)
+    try:
+        m.login(SMTP_USER, SMTP_PASS)
+        box = "Sent"
+        for line in m.list()[1] or []:
+            g = re.match(rb'\(([^)]*)\) (?:"[^"]*"|NIL) (.+)$', line or b"")
+            if g and b"\\Sent" in g.group(1):
+                box = g.group(2).decode("ascii", "ignore")
+        if m.select(box, readonly=True)[0] == "OK":
+            _, data = m.search(None, "SINCE", since, "HEADER", "List-Unsubscribe", "BAJA")
+            for i in (data[0] or b"").split()[-25:]:
+                _, parts = m.fetch(i, "(BODY.PEEK[HEADER.FIELDS (TO SUBJECT DATE)])")
+                msg = email.message_from_bytes(b"".join(p[1] for p in parts if isinstance(p, tuple)))
+                d = email.utils.parsedate_to_datetime(msg["Date"]) if msg.get("Date") else None
+                sent.append({"to": parseaddr(msg.get("To", ""))[1].lower(), "subject": _hdr(msg, "Subject"), "at": d.isoformat() if d else None})
+        mine = {x["to"] for x in sent}
+        if mine and m.select("INBOX", readonly=True)[0] == "OK":
+            _, data = m.search(None, "SINCE", since, "FROM", "mailer-daemon")
+            for i in (data[0] or b"").split()[-25:]:
+                _, parts = m.fetch(i, "(BODY.PEEK[]<0.20000>)")
+                raw = b"".join(p[1] for p in parts if isinstance(p, tuple)).decode("utf-8", "ignore")
+                who = re.search(r"(?:X-Failed-Recipients:|Final-Recipient:\s*rfc822;)\s*([^\s,;]+@[^\s,;]+)", raw, re.I)
+                why = re.search(r"Diagnostic-Code:\s*smtp;\s*((?:.+\r?\n)(?:[ \t]+.+\r?\n)*)", raw, re.I)
+                if who and who.group(1).lower() in mine:
+                    bounces[who.group(1).lower()] = " ".join((why.group(1) if why else "Rebotó, sin motivo informado").split())[:240]
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass
+    for x in sent:
+        x["error"] = bounces.get(x["to"])
+    return sent[::-1]
+
+
 def check_replies(days=10):
     if not configured():
         return {"checked": 0}

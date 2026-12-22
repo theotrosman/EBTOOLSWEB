@@ -81,11 +81,12 @@ def render(lead, em, s, cid_for=None):
  <tr><td style="padding:22px 28px 26px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#444;line-height:1.5">%s</td></tr>
 </table>
 <div style="max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#999;padding:14px 10px;line-height:1.5">
- Te escribimos porque tu empresa figura en directorios comerciales públicos. Si no querés recibir más mails, respondé con la palabra BAJA.
+ %sSi no querés recibir más mails, respondé con la palabra BAJA.
 </div>
 </td></tr></table></body></html>""" % (
         color, links["inicio"], n.get("logo") or "", htmllib.escape(n["nombre"]), _p(em.get("body")), "".join(cards),
-        links["whatsapp"], links["inicio"], color, firma)
+        links["whatsapp"], links["inicio"], color, firma,
+        "" if em.get("kind") == "libre" else "Te escribimos porque tu empresa figura en directorios comerciales públicos. ")
     text = "%s\n\n%s\n\nConsultanos por WhatsApp: %s\nCatálogo: %s\n\n%s\n\n--\nSi no querés recibir más mails, respondé BAJA." % (
         em.get("body") or "",
         "\n".join("• %s: %s" % (p["name"], links["productos"][str(p["id"])]) for p in prods),

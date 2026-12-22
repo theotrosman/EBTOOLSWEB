@@ -406,3 +406,4 @@ a.pr-prod:hover{border-color:var(--k)}
 @keyframes pr-slide{from{left:-40%}to{left:100%}}
 @keyframes pr-shine{from{background-position:100% 0}to{background-position:-50% 0}}
 @media(prefers-reduced-motion:reduce){.pr-sk{animation:none}.pr-topbar i{animation-duration:3s}}
+.pr-link{background:none;border:none;padding:0;font:inherit;font-weight:700;color:#1f6fd1;text-decoration:underline;cursor:pointer}

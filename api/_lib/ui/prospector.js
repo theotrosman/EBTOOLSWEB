@@ -38,7 +38,7 @@ const ACT = {
   suggest: 'La IA está pensando las búsquedas', draft_now: 'La IA está escribiendo el mail', email_regen: 'La IA está reescribiendo el mail',
   analyze_now: 'La IA está analizando la empresa', report: 'La IA está armando el informe', sim_generate: 'La IA está armando la prueba',
   sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
-  email_test: 'Enviando la prueba', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
+  email_test: 'Enviando la prueba', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
   autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
   leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
   email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
@@ -67,11 +67,20 @@ function paintWork() {
   $('#pr-work-s').textContent = sec < 15 ? `${sec} s` : `${sec} s · sigue trabajando, puede tardar hasta un minuto`;
   W.timer = setTimeout(paintWork, ms < 700 ? 710 - ms : 1000 - (ms % 1000) + 5);
 }
+// Datos que pide una sección para dibujarse. Si mientras tanto se pasó a otra, la respuesta se descarta:
+// antes la sección vieja terminaba de cargar y pisaba a la nueva.
+const READS = new Set(['stats', 'emails', 'competitors', 'searches', 'sim_history', 'log', 'leads', 'board']);
+const still = nav => (nav === S.nav ? undefined : new Promise(() => {}));
 async function api(a, body, quiet) {
   const done = a === 'status' || a === 'contacts_import' || a === 'import' ? null : work(a);  // esos tienen su propia barra o son de fondo
-  try { return await call(a, body); }
-  catch (e) { if (!quiet) toast(e.message, 'err'); throw e; }
-  finally { if (done) done(); }
+  const nav = READS.has(a) ? S.nav : null;
+  try {
+    const r = await call(a, body);
+    if (nav === null || nav === S.nav) return r;
+  } catch (e) {
+    if (nav === null || nav === S.nav) { if (!quiet) toast(e.message, 'err'); throw e; }
+  } finally { if (done) done(); }
+  return still(nav);
 }
 
 const loadingHTML = t => `<div class="pr-loading"><i class="pr-spin"></i>${esc(t)}</div>`;
@@ -173,7 +182,7 @@ const chipValues = id => $$('#' + id + ' .pr-chip').map(c => c.firstChild.textCo
 
 // ---------------------------------------------------------------- estado
 const S = {
-  view: 'inicio', status: null, products: [],
+  nav: 0, view: 'inicio', status: null, products: [],
   leads: { sort: 'score', page: 1, tipo: '', status: '', q: '', min_score: '', con_mail: false, search_id: '' },
   sel: new Set(), mailsFilter: 'borrador', statsDays: 30, suggestion: null,
 };
@@ -207,12 +216,22 @@ $('#pr-nav').addEventListener('click', e => { const b = e.target.closest('button
 function go(v) {
   S.view = v;
   $$('#pr-nav button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
-  const view = $('#pr-view');
-  view.innerHTML = v === 'agenda' ? `<div class="pr-bcards">${skel('cards')}</div>` : skel(['empresas', 'mails', 'competencia'].includes(v) ? 'rows' : 'blocks');
-  VIEWS[v]().catch(e => { view.innerHTML = `<div class="pr-empty err">${esc(e.message)}</div>`; });
+  $('#pr-view').innerHTML = v === 'agenda' ? `<div class="pr-bcards">${skel('cards')}</div>` : skel(['empresas', 'mails', 'competencia'].includes(v) ? 'rows' : 'blocks');
+  rerender(v);
+}
+/** Vuelve a dibujar una sección, solo si es la que está en pantalla. */
+function rerender(v) {
+  if (S.view !== v) return;
+  const nav = ++S.nav;
+  return VIEWS[v]().catch(e => {
+    if (nav !== S.nav) return;
+    $('#pr-view').innerHTML = `<div class="pr-empty err">No se pudo cargar esta sección: ${esc(e.message)}<br><br><button class="pr-btn ghost sm">Reintentar</button></div>`;
+    $('#pr-view button').addEventListener('click', () => go(v));
+  });
 }
 
 async function refreshStatus() {
+  const nav = S.nav;
   S.status = await api('status', {}, true);
   const k = S.status.keys;
   const chip = (ok, label, tip) => `<span class="pr-key ${ok ? 'ok' : 'no'}" title="${esc(tip)}">${ok ? '●' : '○'} ${label}</span>`;
@@ -224,11 +243,13 @@ async function refreshStatus() {
   n('mails', S.status.emails.borrador + S.status.emails.aprobado);
   n('competencia', S.status.tipos.competidor);
   if (!Q.running) { if (S.status.pausada && S.status.pendientes) drawPaused(S.status.pendientes); else if (S.status.pendientes) runQueue(); }
+  await still(nav);
   return S.status;
 }
 
 async function loadProducts(force) {
-  if (!S.products.length || force) S.products = (await api('catalog', { refresh: !!force }, true)).productos;
+  const nav = S.nav;
+  if (!S.products.length || force) { S.products = (await api('catalog', { refresh: !!force }, true)).productos; await still(nav); }
   return S.products;
 }
 
@@ -274,7 +295,7 @@ $('#pr-queue-stop').addEventListener('click', async e => {
   finally { Q.pausing = false; }
 });
 let softTimer = null;
-function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (S.view === 'empresas') renderLeads(); else if (S.view === 'inicio') VIEWS.inicio(); else if (S.view === 'agenda') loadBoard(); }, 600); }
+function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (S.view === 'empresas') renderLeads(); else if (S.view === 'inicio') rerender('inicio'); else if (S.view === 'agenda') loadBoard(); }, 600); }
 
 // ================================================================ VISTAS
 const VIEWS = {};
@@ -657,7 +678,7 @@ function saveContacts(m, todo, analizar) {
     send: async part => { const r = await api('contacts_import', { contacts: part, analizar }, true); nuevos += r.nuevos; existentes += r.existentes; pend += r.pendientes; },
     done: () => {
       AG.col = 'agenda'; AG.page = 1; AG.open = null;
-      if (S.view === 'agenda') VIEWS.agenda();
+      rerender('agenda');
       if (pend) runQueue();
       return [nuevos && `${fmtN(nuevos)} ${nuevos === 1 ? 'contacto nuevo' : 'contactos nuevos'} en tu agenda`, existentes && `${fmtN(existentes)} ya ${existentes === 1 ? 'estaba' : 'estaban'}`].filter(Boolean).join(' · ')
         + (pend ? '. La IA los va analizando de fondo.' : '');
@@ -799,8 +820,8 @@ async function doSuggest() {
     const obj = $('#pr-obj').value.trim();
     const s = await api('suggest', { objetivo: obj });
     s._obj = obj; S.suggestion = s;
-    await VIEWS.buscar();
-    toast('Listo: revisá y ajustá las búsquedas');
+    await rerender('buscar');
+    toast(S.view === 'buscar' ? 'Listo: revisá y ajustá las búsquedas' : 'Las búsquedas sugeridas ya están en Buscar');
   } catch (_) { btn.disabled = false; btn.textContent = 'Sugerir búsquedas con IA'; }
 }
 
@@ -925,7 +946,7 @@ VIEWS.empresas = async () => {
   [['#pr-f-tipo', 'tipo'], ['#pr-f-status', 'status'], ['#pr-f-score', 'min_score'], ['#pr-f-sort', 'sort']].forEach(([sel, k]) =>
     $(sel).addEventListener('change', e => { f[k] = e.target.value; f.page = 1; renderLeads(); }));
   $('#pr-f-mail').addEventListener('change', e => { f.con_mail = e.target.checked; f.page = 1; renderLeads(); });
-  $('#pr-f-clear-s') && $('#pr-f-clear-s').addEventListener('click', () => { f.search_id = ''; VIEWS.empresas(); });
+  $('#pr-f-clear-s') && $('#pr-f-clear-s').addEventListener('click', () => { f.search_id = ''; rerender('empresas'); });
   $('#pr-export').addEventListener('click', async () => { const r = await api('leads_export', f); download('empresas-ebtools.csv', r.csv, 'text/csv'); });
   $$('#pr-bulk [data-b]').forEach(b => b.addEventListener('click', () => bulk(b.dataset.b)));
   renderLeads();
@@ -1064,17 +1085,20 @@ VIEWS.mails = async () => {
   const e = st.emails;
   const tabs = [['borrador', 'Para revisar', e.borrador], ['aprobado', 'Aprobados (en cola)', e.aprobado], ['enviado', 'Enviados', e.enviado], ['error', 'Con error', e.error]];
   $('#pr-view').innerHTML = `
+    ${st.features.mail ? '<div class="pr-row between wrap"><span class="pr-muted sm">Mails que arma la IA para las empresas. También podés escribir uno vos y mandarlo a quien quieras.</span><span class="pr-row" style="margin:0"><button class="pr-btn ghost" id="pr-report">¿Llegó? Revisar envíos</button><button class="pr-btn" id="pr-write">Escribir un mail</button></span></div>' : ''}
     <div class="pr-seg">${tabs.map(([k, l, n]) => `<button data-f="${k}" class="${S.mailsFilter === k ? 'active' : ''}">${l} <span>${fmtN(n)}</span></button>`).join('')}</div>
     ${!st.keys.smtp && st.features.mail ? '<div class="pr-note">El mail todavía no está conectado: podés generar, revisar y aprobar, pero no enviar. Ver Ajustes → Mail.</div>' : ''}
     ${S.mailsFilter === 'borrador' && e.borrador ? '<div class="pr-row"><button class="pr-btn ghost sm" id="pr-approve-all">Aprobar todos los borradores</button><span class="pr-muted sm">Aprobado = listo para que el envío automático lo mande (si está prendido) o para mandarlo vos.</span></div>' : ''}
     <div class="pr-card flush"><div id="pr-mails">${loadingHTML('Trayendo los mails…')}</div></div>`;
-  $$('.pr-seg button').forEach(b => b.addEventListener('click', () => { S.mailsFilter = b.dataset.f; VIEWS.mails(); }));
+  $$('.pr-seg button').forEach(b => b.addEventListener('click', () => { S.mailsFilter = b.dataset.f; rerender('mails'); }));
+  $('#pr-write') && $('#pr-write').addEventListener('click', writeMail);
+  $('#pr-report') && $('#pr-report').addEventListener('click', mailReport);
   const aa = $('#pr-approve-all');
   aa && aa.addEventListener('click', async () => {
     const r = await api('emails', { status: 'borrador', limit: 500 });
     if (!await confirmBox('Aprobar todos', `Se van a aprobar ${r.emails.length} mails. No se manda nada hasta que lo hagas vos o prendas el envío automático.`, 'Aprobar')) return;
     for (const m of r.emails) await api('email_update', { id: m.id, fields: { status: 'aprobado' } }, true);
-    toast('Aprobados'); await refreshStatus(); VIEWS.mails();
+    toast('Aprobados'); await refreshStatus(); rerender('mails');
   });
   const r = await api('emails', { status: S.mailsFilter });
   $('#pr-mails').innerHTML = r.emails.length ? `<div class="pr-table-wrap"><table class="pr-table hover"><thead><tr><th>Empresa</th><th>Asunto</th><th>Para</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>
@@ -1085,10 +1109,75 @@ VIEWS.mails = async () => {
   $$('#pr-mails tr[data-em]').forEach(tr => tr.addEventListener('click', () => openEmail(tr.dataset.em)));
 };
 
+/** Le pregunta a Gmail qué pasó con los últimos mails: salieron o rebotaron. */
+async function mailReport() {
+  const r = await api('mail_report');
+  modal('Últimos envíos (2 días)', r.envios.length ? `
+    <p class="pr-p pr-muted sm">Salen desde ${esc(r.desde)}. "Salió" quiere decir que Gmail lo mandó y no volvió rebotado. Si no aparece en la bandeja, buscalo en Spam o Promociones.</p>
+    <div class="pr-pclist">${r.envios.map(x => `<div class="pr-pc" style="cursor:default"><span class="pr-badge ${x.error ? 'red' : 'green'}">${x.error ? 'Rebotó' : 'Salió'}</span>
+      <span style="flex:1"><b>${esc(x.to)}</b><small>${esc(x.subject)}${x.at ? ' · ' + fmtDate(x.at) : ''}</small>${x.error ? `<div class="sm" style="color:var(--bad);white-space:normal">${esc(x.error)}</div>` : ''}</span></div>`).join('')}</div>`
+    : `<p class="pr-p">En los últimos 2 días no salió ningún mail desde ${esc(r.desde)}.</p>`);
+}
+
+/** Mail a mano: destinatario, asunto y texto propios, con el mismo diseño, fotos y links que los demás. */
+async function writeMail() {
+  const st = S.status || await refreshStatus();
+  await loadProducts();
+  const d = S.mailDraft = S.mailDraft || { to: '', subject: '', body: '', prods: [] };
+  const m = modal('Escribir un mail', `
+    <div class="pr-mail-grid">
+      <div class="pr-mail-form">
+        <label class="pr-label" for="w-to">Para</label><input class="pr-in" id="w-to" type="text" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="nombre@empresa.com" value="${esc(d.to)}">
+        <div class="pr-muted sm">Hasta 10, separados por coma. A cada uno le llega por separado.</div>
+        <label class="pr-label" for="w-subj">Asunto</label><input class="pr-in" id="w-subj" value="${esc(d.subject)}">
+        <label class="pr-label" for="w-body">Texto</label><textarea class="pr-in" id="w-body" rows="9" placeholder="Hola Juan, ¿cómo estás?…">${esc(d.body)}</textarea>
+        <label class="pr-label">Productos con foto y link (opcional, hasta 6)</label>
+        ${chips('w-prods', d.prods, 'Escribí y elegí un producto')}
+        <datalist id="w-dl">${S.products.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist>
+        ${st.keys.smtp ? '' : '<div class="pr-note">Para enviar, conectá el mail (Ajustes → Mail).</div>'}
+        <div class="pr-row end"><button class="pr-btn ghost" id="w-cancel">Cerrar</button><button class="pr-btn" id="w-send" ${st.keys.smtp ? '' : 'disabled'}>Enviar</button></div>
+      </div>
+      <div class="pr-mail-preview"><div class="pr-muted sm">Así le llega</div><iframe id="w-frame" title="Vista previa del mail"></iframe></div>
+    </div>`, { wide: true });
+  bindChips('w-prods'); $('#w-prods input').setAttribute('list', 'w-dl');
+  const read = () => {
+    const el = $('#w-to', m.el); if (!el || !m.el.isConnected) return null;
+    Object.assign(d, { to: el.value, subject: $('#w-subj').value, body: $('#w-body').value, prods: chipValues('w-prods') });
+    return { to: d.to, subject: d.subject, body: d.body, productos: d.prods.map(n => (S.products.find(p => p.name === n) || {}).id).filter(Boolean) };
+  };
+  let t, seq = 0, last = '';
+  const preview = async () => {
+    const f = read(); if (!f) return;
+    const key = JSON.stringify([f.body, f.productos]); if (key === last) return;
+    last = key; const n = ++seq;
+    try {
+      const r = await call('mail_custom', Object.assign({ preview: true }, f, { body: f.body || 'Acá va tu texto.' }));
+      if (n === seq && m.el.isConnected) $('#w-frame', m.el).srcdoc = r.html;
+    } catch (_) { last = ''; }
+  };
+  const soon = () => { clearTimeout(t); t = setTimeout(preview, 600); };
+  ['input', 'keyup', 'click'].forEach(ev => $('.pr-mail-form', m.el).addEventListener(ev, soon));
+  $('#w-cancel', m.el).addEventListener('click', () => { read(); m.close(); });
+  $('#w-send', m.el).addEventListener('click', async () => {
+    const f = read();
+    if (!f.to.includes('@')) { toast('Falta el mail de destino', 'err'); return $('#w-to').focus(); }
+    if (!f.subject.trim() || !f.body.trim()) return toast('Falta el asunto o el texto', 'err');
+    const malos = d.prods.filter(n => !S.products.some(p => p.name === n));
+    if (malos.length) return toast(`No encontré este producto: ${malos[0]}. Elegilo de la lista.`, 'err');
+    if (!await confirmBox('Enviar mail', `Se envía ahora a <b>${esc(f.to)}</b> desde tu cuenta.`, 'Enviar')) return;
+    const b = $('#w-send', m.el); b.disabled = true;
+    try {
+      const r = await api('mail_custom', f);
+      S.mailDraft = null; m.close(); toast(`Enviado a ${r.enviados.join(', ')}. Si no lo ves, fijate en Spam.`);
+    } catch (_) { b.disabled = false; }
+  });
+  preview();
+}
+
 async function openEmail(id) {
   await loadProducts();
   const st = S.status || await refreshStatus();
-  const m = modal('Mail', skel('blocks'), { wide: true, onClose: () => { if (S.view === 'mails') VIEWS.mails(); } });
+  const m = modal('Mail', skel('blocks'), { wide: true, onClose: () => { rerender('mails'); } });
   let data, prods;
   const draw = async () => {
     data = await api('email', { id });
@@ -1168,7 +1257,7 @@ VIEWS.simulador = async () => {
   const st = S.status || await refreshStatus();
   await loadProducts();
   $('#pr-view').innerHTML = `
-    <div class="pr-seg" id="pr-sim-tabs"><button data-t="mail" class="active">Mail de prueba</button><button data-t="web">Analizar una web</button><button data-t="reply">Responder a un cliente</button><button data-t="hist">Historial</button></div>
+    <div class="pr-seg" id="pr-sim-tabs"><button data-t="mail" class="active">Mail con IA</button><button data-t="web">Analizar una web</button><button data-t="reply">Responder a un cliente</button><button data-t="hist">Historial</button></div>
     <div id="pr-sim"></div>`;
   const tabs = { mail: simMail, web: simWeb, reply: simReply, hist: simHist };
   $$('#pr-sim-tabs button').forEach(b => b.addEventListener('click', () => { $$('#pr-sim-tabs button').forEach(x => x.classList.toggle('active', x === b)); tabs[b.dataset.t](st); }));
@@ -1180,6 +1269,7 @@ function simMail(st) {
     <div class="pr-grid2 wide-right">
       <div class="pr-card">
         <h3>Empresa ficticia</h3>
+        <p class="pr-p pr-muted sm">Inventá una empresa, generá el mail con IA y, abajo de la vista previa, poné a qué dirección mandarlo.${st.features.mail ? ' <button class="pr-link" id="s-write">Prefiero escribirlo yo</button>' : ''}</p>
         <p class="pr-muted sm">Probá cómo escribe la IA para distintos clientes. Estas pruebas no aparecen en Empresas y nunca entran al envío automático.</p>
         <div class="pr-presets">${PRESETS.map((p, i) => `<button class="pr-pill-btn" data-p="${i}">${esc(p.label)}</button>`).join('')}</div>
         <div class="pr-form2">
@@ -1206,6 +1296,7 @@ function simMail(st) {
       </div>
       <div id="s-out"><div class="pr-card pr-empty">Elegí un ejemplo o completá los datos y tocá "Generar con IA".</div></div>
     </div>`;
+  $('#s-write') && $('#s-write').addEventListener('click', writeMail);
   bindChips('s-prods'); $('#s-prods input').setAttribute('list', 's-dl');
   const fill = p => { $('#s-name').value = p.name; $('#s-rubro').value = p.rubro; $('#s-city').value = p.city; $('#s-prov').value = p.province; $('#s-int').value = p.intereses; };
   $$('[data-p]').forEach(b => b.addEventListener('click', () => fill(PRESETS[b.dataset.p])));
@@ -1311,7 +1402,7 @@ VIEWS.estadisticas = async () => {
     <div class="pr-row between wrap"><div class="pr-seg" id="pr-days">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [0, 'Siempre']].map(([d, l]) => `<button data-d="${d}" class="${S.statsDays === d ? 'active' : ''}">${l}</button>`).join('')}</div>
     <span class="pr-muted sm">Clicks y consultas salen de la web (links con <code>?m=</code>), sin bots ni escáneres de mail.</span></div>
     <div id="pr-stats">${skel('blocks')}</div>`;
-  $$('#pr-days button').forEach(b => b.addEventListener('click', () => { S.statsDays = Number(b.dataset.d); VIEWS.estadisticas(); }));
+  $$('#pr-days button').forEach(b => b.addEventListener('click', () => { S.statsDays = Number(b.dataset.d); rerender('estadisticas'); }));
   const r = await api('stats', { days: S.statsDays || '' });
   const k = r.kpis;
   const kpi = (l, v, s) => `<div class="pr-kpi static"><div class="pr-kpi-l">${l}</div><div class="pr-kpi-v">${v}</div>${s ? `<div class="pr-kpi-s">${s}</div>` : ''}</div>`;
@@ -1491,7 +1582,7 @@ VIEWS.ajustes = async () => {
   const hCollect = () => ({ activo: $('#h-activo').checked, objetivo: $('#h-obj').value.trim(), consultas: chipValues('h-q'), palabras: chipValues('h-k'),
     zonas: $$('.h-z:checked').map(i => i.value), por_ciclo: Number($('#h-pc').value), max_por_busqueda: Number($('#h-max').value),
     agenda_score: Number($('#h-sc').value), fuentes: $$('.h-src:checked').map(i => i.value) });
-  $('#h-save').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast('Recolección guardada'); VIEWS.ajustes(); });
+  $('#h-save').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast('Recolección guardada'); rerender('ajustes'); });
   $('#h-activo').addEventListener('change', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); toast($('#h-activo').checked ? 'Recolección prendida' : 'Recolección apagada'); });
   $('#h-now').addEventListener('click', async () => { await api('settings_save', { section: 'recoleccion', value: hCollect() }); const r = await api('harvest_now'); toast(r.busquedas ? `${r.busquedas} búsquedas en marcha` : r.motivo); if (r.busquedas) runQueue(); });
   $('#t-clear').addEventListener('click', async () => { if (await confirmBox('Vaciar cola', 'Se cancelan las búsquedas y análisis pendientes.', 'Vaciar', true)) { await api('tasks_clear'); Q.stop = true; Q.paused = false; $('#pr-queue').hidden = true; toast('Cola vacía'); } });

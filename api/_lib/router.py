@@ -360,8 +360,51 @@ def a_email_test(b, s):
     to = [x.strip() for x in re.split(r"[,;\s]+", b.get("to") or "") if "@" in x][:10]
     if not to:
         raise ApiError(400, "Poné al menos un mail de destino.")
-    for t in to:
-        mail.send_email(_int(b.get("id")), s, test_to=t)
+    try:
+        for t in to:
+            mail.send_email(_int(b.get("id")), s, test_to=t)
+    except Exception as e:
+        store.log("Falló la prueba a %s: %s" % (t, str(e)[:200]), "error")
+        raise ApiError(400, "No se pudo enviar a %s: %s" % (t, str(e)[:200]))
+    store.log("Prueba enviada a " + ", ".join(to))
+    return {"ok": True, "enviados": to}
+
+
+def a_mail_report(b, s):
+    _need_mail()
+    try:
+        return {"desde": SMTP_USER, "envios": mail.delivery_report()}
+    except Exception as e:
+        raise ApiError(400, "No pude revisar la casilla: %s" % str(e)[:200])
+
+
+def a_mail_custom(b, s):
+    """Mail escrito a mano: con preview devuelve cómo queda; sin preview lo manda a las direcciones indicadas."""
+    _need_mail()
+    subject, body = (b.get("subject") or "").strip()[:200], (b.get("body") or "").strip()[:8000]
+    prods = [p["id"] for p in catalog.by_ids((b.get("productos") or [])[:6])]
+    lead = {"id": 0, "name": "Mail a mano"}
+    em = {"kind": "libre", "campaign": "mail-a-mano", "subject": " ".join(subject.split()), "body": body, "products": prods,
+          "wa_text": (b.get("wa_text") or "").strip()[:300] or "Hola! Recibí un mail de %s y quiero hacer una consulta." % s["negocio"]["nombre"]}
+    if b.get("preview"):
+        return {"html": emailbuild.render(lead, em, s)[0]}
+    raw = [x for x in re.split(r"[,;\s]+", (b.get("to") or "").lower()) if x]
+    malos = [x for x in raw if not re.match(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$", x)]
+    if malos:
+        raise ApiError(400, "Este mail no parece válido: %s" % ", ".join(malos)[:120])
+    to = list(dict.fromkeys(raw))
+    if not to or len(to) > 10:
+        raise ApiError(400, "Poné entre 1 y 10 mails de destino.")
+    if not em["subject"] or not body:
+        raise ApiError(400, "Falta el asunto o el texto.")
+    bajas = [x["email"] for x in store.select("pr_leads", [("email", "in", to), ("do_not_contact", "eq", True)])]
+    if bajas:
+        raise ApiError(400, "Pidieron no recibir más mails: %s" % ", ".join(bajas))
+    try:
+        mail.send_custom(lead, em, s, to)
+    except Exception as e:
+        raise ApiError(400, "No se pudo enviar: %s" % str(e)[:200])
+    store.log("Mail a mano enviado a %s: %s" % (", ".join(to), em["subject"]))
     return {"ok": True, "enviados": to}
 
 
