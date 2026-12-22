@@ -237,9 +237,21 @@ def write_email(lead, analysis, products, kind, s, estricto=False):
     return best
 
 
+# el catálogo suele venir sin tildes y la IA lo copia tal cual
+TILDES = [(re.compile(r"(?<!\w)(%s)(?=[oa]s?(?!\w))" % a, re.I), i, v) for a, i, v in (
+    ("electric", 2, "é"), ("neumatic", 4, "á"), ("hidraulic", 4, "á"), ("automatic", 5, "á"), ("mecanic", 3, "á"), ("plastic", 2, "á"), ("practic", 2, "á"))]
+
+
+def con_tildes(text):
+    for rx, i, v in TILDES:
+        text = rx.sub(lambda m: m.group(1)[:i] + (v.upper() if m.group(1).isupper() else v) + m.group(1)[i + 1:], text)
+    return text
+
+
 def sin_tipeos(text, products, lead):
     """'Clapeadoras' -> 'Clipeadoras': corrige una letra cambiada en las palabras de tus propios productos."""
-    words = lambda t: set(re.findall(r"[a-záéíóúñü]{8,}", (t or "").lower()))
+    text = con_tildes(text or "")
+    words = lambda t: set(re.findall(r"[a-záéíóúñü]{8,}", con_tildes(t or "").lower()))
     vocab = words(" ".join("%s %s" % (p["name"], p.get("short") or "") for p in products))
     vocab |= {w + "s" for w in vocab if w[-1] in "aeo"}
     propias = words(lead.get("name"))
@@ -252,10 +264,10 @@ def sin_tipeos(text, products, lead):
         for v in sorted(vocab):
             if len(v) == len(lo):
                 dif = [i for i in range(len(v)) if v[i] != lo[i]]
-                if len(dif) == 1 and dif[0] < len(v) - 3:  # las últimas letras cambian por género o número: no es error
+                if len(dif) == 1 and dif[0] < len(v) - 3 and v[dif[0]] not in "áéíóú" and lo[dif[0]] not in "áéíóú":  # las últimas letras cambian por género o número: no es error
                     return v.upper() if w.isupper() else v.capitalize() if w[0].isupper() else v
         return w
-    return re.sub(r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü]{8,}", fix, text or "")
+    return re.sub(r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü]{8,}", fix, text)
 
 
 def revisar(lead, analysis, products, s, subject, body):
