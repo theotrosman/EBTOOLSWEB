@@ -14,7 +14,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import ai, catalog, cerebro, emailbuild, http, leads, ritmo, store
+from . import ai, catalog, cerebro, contactos, emailbuild, http, leads, ritmo, store
 from .config import (CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -310,7 +310,8 @@ def campaign_state(s):
     cnt = lambda st, *w: (lambda: store.count("pr_emails", [("status", "eq", st), *w]))
     d = store.parallel(
         clientes=lambda: store.select("pr_leads", [("tipo", "eq", "cliente"), ("do_not_contact", "eq", False)], order="score", desc=True, limit=1000,
-                                      cols="id,name,email,phone,agenda,source,score,status"),
+                                      cols="id,name,email,phone,website,agenda,source,score,status"),
+        buscadas=contactos.ya_buscadas,
         aprobados=cnt("aprobado"), borradores=cnt("borrador"),
         ultimos=lambda: store.select("pr_emails", [("status", "eq", "enviado")], order="sent_at", desc=True, limit=3, cols="id,lead_id,to_addr,sent_at"),
         cron=lambda: store.get_kv("ultimo_cron"), ritmo=lambda: ritmo.hoy(s), freno=lambda: store.get_kv("campania_frenada"),
@@ -334,6 +335,7 @@ def campaign_state(s):
                     "ahora": r["ahora"].hour * 60 + r["ahora"].minute, "desde": int(e["hora_desde"]), "hasta": int(e["hora_hasta"])},
            "clientes": len(cli), "con_mail": sum(bool(r.get("email")) for r in cli),
            "solo_tel": sum(bool(r.get("phone")) and not r.get("email") for r in cli),
+           "faltan": sum(contactos.falta(x, d["buscadas"]) and x["status"] == "analizado" and (x["score"] or 0) >= minimo for x in cli),
            "listas": listas, "score": minimo, "aprobados": d["aprobados"], "borradores": d["borradores"], "proximo": None,
            "ultimos": [{"name": names.get(u["lead_id"], u["to_addr"]), "at": u["sent_at"]} for u in d["ultimos"]],
            "motor": {"at": at, "ok": bool(at) and store.parse_iso(at) > store.parse_iso(store.ago_iso(hours=5)), "clave": bool(CRON_SECRET), "repo": REPO}}
@@ -383,7 +385,8 @@ def _resolver_borrador(s):
         to = leads.mail_valido(lead)
         if not to:
             cancelar("Su mail no recibe correo")
-            store.update_id("pr_leads", lead["id"], {"email": None, "last_error": "Su mail no recibe correo: " + (lead.get("email") or "")})
+            store.update_id("pr_leads", lead["id"], {"email": None, "last_error": "Su mail no recibe correo: " + (lead.get("email") or ""),
+                                                     **({"status": "analizado"} if lead.get("status") == "borrador" else {})})
             continue
         if d["kind"] == "inicial" and store.count("pr_emails", [("to_addr", "eq", to), ("status", "eq", "enviado")]):
             cancelar("A esa casilla ya se le escribió")

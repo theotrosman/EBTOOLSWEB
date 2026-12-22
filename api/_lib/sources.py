@@ -334,7 +334,35 @@ def web_available():
 def web_uso():
     dia = store.local_now().strftime("%Y-%m-%d")
     uso = store.get_kv("web_uso") or {}
-    return {"dia": dia, "n": uso.get("n", 0) if uso.get("dia") == dia else 0, "total": uso.get("total", 0)}
+    hoy = uso.get("dia") == dia
+    return {"dia": dia, "n": uso.get("n", 0) if hoy else 0, "c": uso.get("c", 0) if hoy else 0, "total": uso.get("total", 0)}
+
+
+def _contar(n, contactos):
+    """n: búsquedas de empresas de hoy; c: búsquedas de contactos de hoy; total: lo gastado del cupo gratis."""
+    with _CUPO:
+        uso = web_uso()
+        k = "c" if contactos else "n"
+        store.set_kv("web_uso", dict(uso, **{k: uso[k] + n, "total": uso["total"] + n}))
+
+
+def _serper(path, body, contactos):
+    r = http.post("https://google.serper.dev/" + path, json_body=dict(body, gl="ar", hl="es"), headers={"X-API-KEY": SERPER_API_KEY}, timeout=25)
+    if r.status != 200:
+        _web_fallo(r.status, r.text)
+    d = r.json()
+    if int(d.get("credits") or 1) > 1:  # más de 10 resultados cuesta doble
+        _contar(int(d["credits"]) - 1, contactos)
+    return d
+
+
+def lugares(query):
+    """Fichas de Google Maps a través de Serper: teléfono, dirección y web. Sale del mismo cupo gratis, sin usar la API de Google."""
+    if not SERPER_API_KEY:
+        return []
+    _contar(1, True)
+    return [{"title": x.get("title") or "", "address": x.get("address") or "", "phone": x.get("phoneNumber") or "", "website": x.get("website") or ""}
+            for x in _serper("places", {"q": query}, True).get("places") or []]
 
 
 def _web_fallo(status, text):
@@ -344,19 +372,14 @@ def _web_fallo(status, text):
     raise RuntimeError("Búsqueda web %s: %s" % (status, text[:150]))
 
 
-def web(query, zone, max_results=20):
+def web(query, zone, max_results=20, contactos=False):
     """Busca en la web y devuelve resultados crudos (título, url, texto). Brave o Serper (Google)."""
     q = "%s %s" % (query, zone if zone and zone.lower() != "argentina" else "Argentina")
     out = []
-    with _CUPO:
-        uso = web_uso()
-        store.set_kv("web_uso", dict(uso, n=uso["n"] + 1, total=uso["total"] + 1))
+    _contar(1, contactos)
     if SERPER_API_KEY:
-        r = http.post("https://google.serper.dev/search", json_body={"q": q, "gl": "ar", "hl": "es", "num": min(max_results, 20)},
-                      headers={"X-API-KEY": SERPER_API_KEY}, timeout=25)
-        if r.status != 200:
-            _web_fallo(r.status, r.text)
-        out = [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")} for x in r.json().get("organic", [])]
+        out = [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")}
+               for x in _serper("search", {"q": q, "num": min(max_results, 20)}, contactos).get("organic", [])]
     elif BRAVE_SEARCH_API_KEY:
         r = http.get("https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode(
             {"q": q, "country": "AR", "search_lang": "es", "count": min(max_results, 20)}),

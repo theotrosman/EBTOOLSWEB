@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from . import ai, auth, catalog, emailbuild, leads, sources, stats, store, tasks
+from . import ai, auth, catalog, contactos, emailbuild, leads, sources, stats, store, tasks
 from .config import DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -344,6 +344,22 @@ def a_analyze_now(b, s):
         store.update_id("pr_leads", lead["id"], {"site_text": None})
     tasks.analyze_lead(lead["id"], s)
     return a_lead({"id": lead["id"]}, s)
+
+
+def a_contacto(b, s):
+    """Busca el mail y el teléfono de una empresa ahora. Con probar=true muestra lo que encontró sin guardarlo."""
+    lead = _lead(b.get("id"))
+    if not contactos.disponible():
+        raise ApiError(400, "No quedan búsquedas gratis por hoy.")
+    out, pistas = contactos.procesar(lead["id"], guardar=not b.get("probar"))
+    if not b.get("probar") and out.get("site_text"):
+        tasks.enqueue_analysis([lead], "contactos")
+    return {"hallado": {k: v for k, v in out.items() if k != "site_text"}, "pistas": pistas}
+
+
+def a_contactos_buscar(b, s):
+    """Pone en cola las que faltan, de a tandas."""
+    return {"en_cola": tasks.contactos_step(s, min(max(_int(b.get("n"), 40), 1), contactos.POR_DIA))}
 
 
 def _need_mail():

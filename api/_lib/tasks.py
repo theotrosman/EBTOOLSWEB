@@ -6,7 +6,7 @@
 import random
 import time
 
-from . import ai, cerebro, emailbuild, leads, sources, store
+from . import ai, cerebro, contactos, emailbuild, leads, sources, store
 from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
@@ -105,6 +105,8 @@ def _run(task, s):
             store.update_id("pr_searches", srch["id"], {"found": (srch.get("found") or 0) + len(found), "nuevos": (srch.get("nuevos") or 0) + nuevos})
         if nuevos and p.get("source") in ("web", "google", "osm"):
             store.log("Encontré %s empresa%s nueva%s%s" % (nuevos, "s" if nuevos > 1 else "", "s" if nuevos > 1 else "", " en " + p["zone"] if p.get("zone") else ""))
+    elif k == "contacto":
+        enqueue_analysis(contactos.procesar_varias(p["lead_ids"]), task.get("grp"))
     elif k == "analyze":
         analyze_lead(p["lead_id"], s)
     elif k == "draft":
@@ -165,6 +167,20 @@ def harvest_step(s, force=False):
     store.set_kv("ultima_recoleccion", store.now_iso())
     store.log("Salí a buscar: " + "; ".join("%s en %s" % (q or "comercios del mapa", z) for _, q, z in picked))
     return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "ok"}
+
+
+def contactos_step(s, n=None):
+    """Pone en cola la búsqueda de mail y teléfono de los clientes que no los tienen, de a 4 y empezando por los mejores."""
+    if not (s["recoleccion"].get("activo") or s["envio"].get("activo") or n) or not contactos.disponible():
+        return 0
+    if not n and store.count("pr_tasks", [("kind", "eq", "contacto"), ("status", "in", ["pendiente", "procesando"])]):
+        return 0
+    ids = contactos.elegir(s, n or 3 * contactos.POR_TAREA)
+    for i in range(0, len(ids), contactos.POR_TAREA):
+        enqueue("contacto", {"lead_ids": ids[i:i + contactos.POR_TAREA]}, "contactos")
+    if ids:
+        store.log("Salí a buscar el mail de %s empresa%s que no lo tenía%s" % (len(ids), *(("s", "n") if len(ids) > 1 else ("", ""))))
+    return len(ids)
 
 
 def _fuente_ok(x, force):
@@ -228,12 +244,12 @@ def tick(budget_s=40, cron=False):
     stop = paused()
     sin_ia = cerebro.reciente("ia_descansa", minutes=5)  # la IA llegó a su límite: mientras tanto, solo búsquedas
     while not stop and time.time() - t0 < budget_s:
-        w = [("status", "eq", "pendiente")] + ([("kind", "eq", "search")] if sin_ia else [])
+        w = [("status", "eq", "pendiente")] + ([("kind", "in", ["search", "contacto"])] if sin_ia else [])
         nxt = [t for t in store.select("pr_tasks", w, order="id", limit=len(failed) + 1) if t["id"] not in failed]
         if not nxt:
             break
         task = nxt[0]
-        if task["kind"] in ("search", "page") and time.time() - t0 > 12:
+        if task["kind"] in ("search", "page", "contacto") and time.time() - t0 > 12:
             break  # las búsquedas tardan hasta ~35 s: si no entran en esta pasada, van en la próxima
         max_tries = 4 if task["kind"] == "search" and (task.get("payload") or {}).get("source") == "osm" else 2  # OpenStreetMap a veces está saturado: reintenta más
         tries = (task.get("tries") or 0) + 1
@@ -249,8 +265,8 @@ def tick(budget_s=40, cron=False):
             _run(task, s)
             store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": None})
             done += 1
-        except sources.SinCupo as e:  # no es una falla: se saltea y listo
-            store.update_id("pr_tasks", task["id"], {"status": "ok", "done_at": store.now_iso(), "error": str(e)[:300]})
+        except sources.SinCupo as e:  # no es una falla: se saltea y listo (los contactos quedan para cuando haya cupo)
+            store.update_id("pr_tasks", task["id"], {"status": "cancelada" if task["kind"] == "contacto" else "ok", "done_at": store.now_iso(), "error": str(e)[:300]})
             done += 1
         except Exception as e:
             if "límite de Groq" in str(e):  # no es culpa de la empresa: no gasta intento y se retoma en un rato
@@ -275,6 +291,10 @@ def tick(budget_s=40, cron=False):
                 job()
             except Exception as e:
                 store.log("Tarea de fondo: %s" % str(e)[:150], "warn")
+        try:
+            out["contactos"] = 0 if out["pausada"] else contactos_step(s)
+        except Exception as e:
+            store.log("No pude buscar contactos: %s" % str(e)[:150], "warn")
         out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s)
         out["pendientes"] = pending_count()
     return out

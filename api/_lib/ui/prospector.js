@@ -40,7 +40,7 @@ const ACT = {
   sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
   email_test: 'Enviando el mail', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
   autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
-  leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
+  contacto: 'Buscando su mail y teléfono en Google y en la web', contactos_buscar: 'Preparando la búsqueda de contactos', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
   email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
 };
 const W = { list: [], btn: null, t: 0, timer: null };
@@ -1005,7 +1005,7 @@ async function openLead(id) {
         <div>
           <h4>Contacto</h4>
           <dl class="pr-dl">
-            <dt>Mail</dt><dd><input class="pr-in sm" id="pr-l-email" value="${esc(l.email || '')}" placeholder="sin mail"> ${(l.emails || []).length > 1 ? `<div class="pr-muted sm">Otros: ${(l.emails || []).filter(x => x !== l.email).map(esc).join(', ')}</div>` : ''}</dd>
+            <dt>Mail</dt><dd><input class="pr-in sm" id="pr-l-email" value="${esc(l.email || '')}" placeholder="sin mail"> ${(l.emails || []).length > 1 ? `<div class="pr-muted sm">Otros: ${(l.emails || []).filter(x => x !== l.email).map(esc).join(', ')}</div>` : ''}${l.email ? '' : '<button class="pr-btn ghost sm" id="pr-l-contacto" style="margin-top:6px">Buscar su mail</button>'}</dd>
             <dt>Teléfono</dt><dd>${esc(l.phone || '—')}</dd>
             <dt>Web</dt><dd>${l.website ? `<a href="${esc(l.website)}" target="_blank" rel="noopener">${esc(l.website)}</a>` : '—'}</dd>
             <dt>WhatsApp</dt><dd>${l.whatsapp ? `<a href="${esc(l.whatsapp)}" target="_blank" rel="noopener">abrir</a>` : '—'}</dd>
@@ -1034,6 +1034,8 @@ async function openLead(id) {
         <button class="pr-btn" id="pr-l-draft" ${l.do_not_contact ? 'disabled' : ''}>Generar mail con IA</button>
       </div>`;
     $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { notes: $('#pr-l-notes', m.el).value, email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
+    const lc = $('#pr-l-contacto', m.el);
+    lc && lc.addEventListener('click', async () => { const r = await api('contacto', { id }), h = r.hallado; toast(h.email ? 'Encontré su mail' : h.phone ? 'No publica su mail, pero encontré el teléfono' : 'No tiene el mail publicado'); draw(); });
     $('#pr-l-dnc', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { do_not_contact: !l.do_not_contact } }); draw(); });
     $('#pr-l-reanal', m.el).addEventListener('click', async e => { e.target.disabled = true; e.target.textContent = 'Analizando…'; try { await api('analyze_now', { id, refetch: true }); } finally { draw(); } });
     $('#pr-l-draft', m.el).addEventListener('click', async e => {
@@ -1532,11 +1534,21 @@ function parteHTML(c) {
       <div class="pr-card"><h3>Empresas en reserva</h3>
         <div class="pr-res"><b>${fmtN(listas)}</b> listas para escribirles<div class="pr-load-bar sm quiet"><i style="width:${Math.min(100, listas / c.meta * 100)}%"></i></div>
           <small>${c.sin_web ? 'Se acabaron las búsquedas gratis de Serper: por ahora sigue con OpenStreetMap.' : listas >= c.meta ? 'Tiene trabajo para varios días.' : `Quiere tener al menos ${fmtN(c.meta)}, así que sigue buscando.`}</small></div>
+        ${contactosHTML(c)}
         <h3 style="margin-top:20px">Lo que va aprendiendo</h3>
         ${a.busquedas.length ? `<div class="pr-apr">${a.busquedas.map(b => `<div><span>${esc(b.q)}</span><i style="width:${Math.max(3, b.ok / max * 100)}%"></i><b>${fmtN(b.ok)}</b></div>`).join('')}</div><p class="pr-muted sm">Clientes con mail que trajo cada búsqueda. Repite más las que mejor rinden.</p>` : '<p class="pr-muted sm">Cuando haga varias búsquedas, acá vas a ver cuáles rinden más.</p>'}
         ${a.estilo.length ? `<p class="sm"><b>Lo que más respuestas trae:</b> ${a.estilo.map(x => `${DIM[x.dim]} ${esc(x.txt)}`).join('. ')}.</p>` : `<p class="pr-muted sm">Para saber qué forma de escribir funciona mejor necesita unos 20 mails mandados. Lleva ${fmtN(a.mails_medidos || 0)}.</p>`}
       </div>
     </div>`;
+}
+/** De los clientes potenciales, a cuántos se les puede escribir. */
+function contactosHTML(c) {
+  const t = c.clientes; if (!t) return '';
+  const nada = Math.max(0, t - c.con_mail - c.solo_tel), w = n => (n / t * 100).toFixed(1);
+  return `<div class="pr-cont"><h3>Contactos conseguidos</h3>
+    <div class="pr-cont-bar" role="img" aria-label="${c.con_mail} con mail, ${c.solo_tel} solo con teléfono, ${nada} sin datos"><i class="m" style="width:${w(c.con_mail)}%"></i><i class="t" style="width:${w(c.solo_tel)}%"></i></div>
+    <div class="pr-cont-l"><span class="m"><b>${fmtN(c.con_mail)}</b> con mail</span><span class="t"><b>${fmtN(c.solo_tel)}</b> solo teléfono</span><span><b>${fmtN(nada)}</b> sin datos</span></div>
+    <small>${c.faltan ? `El bot todavía tiene que buscarle el mail a ${plural(c.faltan, 'empresa')}. Va de a tandas, solo.` : 'Ya buscó el mail de todas las que cumplen tu puntaje.'}</small></div>`;
 }
 /** La línea del día: un punto por mail, a la hora que le tocó en el sorteo. */
 function planHTML(p) {
