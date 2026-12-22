@@ -192,7 +192,11 @@ def parecido(a, b):
 
 
 # Cosas que la IA no puede saber y a veces afirma igual: stock, plazos, descuentos, garantías, ahorros, otros clientes, porcentajes o precios.
-PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\botr[oa]s (?:plantas|empresas|clientes|frigor|carnicer|distribuid|locales|colegas)|\b(?:nuestros|muchos|varios) clientes\b|\bconsumo energ|\bahorr\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
+PROMESAS = re.compile(r"\bstock\b|\bdisponibilidad\b|\b(?:siempre|inmediat\w+) disponibles?\b|\bdisponibles? (?:siempre|de inmediato)\b|\bpermanente|\bde inmediato\b|\ben el acto\b|\botr[oa]s (?:plantas|empresas|clientes|frigor|carnicer|distribuid|locales|colegas)|\b(?:nuestros|muchos|varios) clientes\b|\bconsumo energ|\bahorr\bdescuent|\bbonific|\bgarant[ií]|\bgratis\b|\bsin cargo\b|\d ?%|\$ ?\d|\b\d+ ?(?:hs?|horas|d[ií]as)\b", re.I)
+
+
+# muletillas que deja el corrector: ", tal como indica su ficha técnica"
+FICHA = re.compile(r",?\s*(?:que cumplen? con|tal como|seg[uú]n|como)\s[^.,;\n]*\bfichas?\b[^.,;\n]*", re.I)
 
 
 def sin_promesas(text):
@@ -241,34 +245,49 @@ def revisar(lead, analysis, products, s, subject, body):
         n["nombre"], n["descripcion"], "\n".join("- %s: %s" % (p["name"], p.get("short") or p.get("categoria")) for p in products),
         lead["name"], lead.get("city") or lead.get("province") or "Argentina", analysis.get("rubro") or lead.get("types") or "",
         analysis.get("resumen") or "", (lead.get("site_text") or "(sin web)")[:1500])
-    system = ("Sos el control de calidad de los mails de una empresa argentina. Sos estricto: si algo no está en los HECHOS, no puede quedar. "
-              "Respondé SOLO JSON.")
-    ok = False
-    for _ in range(2):
-        out = _json(system, """HECHOS:
+    corregir = """HECHOS:
 %s
 
-MAIL A CONTROLAR
+MAIL
 Asunto: %s
 %s
 
-Revisá oración por oración:
-1. Afirmaciones sin respaldo en los HECHOS: stock, repuestos, plazos, ahorro, eficiencia medible, otros clientes, experiencia, trato previo, datos de ellos. Sacalas o cambialas por algo que sí figure.
-2. Que se entienda, sin errores, en español rioplatense y tratándolos de "ustedes".
-3. Que no suene a publicidad exagerada.
-Decir que un producto sirve para lo que dice su ficha, ofrecer precios mayoristas o preguntar algo está BIEN. No agregues nada nuevo. No cambies lo que está bien. Mantené el saludo y los párrafos.
+Devolvé el mismo mail, corregido:
+1. Sacá lo que afirme algo que no esté en los HECHOS: stock, repuestos, plazos, ahorros, resultados, otros clientes, experiencia, trato previo o datos de ellos.
+2. Arreglá errores y frases que no se entiendan. Español rioplatense, tratándolos de "ustedes". Sin exagerar.
+3. No agregues nada nuevo ni cambies lo que está bien. Mantené el saludo y los párrafos. NUNCA menciones "fichas", "hechos" ni que algo está comprobado.
+JSON: {"asunto": "...", "cuerpo": "mail completo, párrafos separados por una línea en blanco"}"""
+    juzgar = """HECHOS:
+%s
 
-JSON: {"problemas": ["frase exacta: por qué no va"], "asunto": "asunto final", "cuerpo": "mail final completo, párrafos separados por una línea en blanco"}""" % (hechos, subject, body),
+MAIL
+Asunto: %s
+%s
+
+¿Afirma como cierto algo CONCRETO y FALSO o que no se puede saber por los HECHOS, de esta lista?
+- stock, disponibilidad, plazos, precios con número, descuentos, garantías
+- otros clientes, experiencia, visitas, charlas o tratos previos
+- un dato sobre ELLOS (qué hacen, qué tienen, cuánto producen) que no figura
+- una función que el producto no tiene
+NO cuentan: opiniones o beneficios generales ("ayuda a trabajar más rápido"), ofrecer precios mayoristas, preguntas, invitaciones a responder ni el estilo.
+JSON: {"graves": ["frase exacta"]}  (lista vacía si no hay)"""
+    for _ in range(2):
+        out = _json("Corregís mails comerciales de una empresa argentina. Respondé SOLO JSON.", corregir % (hechos, subject, body),
                     temperature=0, max_tokens=1500, prefer="openai/gpt-oss-120b")
-        new_s, new_b = (out.get("asunto") or subject).strip()[:90], (out.get("cuerpo") or "").strip()
-        if not out.get("problemas"):
-            ok = True
+        new = sin_promesas(FICHA.sub("", (out.get("cuerpo") or "").strip()))
+        if len(new.split()) >= 15:
+            subject, body = (out.get("asunto") or subject).strip()[:90], new
+        v = _json("Sos un verificador de datos. Marcás solo lo grave, no el estilo. Respondé SOLO JSON.", juzgar % (hechos, subject, body),
+                  temperature=0, max_tokens=700, prefer="openai/gpt-oss-120b")
+        graves = [g for g in v.get("graves") or [] if str(g).strip()]
+        if not graves:
             break
-        if len(new_b.split()) < 15:
-            break
-        subject, body = new_s, new_b
-    body = sin_promesas(body)
-    return subject, body, ok and not PROMESAS.search(subject) and len(body.split()) >= 20
+        # lo que el verificador señaló con frase exacta se saca; el resto se vuelve a corregir
+        paras = [" ".join(x for x in re.split(r"(?<=[.!?])\s+", para) if not any(str(g).strip(' ".') in x for g in graves)) for para in body.split("\n\n")]
+        body = "\n\n".join(x for x in paras if x.strip())
+    if PROMESAS.search(subject):
+        subject = "%s para %s" % (n["nombre"], lead["name"])
+    return subject, body, not graves and len(body.split()) >= 20
 
 
 def _write_once(lead, analysis, products, kind, s, recent):

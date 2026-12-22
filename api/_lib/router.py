@@ -325,7 +325,7 @@ def a_email_regen(b, s):
         raise ApiError(400, "Ese mail no se puede regenerar.")
     lead = _lead(em["lead_id"])
     out = ai.write_email(lead, lead.get("analysis") or {}, catalog.by_ids(em.get("products") or []), em.get("kind"), s)
-    return {"email": store.update_id("pr_emails", em["id"], {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"]})}
+    return {"email": store.update_id("pr_emails", em["id"], {"subject": out["subject"], "body": out["body"], "wa_text": out["wa_text"]}), "revisado": out["revisado"]}
 
 
 def a_draft_now(b, s):
@@ -476,7 +476,7 @@ def a_sim_generate(b, s):
     variants = []
     for _ in range(max(1, min(_int(b.get("variantes"), 1), 3))):
         em = emailbuild.make_draft(lead, b.get("kind") or "inicial", s2)
-        em = store.update_id("pr_emails", em["id"], {"status": "prueba", "campaign": "prueba"})
+        em = dict(store.update_id("pr_emails", em["id"], {"status": "prueba", "campaign": "prueba"}), revisado=em["revisado"])
         html, text, links = emailbuild.render(lead, em, s)
         variants.append({"email": em, "html": html, "links": links})
     store.update_id("pr_leads", lead["id"], {"status": "prueba"})
