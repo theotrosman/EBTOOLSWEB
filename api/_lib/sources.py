@@ -16,6 +16,20 @@ from .config import BRAVE_SEARCH_API_KEY, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, 
 PROVINCIAS = ["Buenos Aires", "Ciudad Autónoma de Buenos Aires", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes",
               "Entre Ríos", "Formosa", "Jujuy", "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquén", "Río Negro",
               "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe", "Santiago del Estero", "Tierra del Fuego", "Tucumán"]
+# Google devuelve 10 negocios por consulta: preguntando ciudad por ciudad aparecen los que en la provincia entera quedan tapados.
+CIUDADES = {k: v.split(", ") for k, v in {
+    "Buenos Aires": "La Matanza, Mar del Plata, La Plata, Bahía Blanca, Quilmes, Lanús, Morón, San Martín, Tandil, Pilar, Lomas de Zamora, Avellaneda, San Justo, Junín, Pergamino, Olavarría, "
+                    "Luján, Campana, Moreno, Merlo, Tigre, Berazategui, Florencio Varela, Ezeiza, Necochea, Azul, Chivilcoy, Mercedes, San Nicolás, Tres Arroyos",
+    "Ciudad Autónoma de Buenos Aires": "Mataderos, Liniers, Barracas, Villa Lugano, Flores, Palermo, Parque Patricios, Villa Crespo, Balvanera, Pompeya, Belgrano, Villa Devoto",
+    "Córdoba": "Córdoba capital, Río Cuarto, Villa María, San Francisco, Colonia Caroya, Jesús María, Oncativo, Río Tercero, Villa Carlos Paz, Bell Ville, Marcos Juárez, Alta Gracia",
+    "Santa Fe": "Rosario, Santa Fe capital, Rafaela, Venado Tuerto, Reconquista, Villa Gobernador Gálvez, Santo Tomé, Casilda, Esperanza, San Lorenzo, Cañada de Gómez, Sunchales",
+    "Entre Ríos": "Paraná, Concordia, Gualeguaychú, Concepción del Uruguay, Gualeguay, Villaguay, Chajarí, Crespo", "Mendoza": "Mendoza capital, San Rafael, Godoy Cruz, Guaymallén, Maipú, Luján de Cuyo, San Martín, Tunuyán",
+    "Tucumán": "San Miguel de Tucumán, Yerba Buena, Concepción, Tafí Viejo, Banda del Río Salí", "Salta": "Salta capital, Orán, Tartagal, Metán, Cafayate", "Jujuy": "San Salvador de Jujuy, Palpalá, San Pedro de Jujuy, Perico",
+    "Catamarca": "San Fernando del Valle de Catamarca, Andalgalá, Tinogasta", "La Rioja": "La Rioja capital, Chilecito, Aimogasta", "San Juan": "San Juan capital, Rawson, Pocito, Caucete",
+    "San Luis": "San Luis capital, Villa Mercedes, Merlo", "Chaco": "Resistencia, Presidencia Roque Sáenz Peña, Villa Ángela, Charata", "Corrientes": "Corrientes capital, Goya, Paso de los Libres, Mercedes, Curuzú Cuatiá",
+    "Misiones": "Posadas, Oberá, Eldorado, Puerto Iguazú, Apóstoles", "Formosa": "Formosa capital, Clorinda", "Santiago del Estero": "Santiago del Estero capital, La Banda, Termas de Río Hondo, Añatuya",
+    "La Pampa": "Santa Rosa, General Pico, General Acha", "Neuquén": "Neuquén capital, Cutral Có, Zapala, San Martín de los Andes, Centenario", "Río Negro": "Bariloche, General Roca, Cipolletti, Viedma, Villa Regina",
+    "Chubut": "Comodoro Rivadavia, Trelew, Puerto Madryn, Esquel, Rawson", "Santa Cruz": "Río Gallegos, Caleta Olivia, El Calafate, Pico Truncado", "Tierra del Fuego": "Ushuaia, Río Grande"}.items()}
 
 
 # =========================================================================== Google Maps
@@ -346,6 +360,29 @@ def _contar(n, contactos):
         store.set_kv("web_uso", dict(uso, **{k: uso[k] + n, "total": uso["total"] + n}))
 
 
+CUPO_GRATIS = 2500  # lo que regala Serper, una sola vez y sin tarjeta: al terminarse deja de buscar, no cobra
+
+
+def web_quedan():
+    """Búsquedas gratis que quedan (se pregunta una vez por hora; si no contesta, sale de lo gastado)."""
+    v = store.get_kv("web_saldo") or {}
+    if v.get("at") and store.parse_iso(v["at"]) > store.parse_iso(store.ago_iso(minutes=60)):
+        return v["n"]
+    n = max(0, CUPO_GRATIS - web_uso()["total"])
+    if SERPER_API_KEY:
+        try:
+            n = int(http.get("https://google.serper.dev/account", headers={"X-API-KEY": SERPER_API_KEY}, timeout=6).json()["balance"])
+        except Exception:
+            pass
+    store.set_kv("web_saldo", {"n": n, "at": store.now_iso()})
+    return n
+
+
+def web_cupo(tope):
+    """Cuánto se puede gastar hoy: se achica a medida que quedan menos, así el cupo gratis no se corta de golpe."""
+    return min(tope, 3 + web_quedan() // 30) if SERPER_API_KEY else tope
+
+
 def _serper(path, body, contactos):
     r = http.post("https://google.serper.dev/" + path, json_body=dict(body, gl="ar", hl="es"), headers={"X-API-KEY": SERPER_API_KEY}, timeout=25)
     if r.status != 200:
@@ -363,6 +400,66 @@ def lugares(query):
     _contar(1, True)
     return [{"title": x.get("title") or "", "address": x.get("address") or "", "phone": x.get("phoneNumber") or "", "website": x.get("website") or ""}
             for x in _serper("places", {"q": query}, True).get("places") or []]
+
+
+NO_CLIENTE = re.compile(r"escuela|colegio|universidad|instituto|municip|gobierno|hospital|cl[ií]nica|iglesia|museo|parque|plaza|parada|cajero|banco|hotel|hostal|inmobiliaria|abogad|sindicato|asociaci[oó]n|"
+                        r"farmacia|peluquer|gimnasio|estacionamiento", re.I)
+
+
+def _provincia(partes, tel, zona):
+    """La que dice la dirección; si no la nombra, la de la característica del teléfono; si no, la que se buscó."""
+    for x in reversed(partes):
+        x = _norm(x)
+        if "autonoma" in x or x == "caba":
+            return "Ciudad Autónoma de Buenos Aires"
+        hit = [p for p in PROVINCIAS if x == _norm(p) or x.endswith(" provincia de " + _norm(p)) or x == "provincia de " + _norm(p)]
+        if hit:
+            return hit[0]
+    from . import contactos, leads as L
+    por_tel = [p for p in PROVINCIAS if L.slugify(p) in contactos._provincias_de(tel)]
+    if len(por_tel) == 1 and zona != "Ciudad Autónoma de Buenos Aires":
+        return por_tel[0]
+    return zona if zona in PROVINCIAS else None
+
+
+def _ficha(x, query, zona, ciudad):
+    """Una ficha de Google Maps como empresa, o None si no puede ser cliente."""
+    dire, tel, link = x.get("address") or "", x.get("phoneNumber") or "", re.sub(r"[?#].*", "", x.get("website") or "")
+    if not x.get("title") or NO_CLIENTE.search(x.get("category") or ""):
+        return None
+    partes = [p.strip() for p in dire.split(",")][1:]
+    prov = _provincia([re.sub(r"^[A-Z]?\d{4}[A-Z]{0,3}\s+", "", p) for p in partes], tel, zona)
+    # "S2000 Rosario, Santa Fe" o "San Juan 455, Rosario": la ciudad es lo último que no es la provincia ni el país
+    loc = next((p for p in (re.sub(r"^[A-Z]?\d{4}[A-Z]{0,3}\s+", "", p) for p in reversed(partes)) if p and not re.search(r"\d", p) and _norm(p) != "argentina" and _norm(p).replace("provincia de ", "") not in map(_norm, PROVINCIAS)), "")
+    if prov == "Ciudad Autónoma de Buenos Aires":
+        loc = "CABA"
+    elif not loc and prov == zona:
+        loc = re.sub(r" capital$", "", ciudad)
+    lead = {"name": x["title"][:120], "source": "Google Maps", "source_ref": str(x.get("cid") or x.get("placeId") or "") or None, "address": dire,
+            "city": loc, "province": prov, "phone": tel, "rating": x.get("rating"),
+            "reviews": x.get("ratingCount"), "types": x.get("category") or "", "rubro_fuente": query,
+            "maps_url": "https://www.google.com/maps?cid=%s" % x["cid"] if x.get("cid") else ""}
+    if re.search(r"//(wa\.me|wa\.link|walink\.|api\.whatsapp)", link):
+        lead["whatsapp"] = x["website"]
+    elif "instagram.com/" in link:
+        lead["instagram"] = link
+    elif "facebook.com" not in link:
+        lead["website"] = link
+    from . import leads as L
+    return None if L.de_afuera(lead) or (lead.get("website") and L.es_de(L.domain_of(link), L.NO_EMPRESA)) else lead
+
+
+def fichas(query, zona, ciudad="", pagina=1, max_results=10):
+    """Negocios de verdad desde las fichas de Google Maps, a través de Serper: teléfono, web, rubro y dirección. 10 por consulta, del cupo gratis."""
+    donde = ", ".join(x for x in (ciudad, zona if zona and zona.lower() != "argentina" else "Argentina") if x)
+    out = []
+    for n in range(pagina, pagina + max(1, -(-max_results // 10))):
+        _contar(1, False)
+        ps = _serper("places", {"q": "%s en %s" % (query, donde), "page": n}, False).get("places") or []
+        out += [f for f in (_ficha(x, query, zona, ciudad) for x in ps) if f]
+        if len(ps) < 10:
+            break
+    return out[:max_results]
 
 
 def _web_fallo(status, text):
@@ -405,8 +502,14 @@ def web_to_leads(results, query):
         host = L.domain_of(url)
         if not host:
             continue
-        if DIRECTORY_HINT.search(title + " " + x["snippet"]) or any(h in host for h in L.DIRECTORY_HOSTS):
+        if L.es_de(host, L.NO_EMPRESA) or L.de_afuera({"website": host}):
+            continue
+        if re.search(r"\.(gob|gov|edu|mil|int|ai)(\.|$)", host):  # organismos y universidades
+            continue
+        if DIRECTORY_HINT.search(title + " " + x["snippet"]) or L.es_de(host, L.DIRECTORY_HOSTS):
             directories.append(url)
+            continue
+        if re.search(r"\.org(\.|$)", host):  # una cámara sirve si lista a sus socios; ella no compra
             continue
         companies.append({"name": L.nombre_de_titulo(title, host), "source": "Web", "website": "https://" + host, "rubro_fuente": query,
                           "types": x["snippet"][:120]})

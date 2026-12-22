@@ -236,7 +236,7 @@ async function refreshStatus() {
   const k = S.status.keys;
   const chip = (ok, label, tip) => `<span class="pr-key ${ok ? 'ok' : 'no'}" title="${esc(tip)}">${ok ? '●' : '○'} ${label}</span>`;
   $('#pr-keys').innerHTML = chip(k.groq, 'IA Groq', k.groq ? 'Conectada' : 'Falta GROQ_API_KEY') +
-    chip(k.google, 'Google Maps', k.google ? 'Conectado' : 'Falta GOOGLE_MAPS_API_KEY (OpenStreetMap igual funciona)') +
+    chip(k.google, 'Google Maps', k.google ? 'Conectado' + (S.status.busquedas_gratis != null ? `: quedan ${fmtN(S.status.busquedas_gratis)} búsquedas gratis` : '') : 'Falta SERPER_API_KEY (OpenStreetMap igual funciona)') +
     (S.status.features.mail ? chip(k.smtp, 'Mail', k.smtp ? 'Conectado: ' + S.status.smtp_user : 'Sin conectar') : '') +
     chip(k.supabase, k.supabase ? 'Supabase' : 'Base local', k.supabase ? 'Datos en Supabase' : 'Modo prueba: datos en esta compu');
   const n = (key, v) => { const el = $(`[data-n="${key}"]`); if (el) el.textContent = v ? v : ''; };
@@ -1885,10 +1885,11 @@ VIEWS.ajustes = async () => {
         <p class="pr-muted sm">Si alguien contesta, el bot no le vuelve a escribir. Si pide BAJA, queda marcado para siempre.</p>
         <div class="pr-row wrap"><button class="pr-btn sm" id="e-save">Guardar</button>${k.smtp ? '<button class="pr-btn ghost sm" id="m-replies">Revisar respuestas ahora</button>' : ''}</div>`) : ''}
       ${fold('claves', 'Claves y conexiones', [!k.google && 'falta Google Maps', !k.web && 'falta búsqueda web'].filter(Boolean).join(', ') || 'Todo conectado', `
-        <table class="pr-table compact"><tbody>${keyRow('IA (Groq)', k.groq, 'Falta GROQ_API_KEY', 'red')}${st.features.mail ? keyRow('Mail', k.smtp, 'Falta SMTP_USER y SMTP_PASS', 'red') : ''}${keyRow('Base de datos', k.supabase, 'Local (prueba)', 'orange')}${keyRow('Google Maps', k.google, 'Opcional: GOOGLE_MAPS_API_KEY')}${keyRow('Búsqueda web', k.web, 'Opcional: SERPER_API_KEY')}</tbody></table>
+        <table class="pr-table compact"><tbody>${keyRow('IA (Groq)', k.groq, 'Falta GROQ_API_KEY', 'red')}${st.features.mail ? keyRow('Mail', k.smtp, 'Falta SMTP_USER y SMTP_PASS', 'red') : ''}${keyRow('Base de datos', k.supabase, 'Local (prueba)', 'orange')}${keyRow('Google Maps', k.google, 'Opcional: SERPER_API_KEY')}${keyRow('Búsqueda web', k.web, 'Opcional: SERPER_API_KEY')}</tbody></table>
+        ${st.busquedas_gratis != null ? `<p class="pr-p sm">Quedan <b>${fmtN(st.busquedas_gratis)}</b> búsquedas gratis. Cada día gasta un poco menos para que duren, y cuando se terminan sigue con OpenStreetMap. No cobra nada.</p>` : ''}
         <h4>Serper: gratis y sin tarjeta (empezá por esta)</h4><ol class="pr-steps sm"><li>Entrá a <a href="https://serper.dev" target="_blank" rel="noopener">serper.dev</a> y creá la cuenta. Te da 2.500 búsquedas gratis y no pide tarjeta, así que no te puede cobrar: cuando se acaban, deja de buscar.</li>
           <li>Copiá la clave (API Key).</li><li>Cargala en Vercel como <code>SERPER_API_KEY</code> y hacé Redeploy.</li></ol>
-        <h4>Google Maps: trae más datos, pero pide tarjeta</h4><ol class="pr-steps sm"><li>Google regala 1.000 búsquedas por mes y cobra las que pasen de ahí. El panel corta solo en ${st.google ? fmtN(st.google.tope) : '900'}${st.google ? ` (este mes van ${fmtN(st.google.busquedas)})` : ''}, así que no llega a cobrar.</li>
+        <h4>La API oficial de Google Maps (opcional, pide tarjeta)</h4><p class="pr-muted sm">Con Serper ya lee las fichas de Google Maps. Esta solo suma fotos.</p><ol class="pr-steps sm"><li>Google regala 1.000 búsquedas por mes y cobra las que pasen de ahí. El panel corta solo en ${st.google ? fmtN(st.google.tope) : '900'}${st.google ? ` (este mes van ${fmtN(st.google.busquedas)})` : ''}, así que no llega a cobrar.</li>
           <li>En console.cloud.google.com creá un proyecto y activá <b>Places API (New)</b>.</li><li>Credenciales → Crear credencial → Clave de API, restringida a "Places API (New)". Usala solo para este panel.</li>
           <li>Doble seguro: en Places API (New) → Cuotas, bajá <b>SearchTextRequest por día</b> a 30.</li><li>Cargala en Vercel como <code>GOOGLE_MAPS_API_KEY</code> y hacé Redeploy.</li></ol>`)}
       ${fold('busq', 'Búsqueda manual', 'Lo que aparece escrito en Buscar', form('busqueda'))}

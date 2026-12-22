@@ -8,7 +8,6 @@ import re
 
 from . import cerebro, leads, sources, store
 
-POR_DIA = 150      # empresas por día: cada una gasta 1 o 2 búsquedas de las gratis
 POR_TAREA = 4      # se buscan de a 4 a la vez
 VACIAS = set("de del la las el los y e en a al con por para su sus tu srl sa sas sh cia hnos hijos hermanos s r l siempre casa".split())
 # Palabras de rubro: dicen a qué se dedica, no quién es.
@@ -110,7 +109,7 @@ def _host_propio(name, host):
 
 
 def _de_directorio(host):
-    return not host or any(h in host for h in leads.DIRECTORY_HOSTS)
+    return not host or leads.es_de(host, leads.DIRECTORY_HOSTS + leads.NO_EMPRESA)
 
 
 def _mails_de(text, name, host):
@@ -151,7 +150,7 @@ def buscar(lead, vistos=None):
     fuerte = len(propias(name)) > 1
     ciudad = (_lugares(lead)[0] or [""])[0]
     dom = leads.domain_of(web)
-    if propias(name) and not (web and lead.get("phone")):
+    if propias(name) and not (web and lead.get("phone")) and lead.get("source") != "Google Maps":  # si vino de una ficha, ya se leyó
         for x in sources.lugares("%s %s" % (name, zona)):
             vistos.append("%s · %s · %s · %s" % (x["title"], x["address"], x["phone"], x["website"]))
             suya = dom and leads.domain_of(x["website"]) == dom  # la ficha lleva a la misma web: es ella, esté donde esté
@@ -268,4 +267,4 @@ def elegir(s, n):
 
 
 def disponible():
-    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and sources.web_uso()["c"] < POR_DIA * 2
+    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and sources.web_uso()["c"] < sources.web_cupo(80)

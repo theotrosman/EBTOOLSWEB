@@ -34,6 +34,17 @@ def veredicto(lineas, text):
     return ""
 
 
+def de_otro_pais(lead):
+    """Las webs .com no dicen de dónde son: si en todo lo que se leyó no aparece Argentina por ningún lado, no es de acá."""
+    if leads.de_afuera(lead):
+        return True
+    dom, texto = leads.domain_of(lead.get("website") or ""), lead.get("site_text") or ""
+    if not (lead.get("source") or "").startswith("Web") or not dom or dom.endswith(".ar") or len(texto) < 200:
+        return False
+    return not re.search(r"argentin|\+?\b54[ -]?9?[ -]?\d{2}|buenos aires|\bcaba\b|c[oó]rdoba|rosario|santa fe|mendoza|tucum[aá]n|entre r[ií]os|neuqu[eé]n|r[ií]o negro|chubut|\bsalta\b|jujuy|misiones|"
+                         r"corrientes|san juan|san luis|la pampa|\.com\.ar", texto + " " + (lead.get("phone") or "") + " " + (lead.get("whatsapp") or ""), re.I)
+
+
 def por_su_web(lead):
     """Con lo que ya se leyó de su sitio: no gasta nada."""
     return veredicto(lineas_en(lead.get("site_text")), lead.get("site_text"))

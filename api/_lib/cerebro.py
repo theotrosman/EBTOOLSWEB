@@ -4,6 +4,7 @@ Usa muestreo de Thompson: prueba de todo al principio y, a medida que hay result
 sin dejar nunca de probar cosas nuevas. Con pocos datos elige casi al azar; no saca conclusiones apuradas.
 """
 import random
+import zlib
 from collections import Counter
 
 from . import leads, ritmo, store
@@ -16,12 +17,13 @@ PESO = {"Buenos Aires": 6, "Ciudad Autónoma de Buenos Aires": 4, "Santa Fe": 4,
 
 def es_objetivo(r):
     """¿Se le puede escribir sola? Afuera: descartadas, simulador, contactos del celular (a esos les escribís vos) y las que no tienen un nombre de verdad."""
-    return bool(r.get("email")) and leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
+    return bool(r.get("email")) and leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador") \
+        and not leads.de_afuera(r)
 
 
 def listas(s):
     rows = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("status", "eq", "analizado"),
-                                     ("do_not_contact", "eq", False), ("email", "neq", "")], limit=500, cols="id,name,email,agenda,source")
+                                     ("do_not_contact", "eq", False), ("email", "neq", "")], limit=500, cols="id,name,email,agenda,source,website,phone")
     return sum(map(es_objetivo, rows))
 
 
@@ -52,7 +54,7 @@ def rendimiento(s):
     """Por búsqueda: cuántas veces se hizo y cuántos clientes con mail trajo."""
     usos = store.get_kv("usos_busqueda") or {}
     rows = store.select("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("email", "neq", "")], order="id", desc=True, limit=1000,
-                        cols="id,name,rubro_fuente,email,tipo,score,agenda,source")
+                        cols="id,name,rubro_fuente,email,tipo,score,agenda,source,website,phone")
     ok = Counter(r["rubro_fuente"] for r in rows if r.get("tipo") == "cliente" and (r.get("score") or 0) >= int(s["envio"]["score_minimo"]) and es_objetivo(r))
     from . import rubros
     fijas, no = rubros.consultas(), rubros.apagadas()
@@ -74,6 +76,35 @@ def elegir_busquedas(s, zonas, cuantas, rng=random):
         rend[q]["n"] += 1
         out.append((q, z))
     return out
+
+
+def lugar(q, z):
+    """(ciudad, página) que toca: recorre las ciudades de la provincia y recién después pide la página siguiente. Así nunca pregunta dos veces lo mismo."""
+    from . import rubros, sources
+    k = ((store.get_kv("usos_busqueda") or {}).get(q) or {}).get(z, 0)
+    cs = [] if rubros.consultas().get(q) else sources.CIUDADES.get(z) or []
+    if not cs:
+        return "", 1 + k
+    h = zlib.crc32(q.encode())  # cada búsqueda arranca en otra ciudad, más seguido en las primeras (las más grandes)
+    return cs[(min(h % len(cs), h // 97 % len(cs)) + k) % len(cs)], 1 + k // len(cs)
+
+
+def elegir_fuente(ricas, s, rng=random):
+    """Fichas de Google Maps o búsqueda web: usa más la que trae más clientes con mail por consulta."""
+    if len(ricas) < 2:
+        return ricas[0]
+    usos = store.get_kv("usos_fuente") or {}
+    rows = store.select("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("email", "neq", "")], limit=2000, cols="id,source")
+    ok = Counter({"Web": "web", "Google Maps": "google"}.get(r["source"]) for r in rows)
+    n = {"web": 30, "google": 0}  # la búsqueda web ya se usó unas 30 veces antes de empezar a contar
+    return max(ricas, key=lambda x: rng.gammavariate(1 + ok[x], 1 / (0.7 + n[x] + usos.get(x, 0))))
+
+
+def anotar_fuentes(xs):
+    usos = store.get_kv("usos_fuente") or {}
+    for x in xs:
+        usos[x] = usos.get(x, 0) + 1
+    store.set_kv("usos_fuente", usos)
 
 
 def anotar_busquedas(picks):

@@ -14,6 +14,27 @@ DIRECTORY_HOSTS = ("paginasamarillas.", "guiaindustrial", "cylex", "infoisinfo",
 SOCIAL = ("facebook.", "instagram.", "linktr.ee", "wa.me", "wa.link", "walink.", "bit.ly", "tinyurl.", "beacons.ai", "linkin.bio", "acortar.", "whatsapp.", "mercadolibre.", "google.", "business.site", "linkedin.")
 
 
+# Sitios que aparecen al buscar pero no son la web de una empresa que pueda comprar
+NO_EMPRESA = ("tripadvisor.", "evisos.", "studocu.", "viapais.", "moodyslocal.", "buscador", "direccionario.", "revenuebase.", "restaurantguru.", "pedidosya.", "rappi.",
+              "computrabajo.", "zonajobs.", "bumeran.", "indeed.", "jooble.", "issuu.", "prezi.", "slideshare.", "academia.edu", "researchgate.", "scielo.", "booking.", "foursquare.",
+              "yelp.", "waze.", "mapcarta.", "cybo.", "wanderlog.", "perfil.", "pagina12.", "lavoz.", "losandes.", "infocampo.", "agrofy", "olx.", "trovit.", "mitula.", "nosis.",
+              "cuitonline.", "amazon.", "alibaba.", "aliexpress.", "pinterest.", "reddit.", "medium.", "blogspot.", "wordpress.com", "change.org", "infocasas.", "zonaprop.", "argenprop.")
+AFUERA = set("es cl mx pe uy br py bo ec ve cr pa gt do hn sv ni cu pr us uk ca it fr de pt nl be ch at se no dk pl ro ru cn jp in au nz za eu".split())
+
+
+def es_de(host, lista):
+    """¿El dominio es de uno de esos sitios? Compara desde el comienzo de un tramo: "x.com" es Twitter, "aceroinox.com.ar" no."""
+    return any(re.search(r"(?:^|\.)" + re.escape(h), host or "") for h in lista)
+
+
+def de_afuera(lead):
+    """Web, mail o teléfono de otro país: no se le escribe."""
+    hosts = [domain_of(lead.get("website") or ""), (lead.get("email") or "").rpartition("@")[2].lower()]
+    hosts = [h for h in hosts if not re.match(r"(hotmail|yahoo|outlook|live|gmail|msn|icloud)\.", h)]  # un hotmail.es puede ser de cualquiera
+    tel = re.sub(r"[^\d+]", "", lead.get("phone") or "")
+    return any(h.rpartition(".")[2] in AFUERA or h.endswith(".com.co") for h in hosts if h) or (tel.startswith("+") and not tel.startswith("+54"))
+
+
 def slugify(text, maxlen=40):
     t = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
     t = re.sub(r"[^a-z0-9]+", "-", t).strip("-")
@@ -27,7 +48,7 @@ def domain_of(url):
         url = "http://" + url
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     host = host[4:] if host.startswith("www.") else host
-    return "" if any(s in host for s in SOCIAL) else host
+    return "" if es_de(host, SOCIAL) else host
 
 
 def dedupe_key(lead):

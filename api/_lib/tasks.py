@@ -15,10 +15,12 @@ def enqueue(kind, payload, grp=None):
                                      "grp": grp, "created_at": store.now_iso()})
 
 
-def enqueue_analysis(leads_, grp=None):
+def enqueue_analysis(leads_, grp=None, diferir=False):
+    """Primero las que tienen web: son las que pueden traer mail."""
     if leads_:
         now = store.now_iso()
-        store.db().insert("pr_tasks", [{"kind": "analyze", "payload": {"lead_id": l["id"]}, "status": "pendiente", "tries": 0,
+        leads_ = sorted(leads_, key=lambda l: not l.get("website"))
+        store.db().insert("pr_tasks", [{"kind": "analyze", "payload": {"lead_id": l["id"], **({"diferir": True} if diferir else {})}, "status": "pendiente", "tries": 0,
                                         "grp": grp, "created_at": now} for l in leads_])
 
 
@@ -36,7 +38,7 @@ def _objetivo(lead, s):
     return s["busqueda"]["objetivo"]
 
 
-def analyze_lead(lead_id, s):
+def analyze_lead(lead_id, s, diferir=False):
     lead = store.one("pr_leads", [("id", "eq", lead_id)])
     if not lead:
         return
@@ -44,6 +46,13 @@ def analyze_lead(lead_id, s):
     if (lead.get("source") or "").startswith("Web") and not any(lead.get(k) for k in ("email", "phone", "whatsapp")):
         store.update_id("pr_leads", lead_id, {"status": "enriquecido", "last_error": "Sin datos de contacto en su web"})
         return  # sin forma de contactarla no vale gastar cupo de IA
+    if filtro.de_otro_pais(lead):
+        store.update_id("pr_leads", lead_id, {"status": "analizado", "tipo": "descartar", "score": 0, "last_error": None,
+                                              "analysis": {"tipo": "descartar", "score": 0, "por_que": "No es de Argentina: su web, su mail o su teléfono son de otro país."}})
+        return
+    if diferir and not lead.get("email"):
+        store.update_id("pr_leads", lead_id, {"last_error": None})
+        return  # tiene teléfono pero no mail: la IA la mira cuando está desocupada (ver rescatar), así el cupo va primero a las que se les puede escribir
     a = ai.analyze(lead, rubros.objetivo(lead.get("rubro_fuente")) or _objetivo(lead, s), s)
     extra = {}
     por = filtro.por_su_web(lead) if a["tipo"] == "cliente" else ""
@@ -89,8 +98,12 @@ def _run(task, s):
         src = p.get("source")
         if k == "page":
             found = sources.from_page(p["url"])
-        elif src == "google":
+        elif src == "google" and GOOGLE_MAPS_API_KEY:
             found = sources.google(p["query"], p.get("zone"), int(p.get("max") or 40))
+        elif src == "google":
+            found = sources.fichas(p["query"], p.get("zone"), p.get("ciudad") or "", int(p.get("pagina") or 1), min(int(p.get("max") or 10), 20))
+            ya = {r["source_ref"] for r in store.select("pr_leads", [("source_ref", "in", [f["source_ref"] for f in found if f["source_ref"]] or ["-"])], cols="source_ref")}
+            found = [f for f in found if f["source_ref"] not in ya]
         elif src == "web":
             found, directories = sources.web_to_leads(sources.web(p["query"], p.get("zone"), int(p.get("max") or 20)), p["query"])
             for url in directories:  # las páginas que son listados de empresas las lee la IA aparte
@@ -102,7 +115,7 @@ def _run(task, s):
         nuevas = leads.upsert_many([dict(f, search_id=p["search_id"]) for f in found])
         nuevos = len(nuevas)
         if p.get("auto_analyze", True):
-            enqueue_analysis(nuevas, task.get("grp"))
+            enqueue_analysis(nuevas, task.get("grp"), p.get("diferir"))
         srch = store.one("pr_searches", [("id", "eq", p["search_id"])])
         if srch:
             store.update_id("pr_searches", srch["id"], {"found": (srch.get("found") or 0) + len(found), "nuevos": (srch.get("nuevos") or 0) + nuevos})
@@ -111,7 +124,7 @@ def _run(task, s):
     elif k == "contacto":
         enqueue_analysis(contactos.procesar_varias(p["lead_ids"]), task.get("grp"))
     elif k == "analyze":
-        analyze_lead(p["lead_id"], s)
+        analyze_lead(p["lead_id"], s, p.get("diferir"))
     elif k == "draft":
         lead = store.one("pr_leads", [("id", "eq", p["lead_id"])])
         if lead and not lead.get("do_not_contact"):
@@ -146,15 +159,17 @@ def harvest_step(s, force=False):
     srcs, n = h.get("fuentes") or [], max(1, int(h.get("por_ciclo") or 2))
     ricas = [x for x in ("google", "web") if x in srcs and _fuente_ok(x, force)]  # las que traen webs y mails
     libres = [x for x in ("osm", "datos") if x in srcs and h.get("palabras")]
-    picked = []
+    picked, donde = [], {}
     if ricas:
         try:
             cerebro.renovar_busquedas(s)
         except Exception as e:
             store.log("No pude pensar búsquedas nuevas: %s" % str(e)[:120], "warn")
         qz = cerebro.elegir_busquedas(s, zonas, n)
+        donde = {(q, z): cerebro.lugar(q, z) for q, z in qz}
         cerebro.anotar_busquedas(qz)
-        picked = [(random.choice(ricas), q, z) for q, z in qz]
+        picked = [(cerebro.elegir_fuente(ricas, s), q, z) for q, z in qz]
+        cerebro.anotar_fuentes([x for x, _, _ in picked])
     if libres and (not picked or random.random() < .25):
         x = random.choice(libres)
         picked.append((x, None, random.choice(zonas)) if x == "osm" else (x, random.choice(h["palabras"]), "Argentina"))
@@ -166,9 +181,10 @@ def harvest_step(s, force=False):
                                         "status": "corriendo", "found": 0, "nuevos": 0, "created_at": store.now_iso()})
     for src, q, z in picked:
         enqueue("search", {"search_id": srch["id"], "source": src, "query": q or h.get("objetivo", ""), "keywords": h.get("palabras") or [],
-                           "zone": z, "max": int(h.get("max_por_busqueda") or 20), "auto_analyze": True}, "s%s" % srch["id"])
+                           "zone": z, "ciudad": donde.get((q, z), ("", 1))[0], "pagina": donde.get((q, z), ("", 1))[1], "diferir": True,
+                           "max": 10 if src == "google" and not GOOGLE_MAPS_API_KEY else int(h.get("max_por_busqueda") or 20), "auto_analyze": True}, "s%s" % srch["id"])
     store.set_kv("ultima_recoleccion", store.now_iso())
-    store.log("Salí a buscar: " + "; ".join("%s en %s" % (q or "comercios del mapa", z) for _, q, z in picked))
+    store.log("Salí a buscar: " + "; ".join("%s en %s" % (q or "comercios del mapa", (donde.get((q, z), ("",))[0] if x == "google" else "") or z) for x, q, z in picked))
     return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "ok"}
 
 
@@ -187,18 +203,21 @@ def contactos_step(s, n=None):
 
 
 def _fuente_ok(x, force):
-    if x == "google":
-        return bool(GOOGLE_MAPS_API_KEY) and sources.google_uso()["busquedas"] < GOOGLE_TOPE_MES
-    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and (force or sources.web_uso()["n"] < cerebro.WEB_POR_DIA)
+    if x == "google" and GOOGLE_MAPS_API_KEY:
+        return sources.google_uso()["busquedas"] < GOOGLE_TOPE_MES
+    if x == "google" and not sources.SERPER_API_KEY:
+        return False
+    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and (force or sources.web_uso()["n"] < sources.web_cupo(cerebro.WEB_POR_DIA))
 
 
 def rescatar():
     """Empresas que quedaron sin analizar porque la IA se quedó sin cupo: vuelven a la cola de a poco."""
     if pending_count():
         return 0
-    rows = store.select("pr_leads", [("status", "in", ["nuevo", "enriquecido"]), ("created_at", "gte", store.ago_iso(days=10)),
-                                     ("source", "neq", "Celular")], order="id", desc=True, limit=60, cols="id,source,last_error")
-    rows = [r for r in rows if r["source"] != "Simulador" and (not r.get("last_error") or "Groq" in r["last_error"])][:8]
+    rows = store.select("pr_leads", [("status", "in", ["nuevo", "enriquecido"]), ("created_at", "gte", store.ago_iso(days=30)),
+                                     ("source", "neq", "Celular")], order="id", desc=True, limit=200, cols="id,source,last_error,email,website,reviews")
+    rows = [r for r in rows if r["source"] != "Simulador" and (not r.get("last_error") or "Groq" in r["last_error"])]
+    rows = sorted(rows, key=lambda r: (not r.get("email"), not r.get("website"), -(r.get("reviews") or 0)))[:4]
     enqueue_analysis(rows, "rescate")
     return len(rows)
 

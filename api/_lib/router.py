@@ -51,17 +51,18 @@ def a_status(b, s):
         **{"t_" + x: n("pr_leads", ("tipo", "eq", x), ("source", "neq", "Simulador")) for x in tps},
         **{"e_" + x: n("pr_emails", ("status", "eq", x)) for x in ems},
         hoy=n("pr_emails", ("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())),
-        pend=tasks.pending_count, pausa=tasks.paused, cron=lambda: store.get_kv("ultimo_cron"), prods=lambda: len(catalog.products()))
+        pend=tasks.pending_count, pausa=tasks.paused, cron=lambda: store.get_kv("ultimo_cron"), prods=lambda: len(catalog.products()),
+        quedan=lambda: sources.web_quedan() if sources.SERPER_API_KEY else None)
     return {
         "modo_db": store.mode(),
         "features": {"mail": mail is not None},
-        "keys": {"groq": bool(GROQ_API_KEY), "google": bool(GOOGLE_MAPS_API_KEY), "web": sources.web_available(), "smtp": bool(mail and mail.configured()),
+        "keys": {"groq": bool(GROQ_API_KEY), "google": bool(GOOGLE_MAPS_API_KEY or sources.SERPER_API_KEY), "web": sources.web_available(), "smtp": bool(mail and mail.configured()),
                  "supabase": store.mode() == "supabase"},
         "smtp_user": re.sub(r"^(.{2}).*(@.*)$", r"\1***\2", SMTP_USER) if (mail and mail.configured()) else "",
         "counts": {x: r["c_" + x] for x in sts}, "tipos": {x: r["t_" + x] for x in tps}, "emails": {x: r["e_" + x] for x in ems},
         "enviados_hoy": r["hoy"], "pendientes": r["pend"], "pausada": r["pausa"], "ultimo_cron": r["cron"],
         "google": dict(sources.google_uso(), tope=GOOGLE_TOPE_MES) if GOOGLE_MAPS_API_KEY else None,
-        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS, "productos": r["prods"],
+        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS, "productos": r["prods"], "busquedas_gratis": r["quedan"],
     }
 
 
@@ -93,7 +94,7 @@ def a_search_start(b, s):
     keywords = [k.strip() for k in b.get("keywords") or [] if k.strip()][:12]
     zones = [z for z in b.get("zones") or [] if z][:24] or ["Argentina"]
     srcs = [x for x in b.get("sources") or [] if x in ("google", "osm", "web", "datos")]
-    if "google" in srcs and not GOOGLE_MAPS_API_KEY:
+    if "google" in srcs and not (GOOGLE_MAPS_API_KEY or sources.SERPER_API_KEY):
         srcs.remove("google")
     if "web" in srcs and not sources.web_available():
         srcs.remove("web")
@@ -367,7 +368,7 @@ def a_contacto(b, s):
 
 def a_contactos_buscar(b, s):
     """Pone en cola las que faltan, de a tandas."""
-    return {"en_cola": tasks.contactos_step(s, min(max(_int(b.get("n"), 40), 1), contactos.POR_DIA))}
+    return {"en_cola": tasks.contactos_step(s, min(max(_int(b.get("n"), 40), 1), 80))}
 
 
 def a_registro(b, s):
