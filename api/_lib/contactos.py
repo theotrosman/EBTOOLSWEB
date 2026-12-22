@@ -27,6 +27,11 @@ def propias(name):
     return [w for w in dict.fromkeys(_palabras(name)) if len(w) > 1 and w not in VACIAS and w not in RUBRO]
 
 
+def _titulo_es(name, titulo):
+    """El nombre tiene que ser el título (o una parte), no estar perdido en una frase: "Hola, soy Pablo Angelani" no es la empresa Angelani."""
+    return any(len(_palabras(x)) <= 8 and mismo_nombre(name, x) for x in re.split(r"\s+[|\-–—·•]+\s+|[|(:]", titulo or ""))
+
+
 def _raiz(w):
     return w.rstrip("s")[:9]
 
@@ -58,13 +63,18 @@ def mismo_lugar(lead, text, fuerte=False):
     en = lambda xs: any("-%s-" % x in t for x in xs)
     if ciudad:
         return en(ciudad) or (fuerte and en(prov))
-    return en(prov) if prov else True
+    return en(prov)  # sin ciudad ni provincia no hay forma de saber si es la misma: no
 
 
 def _host_propio(name, host):
+    """baudracco.com.ar o distribuidorabaudracco.com.ar sí; correoargentino.com.ar no es "Argentino"."""
     stem = re.sub(r"[^a-z0-9]", "", (host or "").split(".")[0])
-    p = [w for w in propias(name) if len(w) > 3]
-    return bool(p) and all(w in stem for w in p[:2])
+    p = [w for w in propias(name) if len(w) > 2]
+    if not p or not all(w in stem for w in p[:2]) or max(map(len, p[:2])) < 4:
+        return False
+    for w in p + sorted(RUBRO, key=len, reverse=True):
+        stem = stem.replace(w, "")
+    return len(stem) <= 3
 
 
 def _de_directorio(host):
@@ -82,15 +92,20 @@ def _mails_de(text, name, host):
     return out
 
 
-def _sirve(emails, web):
+def _sirve(emails, web, ciudad=""):
     resto = list(dict.fromkeys(emails))
+    if ciudad:  # una cadena publica un mail por sucursal: primero el de su ciudad
+        junto = ciudad.replace("-", "")
+        resto = [e for e in resto if junto in re.sub(r"[^a-z]", "", e.split("@")[0])][:1] + resto
+        if leads._best_email(resto[:1], web) and junto in re.sub(r"[^a-z]", "", resto[0].split("@")[0]) and leads.mail_existe(resto[0]):
+            return resto[0]
     while resto:
         e = leads._best_email(resto, web)
         if not e:
             return ""
         if leads.mail_existe(e):
             return e
-        resto.remove(e)
+        resto = [x for x in resto if x != e]
     return ""
 
 
@@ -101,9 +116,12 @@ def buscar(lead):
     zona = re.sub(r"^(Municipio|Partido|Departamento|Comuna) de ", "", zona)
     web = lead.get("website") if leads.domain_of(lead.get("website") or "") else ""
     fuerte = len(propias(name)) > 1
+    ciudad = (_lugares(lead)[0] or [""])[0]
+    dom = leads.domain_of(web)
     if propias(name) and not (web and lead.get("phone")):
         for x in sources.lugares("%s %s" % (name, zona)):
-            if mismo_nombre(name, x["title"]) and mismo_lugar(lead, x["address"], fuerte):
+            suya = dom and leads.domain_of(x["website"]) == dom  # la ficha lleva a la misma web: es ella, esté donde esté
+            if suya or (mismo_nombre(name, x["title"]) and mismo_lugar(lead, x["address"], fuerte)):
                 pistas.append("Google: %s · %s" % (x["title"], x["address"]))
                 out.update({k: v for k, v in (("phone", x["phone"]), ("address", x["address"])) if v and not lead.get(k)})
                 if x["website"] and not web:
@@ -130,17 +148,17 @@ def buscar(lead):
 
     if out.get("website"):
         tomar(leer(web))
-    mail = _sirve(out.get("emails") or lead.get("emails") or [], web)
+    mail = _sirve(out.get("emails") or lead.get("emails") or [], web, ciudad)
     if mail:
         pistas.append("Su web: " + leads.domain_of(web))
     elif propias(name):
         hallados = []
         for x in sources.web("%s %s mail contacto" % (name, zona), lead.get("province") or "Argentina", 10, contactos=True):
             host, text = leads.domain_of(x["url"]), "%s %s" % (x["title"], x["snippet"])
-            suyo = _host_propio(name, host) and not _de_directorio(host)
-            if not (mismo_nombre(name, x["title"]) or suyo):
+            suyo = (host == dom if dom else _host_propio(name, host)) and not _de_directorio(host)
+            if not (_titulo_es(name, x["title"]) or suyo):
                 continue
-            aca = mismo_lugar(lead, text, fuerte)
+            aca = mismo_lugar(lead, text, fuerte) or bool(dom and (host == dom or re.search(r"(?<![\w-])" + re.escape(dom), text.lower())))
             if aca:
                 hallados += _mails_de(text, name, host)
             if suyo and not web:  # apareció su web: vale si adentro nombra su ciudad
@@ -153,7 +171,7 @@ def buscar(lead):
                 pistas.append("Publicado en %s: %s" % (host or x["url"].split("/")[2], x["title"][:80]))
                 break
         # un mail publicado al lado de su nombre vale aunque no sea del dominio de su web
-        mail = _sirve(hallados, web) or _sirve(hallados, "")
+        mail = _sirve(hallados, web, ciudad) or _sirve(hallados, "", ciudad)
     if mail:
         out["email"] = mail
     return out, pistas
