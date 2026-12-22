@@ -351,10 +351,11 @@ def a_contacto(b, s):
     lead = _lead(b.get("id"))
     if not contactos.disponible():
         raise ApiError(400, "No quedan búsquedas gratis por hoy.")
-    out, pistas = contactos.procesar(lead["id"], guardar=not b.get("probar"))
+    vistos = []
+    out, pistas = contactos.procesar(lead["id"], guardar=not b.get("probar"), vistos=vistos)
     if not b.get("probar") and out.get("site_text"):
         tasks.enqueue_analysis([lead], "contactos")
-    return {"hallado": {k: v for k, v in out.items() if k != "site_text"}, "pistas": pistas}
+    return {"hallado": {k: v for k, v in out.items() if k != "site_text"}, "pistas": pistas, **({"vistos": vistos} if b.get("probar") else {})}
 
 
 def a_contactos_buscar(b, s):

@@ -189,6 +189,9 @@ def _cf_email(code):
 
 def _fetch(url):
     try:
+        u = urllib.parse.urlsplit(url)
+        if not u.netloc.isascii():  # dominios con ñ o tildes
+            url = u._replace(netloc=u.netloc.encode("idna").decode()).geturl()
         if not http.allowed(url):
             return ""
         r = http.get(url, headers=UA, timeout=9, verify=False, max_bytes=800_000)

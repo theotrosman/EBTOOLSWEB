@@ -109,22 +109,25 @@ def _sirve(emails, web, ciudad=""):
     return ""
 
 
-def buscar(lead):
+def buscar(lead, vistos=None):
     """Devuelve solo los datos nuevos que encontró (y 'pistas' para poder ver de dónde salió cada uno)."""
     name, out, pistas = lead["name"], {}, []
     zona = lead.get("city") or lead.get("province") or ""
-    zona = re.sub(r"^(Municipio|Partido|Departamento|Comuna) de ", "", zona)
+    zona = re.sub(r"^(Municipio|Partido|Departamento|Comuna) (de )?", "", zona)
+    vistos = [] if vistos is None else vistos  # lo que devolvió Google, para entender por qué no encontró
     web = lead.get("website") if leads.domain_of(lead.get("website") or "") else ""
     fuerte = len(propias(name)) > 1
     ciudad = (_lugares(lead)[0] or [""])[0]
     dom = leads.domain_of(web)
     if propias(name) and not (web and lead.get("phone")):
         for x in sources.lugares("%s %s" % (name, zona)):
+            vistos.append("%s · %s · %s · %s" % (x["title"], x["address"], x["phone"], x["website"]))
             suya = dom and leads.domain_of(x["website"]) == dom  # la ficha lleva a la misma web: es ella, esté donde esté
             if suya or (mismo_nombre(name, x["title"]) and mismo_lugar(lead, x["address"], fuerte)):
                 pistas.append("Google: %s · %s" % (x["title"], x["address"]))
                 out.update({k: v for k, v in (("phone", x["phone"]), ("address", x["address"])) if v and not lead.get(k)})
                 if x["website"] and not web:
+                    x["website"] = re.sub(r"[?#].*", "", x["website"])  # sin el rastreo de Facebook
                     if leads.domain_of(x["website"]) and not _de_directorio(leads.domain_of(x["website"])):
                         web = out["website"] = x["website"]
                     elif "instagram.com/" in x["website"] and not lead.get("instagram"):
@@ -155,6 +158,7 @@ def buscar(lead):
         hallados = []
         for x in sources.web("%s %s mail contacto" % (name, zona), lead.get("province") or "Argentina", 10, contactos=True):
             host, text = leads.domain_of(x["url"]), "%s %s" % (x["title"], x["snippet"])
+            vistos.append("%s · %s" % (x["url"], text[:300]))
             suyo = (host == dom if dom else _host_propio(name, host)) and not _de_directorio(host)
             if not (_titulo_es(name, x["title"]) or suyo):
                 continue
@@ -177,11 +181,11 @@ def buscar(lead):
     return out, pistas
 
 
-def procesar(lead_id, guardar=True):
+def procesar(lead_id, guardar=True, vistos=None):
     lead = store.one("pr_leads", [("id", "eq", lead_id)])
     if not lead or lead.get("email"):
         return {}, []
-    out, pistas = buscar(lead)
+    out, pistas = buscar(lead, vistos)
     if not guardar:
         return out, pistas
     f = dict(out, last_error=None if out.get("email") else "Busqué su mail en Google y no está publicado" + (": tenés el teléfono" if out.get("phone") or lead.get("phone") else ""))
