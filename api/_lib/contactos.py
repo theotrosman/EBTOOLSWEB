@@ -8,7 +8,7 @@ import re
 
 from . import cerebro, leads, sources, store
 
-POR_DIA = 80       # empresas por día: cada una gasta 1 o 2 búsquedas de las gratis
+POR_DIA = 150      # empresas por día: cada una gasta 1 o 2 búsquedas de las gratis
 POR_TAREA = 4      # se buscan de a 4 a la vez
 VACIAS = set("de del la las el los y e en a al con por para su sus tu srl sa sas sh cia hnos hijos hermanos s r l siempre casa".split())
 # Palabras de rubro: dicen a qué se dedica, no quién es.
@@ -158,12 +158,15 @@ def buscar(lead, vistos=None):
             if suya or (mismo_nombre(name, x["title"]) and _ficha_es_de_ahi(lead, x, fuerte)):
                 pistas.append("Google: %s · %s" % (x["title"], x["address"]))
                 out.update({k: v for k, v in (("phone", x["phone"]), ("address", x["address"])) if v and not lead.get(k)})
-                if x["website"] and not web:
-                    x["website"] = re.sub(r"[?#].*", "", x["website"])  # sin el rastreo de Facebook
-                    if leads.domain_of(x["website"]) and not _de_directorio(leads.domain_of(x["website"])):
-                        web = out["website"] = x["website"]
-                    elif "instagram.com/" in x["website"] and not lead.get("instagram"):
-                        out["instagram"] = x["website"]
+                # si solo coincide la característica y el nombre es común ("El Abuelo"), alcanza para el teléfono pero no para escribirle
+                firme = suya or fuerte or mismo_lugar(lead, "%s %s" % (x["title"], x["address"]))
+                link = re.sub(r"[?#].*", "", x["website"])  # sin el rastreo de Facebook
+                if re.search(r"//(wa\.me|wa\.link|walink\.|api\.whatsapp)", link):
+                    out.update({} if lead.get("whatsapp") else {"whatsapp": x["website"]})
+                elif "instagram.com/" in link:
+                    out.update({} if lead.get("instagram") else {"instagram": link})
+                elif not web and firme and not _de_directorio(leads.domain_of(link)):
+                    web = out["website"] = link
                 break
 
     def leer(url):

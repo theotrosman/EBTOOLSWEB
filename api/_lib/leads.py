@@ -11,7 +11,7 @@ FIELDS = ("name", "source", "source_ref", "search_id", "address", "city", "provi
           "whatsapp", "instagram", "website", "maps_url", "rating", "reviews", "types", "rubro_fuente", "cuit", "foto_ref")
 DIRECTORY_HOSTS = ("paginasamarillas.", "guiaindustrial", "cylex", "infoisinfo", "dateas.", "empresite", "guialocal", "argentina.gob.ar",
                    "cronista.", "lanacion.", "clarin.", "infobae.", "argentino.com.ar", "scribd.", "yumpu.", "boletinoficial", "youtube.", "wikipedia.", "tiktok.", "twitter.", "x.com")
-SOCIAL = ("facebook.", "instagram.", "linktr.ee", "wa.me", "whatsapp.", "mercadolibre.", "google.", "business.site", "linkedin.")
+SOCIAL = ("facebook.", "instagram.", "linktr.ee", "wa.me", "wa.link", "walink.", "bit.ly", "tinyurl.", "beacons.ai", "linkin.bio", "acortar.", "whatsapp.", "mercadolibre.", "google.", "business.site", "linkedin.")
 
 
 def slugify(text, maxlen=40):
