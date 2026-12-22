@@ -529,7 +529,7 @@ def _prepare(s, auto):
     e = s["envio"]
     dias = int(e.get("seguimiento_dias") or 0)
     if dias > 0:
-        due = store.select("pr_leads", [("status", "eq", "contactado"), ("contacted_at", "lte", store.ago_iso(days=dias)),
+        due = store.select("pr_leads", [("status", "eq", "contactado"), ("tipo", "eq", "cliente"), ("contacted_at", "lte", store.ago_iso(days=dias)),
                                         ("do_not_contact", "eq", False)], order="contacted_at", limit=5)
         for lead in due:
             # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail

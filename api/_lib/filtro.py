@@ -74,6 +74,7 @@ def repasar():
 # =========================================================================== sentido común
 # Cuánto hay que juntar para escribirle. Cada fila: normal, exigente, muy exigente.
 UMBRAL = {"vende_lo_mismo": (6, 4, 3), "mas_grande": (8, 7, 6), "interes": (6, 7, 8), "sentido": (5, 6, 7), "confianza": (5, 6, 7)}
+VERSION = 3  # al cambiar las reglas se sube, y cada empresa se vuelve a evaluar una vez
 NIVELES = ("normal", "exigente", "muy_exigente")
 PARAMS = ("vende_lo_mismo", "mas_grande", "lo_usaria", "lo_revenderia", "sentido", "confianza")
 _raices = lambda t: {w[:6] for w in re.findall(r"[a-záéíóúñü]{4,}", html.unescape(t or "").lower())}
@@ -165,10 +166,10 @@ def decidir(jueces, nivel):
     u = {k: v[i] for k, v in UMBRAL.items()}
     peor = max(jueces, key=lambda j: j["vende_lo_mismo"])
     if peor["vende_lo_mismo"] >= u["vende_lo_mismo"]:
-        return "compite", peor["motivo"] or "vende equipos como los nuestros"
+        return "compite", "ya vende equipos como los nuestros" + (": " + peor["que_vende"] if peor["que_vende"] else "")
     grande = max(jueces, key=lambda j: j["mas_grande"])
     if grande["mas_grande"] >= u["mas_grande"] and all(j["lo_revenderia"] >= j["lo_usaria"] for j in jueces):
-        return "compite", "es un proveedor más grande: " + (grande["motivo"] or grande["que_vende"])
+        return "compite", "es un proveedor más grande: " + (grande["que_vende"] or grande["motivo"])
     for j in sorted(jueces, key=lambda j: max(j["lo_usaria"], j["lo_revenderia"])):
         if max(j["lo_usaria"], j["lo_revenderia"]) < u["interes"]:
             return "no", j["motivo"] or "no se ve para qué lo usaría"
@@ -185,8 +186,8 @@ def juzgar(lead, products, s, estricto=False):
     a = lead.get("analysis") or {}
     f = a.get("filtro") or {}
     prods = list({p["id"]: p for p in list(products) + catalog.by_ids(DESTACADOS)}.values())[:24]
-    if f.get("v") == 2 and f.get("de_ellos") and f.get("producto") and f["fallo"] == "si":
-        return f, prods
+    if f.get("v") == VERSION and f.get("puntos") and store.parse_iso(f["at"]) > store.parse_iso(store.ago_iso(days=60)):
+        return f, prods  # ya se evaluó: no gasta de nuevo
     datos = legajo(lead)
     otro = next((m for m in GROQ_MODELS if not m.startswith("openai/")), GROQ_MODELS[-1])
     jueces = [_juez(datos, prods, s, ai.MEJOR, estricto), _juez(datos, prods, s, otro, estricto)]
@@ -196,7 +197,7 @@ def juzgar(lead, products, s, estricto=False):
     validos = {str(p["id"]): p["id"] for p in prods}
     j = jueces[0]
     de = next((ai._consta(x["de_ellos"], lead, dict(a, resumen="%s %s" % (a.get("resumen") or "", " ".join(a.get("google") or [])))) for x in jueces if x["de_ellos"]), "")
-    f = {"v": 2, "fallo": fallo, "motivo": motivo[:260], "que_vende": j["que_vende"], "prueba": j["prueba"] or jueces[1]["prueba"], "reaccion": j["reaccion"], "de_ellos": de, "at": store.now_iso(),
+    f = {"v": VERSION, "fallo": fallo, "motivo": motivo[:260], "que_vende": j["que_vende"], "prueba": j["prueba"] or jueces[1]["prueba"], "reaccion": j["reaccion"], "de_ellos": de, "at": store.now_iso(),
          "producto": next((validos[x["producto"]] for x in jueces if x["producto"] in validos), None), "relacion": "revende" if j["lo_revenderia"] > j["lo_usaria"] else "usa",
          "manual": f.get("manual"), "puntos": {k: [round(x[k], 1) for x in jueces] for k in PARAMS}}
     lead["analysis"] = dict(lead.get("analysis") or {}, filtro=f)
