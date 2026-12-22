@@ -77,6 +77,17 @@ TELEGRAM_CHAT_ID = env("TELEGRAM_CHAT_ID")
 
 TZ_OFFSET_H = -3  # Argentina
 
+BOT_NOMBRE = env("BOT_NOMBRE", "EBoti")  # cómo se llama el bot en el panel; vacío = "el bot". Nunca aparece en los mails
+
+
+def con_nombre(text):
+    """"El bot está dormido" -> "EBoti está dormido"."""
+    if not BOT_NOMBRE:
+        return text
+    for a, b in ((r"\bdel bot\b", "de " + BOT_NOMBRE), (r"\bal bot\b", "a " + BOT_NOMBRE), (r"\b[Ee]l bot\b", BOT_NOMBRE)):
+        text = re.sub(a, b, text)
+    return text
+
 
 # Valores por defecto de la configuración editable desde el panel (tabla pr_settings).
 DEFAULT_SETTINGS = {

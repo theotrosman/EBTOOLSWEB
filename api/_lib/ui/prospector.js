@@ -1496,7 +1496,8 @@ function whenTxt(iso) {
   if (day(t) === day(new Date(Date.now() + 864e5))) return `mañana a las ${h}`;
   return `el ${new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long' }).format(t)} a las ${h}`;
 }
-const heroHTML = () => `<section class="pr-camp" id="camp-hero" data-e="carga"><div class="pr-bot" id="camp-bot">${botSVG()}</div>
+const BOT = '__BOT_NOMBRE__'; // lo completa el servidor; vacío si no tiene nombre
+const heroHTML = () => `<section class="pr-camp" id="camp-hero" data-e="carga"><div class="pr-bot-w"><div class="pr-bot" id="camp-bot">${botSVG()}</div>${BOT ? `<span class="pr-bot-n">${esc(BOT)}</span>` : ''}</div>
   <div class="pr-camp-t"><h2 id="camp-h" role="status">Viendo qué hace el bot…</h2><p id="camp-p"></p><div id="camp-x"></div></div></section>
   <div id="camp-dia"></div>`;
 
@@ -1567,7 +1568,7 @@ function drawBotChip() {
   b.hidden = !c; if (!c) return;
   if (!b.firstChild) b.innerHTML = `<span class="pr-bot mini">${botSVG(true)}</span><span id="pr-botchip-t"></span>`;
   b.dataset.e = c.estado;
-  $('#pr-botchip-t').textContent = c.activo ? { trabaja: `Trabajando · ${fmtN(c.hoy)} hoy`, espera: 'Te espera a vos', descansa: `Descansando · ${fmtN(c.hoy)} hoy`, busca: 'Buscando empresas', trabado: 'Necesita algo' }[c.estado] : 'Campaña apagada';
+  $('#pr-botchip-t').textContent = (BOT ? BOT + ': ' : '') + (c.activo ? { trabaja: `Trabajando · ${fmtN(c.hoy)} hoy`, espera: 'Te espera a vos', descansa: `Descansando · ${fmtN(c.hoy)} hoy`, busca: 'Buscando empresas', trabado: 'Necesita algo' }[c.estado] : BOT ? 'Dormido' : 'Campaña apagada');
   b.title = c.titulo;
 }
 async function campAction(a) {

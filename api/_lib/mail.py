@@ -15,7 +15,7 @@ from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
 from . import ai, catalog, cerebro, contactos, emailbuild, http, leads, ritmo, store
-from .config import (CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
+from .config import (con_nombre, CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
 MAX_INLINE_BYTES = 450_000   # fotos más pesadas van por link en vez de adjuntas
@@ -343,7 +343,7 @@ def campaign_state(s):
     est, why, nxt = _gate(s, r)
 
     def say(estado, titulo, detalle, proximo=None):
-        return dict(out, estado=estado, titulo=titulo, detalle=detalle, proximo=proximo)
+        return dict(out, estado=estado, titulo=con_nombre(titulo), detalle=con_nombre(detalle), proximo=proximo)
     if not out["activo"]:
         return say("dormido", "El bot está dormido", "No se manda ningún mail solo. Elegí las opciones de abajo y prendelo cuando quieras.")
     if not configured():
@@ -365,8 +365,8 @@ def campaign_state(s):
     return say("trabaja", "El bot está trabajando", "Escribe cada mail distinto y lo manda a una hora sorteada.", nxt)
 
 
-NO_PASO = "El control del bot no lo aprobó"
-REHACER = "El bot lo está rehaciendo"
+NO_PASO = con_nombre("El control del bot no lo aprobó")
+REHACER = con_nombre("El bot lo está rehaciendo")
 
 
 def _resolver_borrador(s):

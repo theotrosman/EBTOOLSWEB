@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from . import ai, auth, catalog, contactos, emailbuild, leads, sources, stats, store, tasks
-from .config import DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
+from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
     from . import mail
@@ -676,7 +676,7 @@ def a_harvest_now(b, s):
 
 def a_ui(b, s):
     """La interfaz completa solo se entrega con un token válido: no está en los archivos públicos del sitio."""
-    js = (UI_DIR / "prospector.js").read_text(encoding="utf-8")
+    js = con_nombre((UI_DIR / "prospector.js").read_text(encoding="utf-8")).replace("__BOT_NOMBRE__", re.sub(r"[^\w .-]", "", BOT_NOMBRE))
     css = (UI_DIR / "prospector.css").read_text(encoding="utf-8")
     return {"js": js, "css": css}
 
