@@ -174,8 +174,8 @@ def decidir(jueces, nivel):
             return "no", j["motivo"] or "no se ve para qué lo usaría"
         if j["sentido"] < u["sentido"]:
             return "no", j["reaccion"] or j["motivo"]
-        if j["confianza"] < u["confianza"]:
-            return "no", "no hay pruebas suficientes de lo que hace"
+    if max(j["confianza"] for j in jueces) < u["confianza"]:  # que haya pruebas alcanza con que una las encuentre
+        return "no", "no hay pruebas suficientes de lo que hace"
     return "si", jueces[0]["motivo"]
 
 
