@@ -347,8 +347,8 @@ def datos_abiertos(keyword, max_rows=300, zone=None, budget_s=30):
     """Busca datasets públicos (datos.gob.ar) que sean listados de empresas/establecimientos y los importa.
     Corta a los budget_s segundos (Vercel corta la función a los 60) y, si hay zona, deja solo esa provincia."""
     t0 = time.time()
-    zs = _strip(zone or "")
-    zs = "" if zs in ("", "argentina") else zs
+    zs = [_strip(z) for z in (zone if isinstance(zone, list) else [zone]) if z]
+    zs = [] if "argentina" in zs else zs
     r = http.get(CKAN + "?" + urllib.parse.urlencode({"q": keyword, "rows": 6}), timeout=12)
     if r.status != 200:
         raise RuntimeError("datos.gob.ar %s" % r.status)
@@ -382,7 +382,7 @@ def datos_abiertos(keyword, max_rows=300, zone=None, budget_s=30):
             if not title_match:
                 leads_ = [l for l in leads_ if kw[:5] in _strip(" ".join(str(v) for v in l.values()))]
             if zs:
-                leads_ = [l for l in leads_ if zs in _strip("%s %s" % (l.get("province", ""), l.get("city", "")))]
+                leads_ = [l for l in leads_ if any(z in _strip("%s %s" % (l.get("province", ""), l.get("city", ""))) for z in zs)]
             for l in leads_[:max_rows]:
                 l["rubro_fuente"] = (l.get("rubro_fuente") or pkg.get("title", ""))[:120]
             found += leads_[:max_rows]

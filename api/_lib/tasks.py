@@ -54,6 +54,19 @@ def analyze_lead(lead_id, s):
                                           "last_error": None}))
 
 
+def _datos(p):
+    """datos.gob.ar a veces no responde: si falla, se saltea una hora en vez de frenar toda la cola esperándolo."""
+    caido = store.get_kv("datos_caido")
+    if caido and store.parse_iso(caido) > store.parse_iso(store.ago_iso(minutes=60)):
+        return []
+    try:
+        return sources.datos_abiertos(p.get("query") or (p.get("keywords") or [""])[0], zone=p.get("zones") or p.get("zone"))
+    except Exception as e:
+        store.set_kv("datos_caido", store.now_iso())
+        store.log("datos.gob.ar no responde (%s): lo salteo por una hora" % str(e)[:80], "warn")
+        return []
+
+
 def _run(task, s):
     p = task.get("payload") or {}
     k = task["kind"]
@@ -68,7 +81,7 @@ def _run(task, s):
             for url in directories:  # las páginas que son listados de empresas las lee la IA aparte
                 enqueue("page", {"url": url, "search_id": p["search_id"], "auto_analyze": p.get("auto_analyze", True)}, task.get("grp"))
         elif src == "datos":
-            found = sources.datos_abiertos(p.get("query") or (p.get("keywords") or [""])[0], zone=p.get("zone"))
+            found = _datos(p)
         else:
             found = sources.osm(p.get("keywords") or [p["query"]], p.get("zone"), int(p.get("max") or 120))
         nuevas = leads.upsert_many([dict(f, search_id=p["search_id"]) for f in found])

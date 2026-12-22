@@ -96,6 +96,9 @@ def a_search_start(b, s):
         raise ApiError(400, "Elegí al menos una fuente disponible.")
     if not queries and not keywords:
         raise ApiError(400, "Escribí al menos una búsqueda.")
+    for x in store.select("pr_searches", [("status", "eq", "corriendo"), ("created_at", "gte", store.ago_iso(minutes=10))], limit=20):
+        if (x["objetivo"], x["queries"], x["zones"], x["sources"]) == (obj, queries, zones, srcs):
+            return {"search": x, "tareas": 0, "repetida": True}  # se tocó Buscar más de una vez
     srch = store.insert("pr_searches", {"objetivo": obj, "queries": queries, "zones": zones, "sources": srcs, "status": "corriendo",
                                         "found": 0, "nuevos": 0, "created_at": store.now_iso()})
     grp, n = "s%s" % srch["id"], 0
@@ -117,10 +120,10 @@ def a_search_start(b, s):
             n += 1
     if "datos" in srcs:
         for kw in (keywords or queries[:2])[:4]:
-            for z in zones:
-                tasks.enqueue("search", {"search_id": srch["id"], "source": "datos", "query": kw, "zone": z,
-                                         "auto_analyze": b.get("auto_analyze", True)}, grp)
-                n += 1
+            # una sola lectura por palabra: el listado es nacional y se filtra por provincia al leerlo
+            tasks.enqueue("search", {"search_id": srch["id"], "source": "datos", "query": kw, "zones": zones,
+                                     "auto_analyze": b.get("auto_analyze", True)}, grp)
+            n += 1
     return {"search": srch, "tareas": n}
 
 

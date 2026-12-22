@@ -797,7 +797,7 @@ async function startSearch(competencia) {
   const n = zones.length * ((sources.includes('google') ? queries.length : 0) + (sources.includes('web') ? queries.length : 0) + (sources.includes('osm') ? 1 : 0)) + (sources.includes('datos') ? Math.min(4, keywords.length || 2) : 0);
   if (n > 40 && !await confirmBox('Búsqueda grande', `Esto arma <b>${n} búsquedas</b>. Puede tardar varios minutos y gastar cuota de Google/Groq. ¿Seguimos?`, 'Buscar')) return;
   const r = await api('search_start', { objetivo, queries, keywords, zones, sources, max: Number($('#pr-max').value) || 40, auto_analyze: $('#pr-auto').checked });
-  toast(`Búsqueda #${r.search.id} en marcha (${r.tareas} tareas)`);
+  toast(r.repetida ? 'Esa búsqueda ya está en marcha' : `Búsqueda #${r.search.id} en marcha (${r.tareas} tareas)`);
   S.leads.search_id = r.search.id;
   runQueue();
   loadSearches();
