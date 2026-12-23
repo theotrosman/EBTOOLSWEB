@@ -535,3 +535,6 @@ a.pr-prod:hover{border-color:var(--k)}
 .pr-wa-x{border:0;background:none;color:#555;font:inherit;font-size:.82rem;text-decoration:underline;cursor:pointer;padding:8px 4px}.pr-wa-x:hover{color:var(--k)}
 @media(max-width:700px){.pr-wa li{flex-wrap:wrap}.pr-wa-b{flex:1 1 100%;max-width:none;justify-content:flex-start}.pr-wa-b .pr-cbtn,.pr-wa-b .pr-btn{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.pr-wa li{transition:none}}
+.pr-wa-aviso{display:flex;align-items:center;gap:16px;width:100%;margin:16px 0;padding:14px 20px;border:0;border-radius:12px;background:#128C4B;color:#fff;font:inherit;text-align:left;cursor:pointer;transition:background .15s ease-out}
+.pr-wa-aviso:hover{background:#0e6f3b}.pr-wa-aviso b{font-size:1.9rem;line-height:1}.pr-wa-aviso span{flex:1;font-weight:700}.pr-wa-aviso small{display:block;font-weight:400;font-size:.86rem;margin-top:2px}
+.pr-wa-aviso i{font-style:normal;font-weight:700;background:#fff;color:#0e6f3b;border-radius:8px;padding:9px 16px;font-size:.86rem}

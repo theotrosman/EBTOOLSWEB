@@ -52,7 +52,7 @@ def a_status(b, s):
         **{"e_" + x: n("pr_emails", ("status", "eq", x)) for x in ems},
         hoy=n("pr_emails", ("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())),
         pend=tasks.pending_count, pausa=tasks.paused, cron=lambda: store.get_kv("ultimo_cron"), prods=lambda: len(catalog.products()),
-        quedan=lambda: sources.web_quedan() if sources.SERPER_API_KEY else None)
+        wa=lambda: len(whatsapp._ids()), quedan=lambda: sources.web_quedan() if sources.SERPER_API_KEY else None)
     return {
         "modo_db": store.mode(),
         "features": {"mail": mail is not None},
@@ -62,7 +62,7 @@ def a_status(b, s):
         "counts": {x: r["c_" + x] for x in sts}, "tipos": {x: r["t_" + x] for x in tps}, "emails": {x: r["e_" + x] for x in ems},
         "enviados_hoy": r["hoy"], "pendientes": r["pend"], "pausada": r["pausa"], "ultimo_cron": r["cron"],
         "google": dict(sources.google_uso(), tope=GOOGLE_TOPE_MES) if GOOGLE_MAPS_API_KEY else None,
-        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS, "productos": r["prods"], "busquedas_gratis": r["quedan"],
+        "settings": s, "defaults": DEFAULT_SETTINGS, "provincias": sources.PROVINCIAS, "productos": r["prods"], "busquedas_gratis": r["quedan"], "whatsapp": r["wa"],
     }
 
 

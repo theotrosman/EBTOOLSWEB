@@ -189,7 +189,7 @@ const S = {
 const prodById = id => S.products.find(p => String(p.id) === String(id));
 
 const NAV = [
-  ['inicio', 'Inicio'], ['agenda', 'Agenda de clientes'], ['buscar', 'Buscar'], ['empresas', 'Empresas'], ['competencia', 'Competencia'],
+  ['inicio', 'Inicio'], ['whatsapp', 'WhatsApp'], ['agenda', 'Agenda de clientes'], ['buscar', 'Buscar'], ['empresas', 'Empresas'], ['competencia', 'Competencia'],
   ['mails', 'Mails'], ['registro', 'Registro'], ['simulador', 'Simulador'], ['estadisticas', 'Estadísticas'], ['ajustes', 'Ajustes'],
 ];
 
@@ -242,6 +242,7 @@ async function refreshStatus() {
   const n = (key, v) => { const el = $(`[data-n="${key}"]`); if (el) el.textContent = v ? v : ''; };
   n('mails', S.status.emails.borrador + S.status.emails.aprobado);
   n('competencia', S.status.tipos.competidor);
+  n('whatsapp', S.status.whatsapp);
   if (!Q.running) { if (S.status.pausada && S.status.pendientes) drawPaused(S.status.pendientes); else if (S.status.pendientes) runQueue(); }
   await still(nav);
   return S.status;
@@ -308,7 +309,6 @@ VIEWS.inicio = async () => {
   const total = Object.values(c).reduce((a, b) => a + b, 0);
   $('#pr-view').innerHTML = `
     ${st.features.mail ? heroHTML() : ''}
-    <div id="pr-wa"></div>
     <div class="pr-kpis">
       ${kpi('Empresas encontradas', total, `${fmtN(c.nuevo + c.enriquecido)} sin analizar`, 'empresas')}
       ${kpi('Clientes potenciales', t.cliente, 'según la IA', 'empresas')}
@@ -1675,7 +1675,7 @@ function whenTxt(iso) {
 const BOT = '__BOT_NOMBRE__'; // lo completa el servidor; vacío si no tiene nombre
 const heroHTML = () => `<section class="pr-camp" id="camp-hero" data-e="carga"><div class="pr-bot-w"><div class="pr-bot" id="camp-bot">${botSVG()}</div>${BOT ? `<span class="pr-bot-n">${esc(BOT)}</span>` : ''}</div>
   <div class="pr-camp-t"><h2 id="camp-h" role="status">Viendo qué hace el bot…</h2><p id="camp-p"></p><div id="camp-x"></div></div></section>
-  <div id="camp-dia"></div>`;
+  <div id="pr-wa-aviso"></div><div id="camp-dia"></div>`;
 
 function drawHero() {
   const c = CAMP.d, el = $('#camp-hero'); if (!c || !el) return;
@@ -1721,8 +1721,11 @@ function parteHTML(c) {
 /** Los WhatsApp del día: el bot elige y escribe, vos mirás y mandás. */
 const WA = { d: null, dudas: {} };
 function drawWA() {
-  const el = $('#pr-wa'), d = WA.d; if (!el || !d) return;
-  if (!d.lista.length && !d.hechos) { el.innerHTML = d.preparando ? `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">El bot está eligiendo a quién escribirle.</p></div>` : ''; return; }
+  const el = $('#pr-wa'), av = $('#pr-wa-aviso'), d = WA.d; if (!d) return;
+  const nav = $('[data-n="whatsapp"]'); if (nav) nav.textContent = d.lista.length || '';
+  if (av) av.innerHTML = S.view === 'inicio' && d.lista.length ? `<button class="pr-wa-aviso" data-go2="whatsapp"><b>${fmtN(d.lista.length)}</b><span>${d.lista.length === 1 ? 'WhatsApp listo para mandar' : 'WhatsApp listos para mandar'}<small>Ya están escritos. Los mandás vos con un toque.</small></span><i>Verlos</i></button>` : '';
+  if (!el) return;
+  if (!d.lista.length && !d.hechos) { el.innerHTML = `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-p">${d.preparando ? 'El bot está eligiendo a quién escribirle.' : 'Todavía no hay ninguno listo. Cuando el bot encuentre empresas con celular y sin mail, aparecen acá con el mensaje escrito.'}</p></div>`; return; }
   const t = d.hechos + d.lista.length;
   el.innerHTML = `<div class="pr-card pr-wa"><div class="pr-wa-h"><div><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">Tienen celular y no publican su mail. El bot ya las filtró y escribió el mensaje: tocá, miralo y mandalo.</p></div>
       <div class="pr-wa-n"><b>${fmtN(d.hechos)}</b> de ${fmtN(t)} hoy<div class="pr-load-bar sm quiet"><i style="width:${(d.hechos / t * 100).toFixed(0)}%"></i></div></div></div>
@@ -1735,6 +1738,10 @@ function drawWA() {
         : `<a class="pr-cbtn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(x.numero)}?text=${encodeURIComponent(x.texto)}">Abrir WhatsApp</a><button class="pr-wa-x" data-wa-ficha>Ver ficha</button><button class="pr-wa-x" data-wa-quitar>Sacar</button>`}</div></li>`).join('')}</ul>`
       : `<p class="pr-p">Listo por hoy. ${d.preparando ? 'El bot ya está preparando más.' : 'Cuando el bot encuentre más empresas con celular, aparecen acá.'}</p>`}</div>`;
 }
+VIEWS.whatsapp = async () => {
+  $('#pr-view').innerHTML = `<div id="pr-wa">${WA.d ? '' : skel('rows')}</div>`;
+  await loadWA();
+};
 async function loadWA() { drawWA(); try { WA.d = await call('whatsapp_lista', {}); drawWA(); } catch (_) { /* la próxima vez que se abra Inicio */ } }
 document.addEventListener('click', async e => {
   const li = e.target.closest && e.target.closest('[data-wa]'); if (!li || !root.contains(li)) return;
