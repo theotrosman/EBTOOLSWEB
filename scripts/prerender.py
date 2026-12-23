@@ -172,6 +172,9 @@ h2{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;margin:0 0 16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 22px;list-style:none}
 .chips a{display:inline-flex;align-items:center;min-height:42px;text-decoration:none;font-size:.9rem;font-weight:600;background:#fff;box-shadow:var(--l);border-radius:11px;padding:0 15px}
 .chips a:hover{box-shadow:0 0 0 1.5px var(--b)}
+.tipos{background:#fff;box-shadow:var(--l);border-radius:16px;padding:16px 18px 18px;margin:20px 0 22px}
+.intro .tipos p{font-size:.95rem;margin-bottom:10px;color:#555}.tipos b{color:var(--b)}
+.tipos .chips{margin:0}.tipos .chips a{min-height:38px;padding:0 13px;border-radius:9px;background:#f2f2f2;box-shadow:none;font-size:.88rem;font-weight:500}.tipos .chips a:hover{background:#e6e6e6;box-shadow:none}
 .chips .mas{display:none}
 .faq{max-width:760px}
 .faq h3{font-size:1.05rem;font-weight:700;margin:20px 0 6px}
@@ -181,7 +184,7 @@ footer{background:#16181c;padding:36px 5%;color:#c9c9cc;font-size:.92rem;display
 footer a{color:#c9c9cc}
 footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
 footer nav a{text-decoration:none}footer a:hover{color:#fff}
-@media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.chips .mas button{min-height:42px;padding:0 10px;border:0;background:none;color:var(--ot);font:700 .9rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
+@media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.tipos{padding:14px}.tipos .chips{gap:6px}.tipos .chips a{padding:4px 11px;font-size:.84rem;line-height:1.25}.chips .mas button{min-height:38px;padding:0 6px;border:0;background:none;color:var(--ot);font:700 .84rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
 """
 
 
@@ -454,7 +457,7 @@ def main():
     <div class="cat">Categoría &middot; {len(items)} productos</div>
     <h1>{e(label)}</h1>
     <p>{e(copy)}</p>
-    {f'<ul class="chips">{chips}</ul>' if chips else ''}
+    {f'<div class="tipos"><p>Dentro de <b>{e(label)}</b></p><ul class="chips">{chips}</ul></div>' if chips else ''}
     <div class="cta">
       <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
       <a class="btn btn-ghost" href="{ML}" target="_blank" rel="noopener">Ver en MercadoLibre</a>

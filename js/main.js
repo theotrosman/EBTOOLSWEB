@@ -435,9 +435,9 @@ function filterBySubcat(sub) {
 function buildFilterPills() {
   const wrap = document.getElementById('filter-pills');
   if (!wrap) return;
-  const all = [{ key:'all', label:`Todos (${PRODUCTS.length})` }, ...categoriasConProductos().map(c => ({
+  const all = [{ key: 'all', label: `Todos <small>${PRODUCTS.length}</small>` }, ...categoriasConProductos().map(c => ({
     key: c.key,
-    label: `${c.label} (${PRODUCTS.filter(p=>productHasCat(p,c.key)).length})`
+    label: `<span class="fp-i" aria-hidden="true">${c.icon || ''}</span>${c.label} <small>${PRODUCTS.filter(p => productHasCat(p, c.key)).length}</small>`
   }))];
   wrap.innerHTML = all.map(c =>
     `<button class="filter-pill ${c.key==='all'?'active':''}" data-cat="${c.key}" onclick="filterByCat('${c.key}')">${c.label}</button>`
@@ -456,14 +456,15 @@ function buildSubcatPills() {
   if (subs.length === 0) { wrap.innerHTML = ''; wrap.classList.remove('visible'); return; }
 
   const total = PRODUCTS.filter(p => productHasCat(p, currentCat)).length;
-  const pills = [{ key:'all', label:`Todas (${total})` }, ...subs.map(s => ({
-    key: s.key, label: `${s.label} (${s.count})`
+  const pills = [{ key:'all', label: `Todas <small>${total}</small>` }, ...subs.map(s => ({
+    key: s.key, label: `${s.label} <small>${s.count}</small>`
   }))];
   wrap.classList.add('visible');
   wrap.classList.remove('abierto');
   // En el celular se ven las que más productos tienen; el resto, con "Ver las N". Así los productos quedan cerca.
   const grandes = new Set([...subs].sort((a, b) => b.count - a.count).slice(0, subs.length > 6 ? 4 : 6).map(s => s.key));
-  wrap.innerHTML = pills.map(s =>
+  // el título y el recuadro dejan claro que esto está adentro de la categoría elegida
+  wrap.innerHTML = `<p class="sub-tit">Dentro de <b>${esc(getCatLabel(currentCat))}</b></p>` + pills.map(s =>
     `<button class="subfilter-pill ${s.key==='all'?'active':''}${s.key === 'all' || grandes.has(s.key) ? '' : ' extra'}" data-subcat="${s.key}" onclick="filterBySubcat('${s.key}')">${s.label}</button>`
   ).join('') + (subs.length > grandes.size ? `<button type="button" class="sub-mas" onclick="this.parentNode.classList.add('abierto')">Ver las ${subs.length}</button>` : '');
 }
