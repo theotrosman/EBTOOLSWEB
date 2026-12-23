@@ -281,6 +281,8 @@ def tick(budget_s=40, cron=False):
         task = nxt[0]
         if task["kind"] in ("search", "page", "contacto") and time.time() - t0 > 12:
             break  # las búsquedas tardan hasta ~35 s: si no entran en esta pasada, van en la próxima
+        if task["kind"] in ("whatsapp", "draft") and time.time() - t0 > 24:
+            break  # usan dos IA: tampoco se empiezan sobre la hora
         max_tries = 4 if task["kind"] == "search" and (task.get("payload") or {}).get("source") == "osm" else 2  # OpenStreetMap a veces está saturado: reintenta más
         tries = (task.get("tries") or 0) + 1
         if tries > max_tries:  # se cortó por tiempo en todas las pasadas anteriores
@@ -298,6 +300,9 @@ def tick(budget_s=40, cron=False):
         except sources.SinCupo as e:  # no es una falla: se saltea y listo (los contactos quedan para cuando haya cupo)
             store.update_id("pr_tasks", task["id"], {"status": "cancelada" if task["kind"] == "contacto" else "ok", "done_at": store.now_iso(), "error": str(e)[:300]})
             done += 1
+        except ai.SinTiempo as e:  # no falló nada: se retoma en la próxima vuelta sin gastar un intento
+            store.update_id("pr_tasks", task["id"], {"status": "pendiente", "tries": tries - 1, "error": str(e)})
+            break
         except Exception as e:
             if "límite de Groq" in str(e):  # no es culpa de la empresa: no gasta intento y se retoma en un rato
                 store.update_id("pr_tasks", task["id"], {"status": "pendiente", "tries": tries - 1, "error": str(e)[:300]})

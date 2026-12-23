@@ -5,6 +5,7 @@ import io
 import json
 import re
 import secrets
+import time
 from pathlib import Path
 
 from . import ai, auth, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
@@ -988,6 +989,7 @@ ACTIONS = {k[2:]: v for k, v in globals().items() if k.startswith("a_")}
 
 # =========================================================================== entrada
 def handle(method, query, body, headers, ip):
+    ai.hasta(time.time() + 55)
     a = (query.get("a") or body.get("a") or "").strip()
     if not a and auth.is_cron(headers):  # el reloj de Vercel llama a la ruta pelada, con la clave en el encabezado
         a = "cron"

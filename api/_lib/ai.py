@@ -3,6 +3,7 @@ import json
 import random
 import html
 import re
+import threading
 import time
 
 from . import catalog, cerebro, http, store
@@ -31,6 +32,22 @@ def _slots(prefer, solo=False):
     return [x for x in slots if _cooldown.get(x, 0) <= now] or slots
 
 
+_fin = threading.local()
+
+
+class SinTiempo(RuntimeError):
+    """El pedido está por llegar al minuto que da Vercel: se corta prolijo y sigue en la próxima vuelta."""
+
+
+def hasta(momento):
+    """Hora límite de este pedido. Ninguna llamada a la IA puede pasarse de ahí."""
+    _fin.t = momento
+
+
+def _queda():
+    return (getattr(_fin, "t", None) or time.time() + 3600) - time.time()
+
+
 def _chat(system, user, json_mode=True, temperature=0.3, max_tokens=2000, prefer=None, deadline_s=40, esfuerzo="low", solo=False):
     if not available():
         raise RuntimeError("Falta GROQ_API_KEY en Vercel.")
@@ -39,6 +56,8 @@ def _chat(system, user, json_mode=True, temperature=0.3, max_tokens=2000, prefer
         for model, key in _slots(prefer, solo):
             if time.time() - t0 > deadline_s:
                 break
+            if _queda() < 8:
+                raise SinTiempo("Se acabó el tiempo de esta vuelta")
             wait = MIN_GAP - (time.time() - _last[0])
             if wait > 0:
                 time.sleep(wait)
@@ -50,7 +69,7 @@ def _chat(system, user, json_mode=True, temperature=0.3, max_tokens=2000, prefer
             if model.startswith("openai/gpt-oss"):
                 body["reasoning_effort"] = esfuerzo
             try:
-                r = http.post(URL, json_body=body, headers={"Authorization": "Bearer " + key}, timeout=45)
+                r = http.post(URL, json_body=body, headers={"Authorization": "Bearer " + key}, timeout=max(5, min(45, _queda() - 3)))
             except Exception as e:
                 err = str(e)
                 continue
@@ -70,7 +89,7 @@ def _chat(system, user, json_mode=True, temperature=0.3, max_tokens=2000, prefer
             if content.strip():
                 return content
             err = "%s devolvió vacío" % model
-        if rnd == 0 and time.time() - t0 < deadline_s - 12:
+        if rnd == 0 and time.time() - t0 < deadline_s - 12 and _queda() > 18:
             time.sleep(8)
     raise RuntimeError("Groq no respondió: " + (err or "límite de Groq alcanzado"))
 
