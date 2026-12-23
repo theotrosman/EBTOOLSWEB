@@ -1402,6 +1402,7 @@ a:focus-visible, button:focus-visible, .cat-card:focus-visible, .product-card:fo
 .filter-pill.active, .filter-pill.active:hover { background: var(--black); color: #fff; box-shadow: none; }
 .subfilter-pills { padding-inline: 2px; }
 .subfilter-pills.visible { border: 0; padding-block: 2px; max-height: 420px; }
+.sub-mas { display: none; }
 .subfilter-pill.active, .subfilter-pill.active:hover { background: #fff3e8; color: #8a3f06; box-shadow: 0 0 0 1.5px var(--orange); }
 .products-grid { gap: 16px; }
 .product-card { border: 0; border-radius: 16px; box-shadow: var(--borde); animation: eb-sube .3s ease-out both; }
@@ -1536,6 +1537,10 @@ footer { background: #16181c; }
   .categories-grid { gap: 10px; }
   .cat-card { padding: 14px; gap: 12px; } .cat-top { flex-direction: column; align-items: flex-start; gap: 10px; }
   .cat-icon, .cat-card:hover .cat-icon, .cat-card.active .cat-icon { width: 42px; height: 42px; margin: 0; } .cat-name { font-size: .98rem; } .cat-fotos { margin-top: auto; }
+  .filter-pill, .subfilter-pill { min-height: 40px; padding: 5px 11px; font-size: .84rem; white-space: normal; text-align: left; }
+  .subfilter-pills.visible { max-height: none; }
+  .subfilter-pills:not(.abierto) .extra:not(.active), .subfilter-pills.abierto .sub-mas { display: none; }
+  .sub-mas { display: inline-flex; align-items: center; min-height: 40px; padding: 0 8px; border: 0; border-radius: 11px; background: none; color: var(--naranja-txt); font: 700 .84rem var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .products-grid { gap: 10px; }
   .product-body { padding: 12px; } .product-name { font-size: .92rem; min-height: calc(.92rem * 1.35 * 2); } .product-short { display: none; }
   .btn-card-wa { font-size: .88rem; margin-top: 12px; padding: 0 8px; }

@@ -428,6 +428,7 @@ function filterBySubcat(sub) {
   visibleCount  = PAGE_SIZE;
   if (window.EBTrack) window.EBTrack.filterSubcat(sub, currentCat);
   document.querySelectorAll('.subfilter-pill').forEach(b => b.classList.toggle('active', b.dataset.subcat === sub));
+  document.getElementById('subfilter-pills')?.classList.remove('abierto');  // ya eligió: se achica y aparecen los productos
   renderProducts();
 }
 
@@ -459,9 +460,12 @@ function buildSubcatPills() {
     key: s.key, label: `${s.label} (${s.count})`
   }))];
   wrap.classList.add('visible');
+  wrap.classList.remove('abierto');
+  // En el celular se ven las que más productos tienen; el resto, con "Ver las N". Así los productos quedan cerca.
+  const grandes = new Set([...subs].sort((a, b) => b.count - a.count).slice(0, subs.length > 6 ? 4 : 6).map(s => s.key));
   wrap.innerHTML = pills.map(s =>
-    `<button class="subfilter-pill ${s.key==='all'?'active':''}" data-subcat="${s.key}" onclick="filterBySubcat('${s.key}')">${s.label}</button>`
-  ).join('');
+    `<button class="subfilter-pill ${s.key==='all'?'active':''}${s.key === 'all' || grandes.has(s.key) ? '' : ' extra'}" data-subcat="${s.key}" onclick="filterBySubcat('${s.key}')">${s.label}</button>`
+  ).join('') + (subs.length > grandes.size ? `<button type="button" class="sub-mas" onclick="this.parentNode.classList.add('abierto')">Ver las ${subs.length}</button>` : '');
 }
 
 /* ─── SEARCH ─── */

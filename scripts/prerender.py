@@ -172,6 +172,7 @@ h2{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;margin:0 0 16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 22px;list-style:none}
 .chips a{display:inline-flex;align-items:center;min-height:42px;text-decoration:none;font-size:.9rem;font-weight:600;background:#fff;box-shadow:var(--l);border-radius:11px;padding:0 15px}
 .chips a:hover{box-shadow:0 0 0 1.5px var(--b)}
+.chips .mas{display:none}
 .faq{max-width:760px}
 .faq h3{font-size:1.05rem;font-weight:700;margin:20px 0 6px}
 .faq p{color:#444}
@@ -180,8 +181,11 @@ footer{background:#16181c;padding:36px 5%;color:#c9c9cc;font-size:.92rem;display
 footer a{color:#c9c9cc}
 footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
 footer nav a{text-decoration:none}footer a:hover{color:#fff}
-@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
+@media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.chips .mas button{min-height:42px;padding:0 10px;border:0;background:none;color:var(--ot);font:700 .9rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
 """
+
+
+CHIP_EXTRA = ' class="extra"'
 
 
 def head(title, desc, url, image, og_type, ld_obj):
@@ -424,7 +428,12 @@ def main():
                 {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faqs]},
         ]}
 
-        chips = "".join(f'<li><a href="#{e(s["key"])}">{e(s["label"])}</a></li>' for s in csubs)
+        # en el celular se ven las que más productos tienen; el resto, con "Ver las N"
+        cuantos = lambda s: sum(s["key"] in (p.get("subcats") or []) for p in items)
+        grandes = {s["key"] for s in sorted(csubs, key=lambda s: -cuantos(s))[:4 if len(csubs) > 6 else 6]}
+        chips = "".join(f'<li{"" if s["key"] in grandes else CHIP_EXTRA}><a href="#{e(s["key"])}">{e(s["label"])}</a></li>' for s in csubs)
+        if len(csubs) > len(grandes):
+            chips += f'<li class="mas"><button type="button" onclick="this.closest(\'ul\').classList.add(\'abierto\')">Ver las {len(csubs)}</button></li>'
         sections = ""
         used = set()
         for s in csubs:
@@ -445,7 +454,6 @@ def main():
     <div class="cat">Categoría &middot; {len(items)} productos</div>
     <h1>{e(label)}</h1>
     <p>{e(copy)}</p>
-    <p>{e(intro2)}</p>
     {f'<ul class="chips">{chips}</ul>' if chips else ''}
     <div class="cta">
       <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
@@ -454,6 +462,7 @@ def main():
   </header>
 {sections}  <section class="section faq">
     <h2>Preguntas frecuentes</h2>
+    <p>{e(intro2)}</p>
     {faq_html}
   </section>
   <section class="section">
