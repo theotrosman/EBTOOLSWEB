@@ -1045,7 +1045,7 @@ ACTIONS = {k[2:]: v for k, v in globals().items() if k.startswith("a_")}
 
 # =========================================================================== entrada
 def handle(method, query, body, headers, ip):
-    ai.hasta(time.time() + 55)
+    ai.hasta(time.time() + 52)
     a = (query.get("a") or body.get("a") or "").strip()
     if not a and auth.is_cron(headers):  # el reloj de Vercel llama a la ruta pelada, con la clave en el encabezado
         a = "cron"

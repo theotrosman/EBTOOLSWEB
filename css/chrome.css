@@ -7,16 +7,16 @@
   --orange: #F47B20;
   --orange-dark: #D4610A;
   --orange-glow: rgba(244,123,32,0.18);
-  --black: #0A0A0A;
+  --black: #16181c;
   --gray-900: #141414;
   --gray-700: #3A3A3A;
-  --gray-500: #737373;
+  --gray-500: #666666;
   --gray-300: #D4D4D4;
   --gray-200: #E8E8E8;
   --gray-100: #F5F5F5;
   --gray-50:  #FAFAFA;
   --white: #FFFFFF;
-  --wa: #25D366;
+  --wa: #1a7f45;
   --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --radius: 10px;
   --radius-lg: 16px;
@@ -31,25 +31,12 @@
   position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 5%; height: 68px;
-  /* Frosted white con un halo cálido apenas perceptible detrás del logo.
-     Nada de degradé saturado full-width: solo una insinuación de la marca. */
-  background:
-    radial-gradient(120% 150% at 0% 0%, rgba(244,123,32,0.07), transparent 42%),
-    rgba(255,255,255,0.92);
-  backdrop-filter: blur(12px);
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(0,0,0,.07);
   border-bottom: 1px solid transparent;
   transition: var(--t), box-shadow 0.3s ease;
 }
-/* Al scrollear: sombra suave + una fina línea naranja que se desvanece a los
-   costados (transparent → naranja → transparent). Cálido pero discreto. */
-.navbar.scrolled { box-shadow: 0 1px 22px rgba(0,0,0,0.05); }
-.navbar::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(244,123,32,0.45) 50%, transparent);
-  opacity: 0; transition: opacity 0.35s ease; pointer-events: none;
-}
-.navbar.scrolled::after { opacity: 1; }
-
+.navbar.scrolled { box-shadow: 0 1px 0 rgba(0,0,0,.07), 0 4px 18px rgba(0,0,0,.05); }
 .nav-logo { display: flex; align-items: center; text-decoration: none; cursor: pointer; }
 .nav-logo img { height: 52px; width: auto; display: block; }
 
@@ -94,15 +81,6 @@ body.has-navbar { padding-top: 68px; }
 @media (hover: hover) and (pointer: fine) {
   .wa-float:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(37,211,102,0.6), 0 3px 10px rgba(0,0,0,0.15); }
 }
-.wa-float-pulse {
-  position: absolute; inset: 0; border-radius: 100px;
-  border: 2px solid var(--wa); z-index: 0;
-  animation: wa-ring 2.6s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
-}
-@keyframes wa-ring {
-  0% { transform: scale(1); opacity: 0.55; }
-  100% { transform: scale(1.12); opacity: 0; }
-}
 
 .btn-wa-nav:active { transform: scale(0.97); transition: transform 90ms var(--ease-out); }
 .wa-float:active { transform: scale(0.92); transition: transform 90ms var(--ease-out); }
@@ -127,8 +105,21 @@ body.has-navbar { padding-top: 68px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wa-float-pulse { display: none; }
+  .wa-float { transition: none; }
 }
 
 /* Con el WhatsApp siempre visible, el footer deja lugar para que no tape links. */
 body.has-navbar > footer { padding-bottom: 104px; }
+
+/* estilo suave, igual que el panel */
+.nav-menu a { font-size: .95rem; border-radius: 10px; }
+.btn-wa-nav, .btn-wa-nav:hover { background: var(--wa) !important; border-radius: 10px !important; font-size: .92rem !important; padding: 10px 18px !important; margin-left: 6px; }
+.btn-wa-nav:hover { background: #14673a !important; }
+.nav-toggle { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+.nav-toggle span { height: 2px; }
+.wa-float { height: 56px; padding: 0 22px; border-radius: 16px; font-size: 1rem; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.wa-float svg { width: 25px; height: 25px; }
+@media (hover: hover) and (pointer: fine) { .wa-float:hover { background: #14673a; box-shadow: 0 10px 28px rgba(0,0,0,.22); } }
+@media (max-width: 768px) { .nav-menu { align-items: stretch; } .nav-menu a { display: flex; align-items: center; min-height: 48px; font-size: 1.05rem; } .btn-wa-nav, .btn-wa-nav:hover { justify-content: center; margin: 6px 0 0; padding: 14px !important; } }
+/* en el celular queda solo el ícono: con el texto tapaba los productos */
+@media (max-width: 600px) { .wa-float { width: 56px; padding: 0; justify-content: center; } .wa-float-label { display: none; } }

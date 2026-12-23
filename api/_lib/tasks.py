@@ -331,20 +331,25 @@ def tick(budget_s=40, cron=False):
     if stop and not out["pendientes"]:
         set_paused(False)  # no queda nada: que la próxima búsqueda no arranque pausada
         out["pausada"] = False
+    # lo de fondo solo si queda tiempo: Vercel corta a los 60 s. Si no entra ahora, lo hace la próxima vuelta, con la cola ya más corta.
+    def alcanza():
+        return time.time() - t0 < 42
     if cron:
         for job in (cerebro.aprender, rescatar):
+            if not alcanza():
+                break
             try:
                 job()
             except Exception as e:
                 store.log("Tarea de fondo: %s" % str(e)[:150], "warn")
         try:
-            out["contactos"] = 0 if out["pausada"] else contactos_step(s)
+            out["contactos"] = contactos_step(s) if alcanza() and not out["pausada"] else 0
         except Exception as e:
             store.log("No pude buscar contactos: %s" % str(e)[:150], "warn")
         try:
-            out["whatsapp"] = 0 if out["pausada"] else whatsapp.paso(s)
+            out["whatsapp"] = whatsapp.paso(s) if alcanza() and not out["pausada"] else 0
         except Exception as e:
             store.log("No pude preparar los WhatsApp: %s" % str(e)[:150], "warn")
-        out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s)
+        out["recoleccion"] = {"motivo": "En pausa"} if out["pausada"] else harvest_step(s) if alcanza() else {"motivo": "No quedaba tiempo en esta vuelta"}
         out["pendientes"] = pending_count()
     return out

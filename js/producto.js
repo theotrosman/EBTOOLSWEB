@@ -1,5 +1,4 @@
 /* ===== EBTOOLS — PRODUCT PAGE JS ===== */
-gsap.registerPlugin(ScrollTrigger);
 
 /* ─── TEXT FORMATTING ─── */
 function descToHtml(text) {
@@ -385,85 +384,19 @@ function renderRelated(product) {
 
   grid.innerHTML = related.map(p => `
     <a href="producto?id=${Number(p.id)}" class="related-card">
-      <img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">
+      <img src="${esc(optimizeImgUrl(p.img, 480, 82))}" alt="${esc(p.name)}" loading="lazy" decoding="async">
       <div class="related-card-body">
         <div class="related-card-name">${esc(p.name)}</div>
         <div class="related-card-cat">${esc(getCatLabel(primaryCat(p)))}</div>
       </div>
     </a>
   `).join('');
-
-  gsap.set('.related-card', { opacity: 0, y: 20 });
-  gsap.to('.related-card', {
-    opacity: 1, y: 0, stagger: 0.07, duration: 0.5, ease: 'power2.out',
-    clearProps: 'all',
-    scrollTrigger: { trigger: '#related-section', start: 'top 85%', once: true }
-  });
 }
-
-function initAnimations() {
-  const HERO_ELS = [
-    '.carousel', '.product-hero-cat', '.product-hero-name',
-    '.product-hero-desc', '.product-hero-cta > *', '.breadcrumb'
-  ];
-
-  function forceProductVisible() {
-    gsap.set(HERO_ELS, { clearProps: 'all' });
-  }
-
-  const tl = gsap.timeline({
-    defaults: { ease: 'power2.out', clearProps: 'all' },
-    onComplete: forceProductVisible
-  });
-  tl.from('.carousel',              { opacity: 0, scale: 0.96, duration: 0.7 })
-    .from('.product-hero-cat',      { opacity: 0, x: -16, duration: 0.5 }, '-=0.4')
-    .from('.product-hero-name',     { opacity: 0, y: 20, duration: 0.6 }, '-=0.3')
-    .from('.product-hero-desc',     { opacity: 0, y: 16, duration: 0.5 }, '-=0.4')
-    .from('.product-hero-cta > *',  { opacity: 0, y: 12, stagger: 0.1, duration: 0.4 }, '-=0.3');
-
-  gsap.from('.breadcrumb', { opacity: 0, y: -8, duration: 0.5, ease: 'power2.out', clearProps: 'all' });
-
-  document.addEventListener('visibilitychange', function onFocus() {
-    if (!document.hidden) {
-      tl.progress(1);
-      forceProductVisible();
-      document.removeEventListener('visibilitychange', onFocus);
-    }
-  });
-
-  // Section title above related grid
-  gsap.set('.related-section .section-title', { opacity: 0, y: 20 });
-  gsap.to('.related-section .section-title', {
-    opacity: 1, y: 0, duration: 0.6, ease: 'power2.out', clearProps: 'all',
-    scrollTrigger: { trigger: '.related-section', start: 'top 85%', once: true }
-  });
-}
-
-function initPageTransitions() {
-  document.addEventListener('click', e => {
-    const a = e.target.closest('a[href]');
-    if (!a) return;
-    const href = a.getAttribute('href');
-    if (!href) return;
-    if (a.target === '_blank') return;
-    if (href.startsWith('#')) return;
-    if (/^(https?:|mailto:|tel:|javascript)/.test(href)) return;
-    e.preventDefault();
-    const dest = href;
-    gsap.to(document.body, {
-      opacity: 0, duration: 0.18, ease: 'power2.in',
-      onComplete() { window.location.href = dest; }
-    });
-  });
-}
-
 
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
-  initPageTransitions();
   if (typeof loadDataFromSupabase === 'function') {
     try { await loadDataFromSupabase(); } catch (e) { /* keep fallback */ }
   }
   renderProduct();
-  gsap.delayedCall(0.05, initAnimations);
 });

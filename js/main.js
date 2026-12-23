@@ -1,7 +1,4 @@
-/* ===== EBTOOLS — MAIN JS (GSAP) ===== */
-/* global gsap, ScrollTrigger, TextPlugin  */
-
-gsap.registerPlugin(ScrollTrigger, TextPlugin);
+/* ===== EBTOOLS — INICIO Y CATÁLOGO ===== */
 
 /* ─── TEXT FORMATTING ─── */
 /* Preserva saltos de línea del editor en la descripción del producto.
@@ -69,16 +66,6 @@ function markLoadedImages(container) {
   });
 }
 
-/**
- * Las imágenes viejas alojadas en el WordPress de ebtools.com.ar
- * (/wp-content/uploads/...) hoy responden 403 porque el dominio quedó detrás
- * del bot-challenge de Vercel. No cargan para nadie. Esta función marca esas
- * URLs como NO usables para poder evitarlas donde importa (p.ej. el hero).
- */
-function heroImageIsUsable(url) {
-  return !!url && !/\/wp-content\/uploads\//i.test(url);
-}
-
 /* ─── FUZZY SEARCH HELPERS ─── */
 /* Strips accent marks and lowercases — lets "neumatica" match "neumática". */
 function normalize(str) {
@@ -116,8 +103,6 @@ const AVAIL = {
 };
 
 /* ─── ROTATING ACCENT WORDS ─── */
-const ACCENT_WORDS = ['impulsan','transforman','aceleran','equipan','potencian'];
-let accentIdx = 0;
 
 /* ─── NAVBAR ─── */
 function initNavbar() {
@@ -137,415 +122,30 @@ function initNavbar() {
   });
 }
 
-/* ─── TICKER MARQUEE (GSAP) ─── */
-function initTicker() {
-  const track = document.querySelector('.ticker-track');
-  if (!track || track.dataset.marquee) return;
-  track.dataset.marquee = '1';
-
-  // Duplicamos los items DENTRO de la misma fila para que el loop sea continuo
-  // (clonar la fila como elemento aparte la apilaba debajo y descentraba el texto).
-  track.innerHTML += track.innerHTML;
-
-  const run = () => {
-    gsap.killTweensOf(track);
-    const half = track.scrollWidth / 2; // ancho de una sola copia
-    gsap.set(track, { x: 0 });
-    gsap.to(track, { x: -half, duration: 28, ease: 'none', repeat: -1 });
-  };
-
-  run();
-  // Recalculamos cuando termina de cargar la tipografía (cambia el ancho real).
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(run);
-}
-
-/* ─── HERO ENTRANCE ─── */
-const HERO_ELS = [
-  '.hero-eyebrow', '.hero-title', '.hero-sub',
-  '.hero-btns', '.hero-btns > *', '.hero-trust',
-  '.hero-cat', '.hero-all'
-];
-
-function forceHeroVisible() {
-  gsap.set(HERO_ELS, { clearProps: 'all' });
-}
-
-function heroEntrance() {
-  // Strong ease-out: starts fast (instant feedback), decelerates naturally.
-  // Nothing slides from far — small offsets feel like elements "arriving",
-  // large offsets feel like PowerPoint transitions.
-  const E = 'cubic-bezier(0.23, 1, 0.32, 1)';
-
-  const tl = gsap.timeline({
-    defaults: { ease: E, clearProps: 'all' },
-    onComplete: forceHeroVisible
-  });
-
-  tl.from('.hero-eyebrow',      { opacity: 0, y: 8,  duration: 0.38 })
-    .from('.hero-title',        { opacity: 0, y: 12, duration: 0.46 }, '-=0.26')
-    .from('.hero-sub',          { opacity: 0, y: 8,  duration: 0.38 }, '-=0.3')
-    .from('.hero-trust',        { opacity: 0, y: 6,  duration: 0.34 }, '-=0.28')
-    .from('.hero-btns > *',     { opacity: 0, y: 6,  stagger: 0.055, duration: 0.34 }, '-=0.3')
-    .from('.hero-cat',          { opacity: 0, y: 10, stagger: 0.06, duration: 0.42 }, '-=0.42')
-    .from('.hero-all',          { opacity: 0, duration: 0.26 }, '-=0.2');
-
-  document.addEventListener('visibilitychange', function onFocus() {
-    if (!document.hidden) {
-      tl.progress(1);
-      forceHeroVisible();
-      document.removeEventListener('visibilitychange', onFocus);
-    }
-  });
-}
-
-/* ─── ACCENT WORD ROTATION ─── */
-function initAccentRotation() {
-  const el = document.querySelector('.hero-title .accent');
-  if (!el) return;
-
-  function rotateAccent() {
-    accentIdx = (accentIdx + 1) % ACCENT_WORDS.length;
-    gsap.timeline()
-      .to(el, { opacity: 0, y: -12, duration: 0.25, ease: 'power2.in' })
-      .call(() => {
-        el.textContent = ACCENT_WORDS[accentIdx];
-        gsap.set(el, { y: 14 }); // pre-position for entrance
-      })
-      .to(el, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'all' });
-  }
-
-  setInterval(rotateAccent, 2600);
-
-  // When tab regains focus, ensure the accent word is always visible
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      gsap.killTweensOf(el);
-      gsap.set(el, { opacity: 1, y: 0, clearProps: 'all' });
-    }
-  });
-}
-
-/* ─── HERO PRODUCT ROTATION ─── */
-/* Idempotente: se puede llamar dos veces sin duplicar listeners ni intervals.
-   Esto permite hacer un primer render con datos bundleados (instantáneo) y
-   re-renderizar con datos frescos de Supabase cuando llegan, sin que aparezca
-   el producto hardcoded como "flash" intermedio. */
-let heroIdx = 0;
-let heroRotating = false;
-let heroInterval = null;
-let heroIds = [];
-
-function initHeroRotation() {
-  const card   = document.querySelector('.hero-product-card');
-  const img    = card?.querySelector('.hero-product-img');
-  const lname  = card?.querySelector('.hero-product-label-name');
-  const lcat   = card?.querySelector('.hero-product-label-cat');
-  const badge  = document.getElementById('hero-badge');
-  const dotsWrap = document.getElementById('hero-dots');
-  if (!card || !img || !PRODUCTS.length) return;
-
-  // Build featured list from DB; fall back to first 6 products by sort.
-  // Excluimos imágenes del viejo WordPress (ebtools.com.ar/wp-content/...): hoy
-  // devuelven 403 (Vercel bot-challenge) y romperían el hero, que es lo más
-  // visible de la página. El hero solo muestra productos con imagen que carga.
-  const featuredList = PRODUCTS
-    .filter(p => p.featured && heroImageIsUsable(p.img))
-    .sort((a, b) => (a.featured_sort||0) - (b.featured_sort||0));
-  const heroPool = featuredList.length
-    ? featuredList
-    : PRODUCTS.filter(p => heroImageIsUsable(p.img)).slice(0, 6);
-  heroIds = (heroPool.length ? heroPool : PRODUCTS.slice(0, 6)).map(p => p.id);
-  heroIdx = 0;
-
-  // Clear interval previo si initHeroRotation se llama por segunda vez
-  if (heroInterval) { clearInterval(heroInterval); heroInterval = null; }
-
-  // Render dots dynamically
-  if (dotsWrap) {
-    dotsWrap.innerHTML = heroIds.map((_, i) =>
-      `<button class="hero-dot ${i === 0 ? 'active' : ''}" aria-label="Producto ${i + 1}"></button>`
-    ).join('');
-  }
-
-  function getDots() { return document.querySelectorAll('.hero-dot'); }
-
-  function updateBadge(p) {
-    if (!badge) return;
-    if (p.badge && p.badge_enabled) {
-      badge.textContent = p.badge;
-      badge.style.background = BADGE_COLORS[p.badge_color] || BADGE_COLORS.green;
-      badge.style.display = 'block';
-    } else {
-      badge.style.display = 'none';
-    }
-  }
-
-  // Same retry-then-placeholder strategy as product cards, applied to the hero image.
-  function setHeroImg(p) {
-    img.classList.remove('img-error');
-    const opt = optimizeImgUrl(p.img, 640, 85);
-    img.onerror = () => {
-      if (opt !== p.img) {
-        img.onerror = () => img.classList.add('img-error');
-        img.src = p.img;
-      } else {
-        img.classList.add('img-error');
-      }
-    };
-    img.src = opt;
-  }
-
-  function paint(p, animate) {
-    if (!p) return;
-    if (animate) {
-      gsap.timeline({ onComplete: () => { heroRotating = false; } })
-        .to(img, { opacity: 0, scale: 0.92, duration: 0.3, ease: 'power2.in' })
-        .call(() => {
-          setHeroImg(p);
-          img.alt = p.name;
-          if (lname) lname.textContent = p.name;
-          if (lcat)  lcat.textContent  = getCatLabel(primaryCat(p));
-          updateBadge(p);
-        })
-        .to(img, { opacity: 1, scale: 1, duration: 0.4, ease: 'power2.out' });
-    } else {
-      // First paint: fade the image in once it has actually decoded, so it
-      // arrives softly into the (previously empty) card rather than popping.
-      setHeroImg(p);
-      img.alt = p.name;
-      gsap.set(img, { opacity: 0 });
-      const revealHero = () => gsap.to(img, { opacity: 1, duration: 0.5, ease: 'power2.out' });
-      if (img.complete && img.naturalWidth > 0) revealHero();
-      else img.addEventListener('load', revealHero, { once: true });
-      if (lname) lname.textContent = p.name;
-      if (lcat)  lcat.textContent  = getCatLabel(primaryCat(p));
-      updateBadge(p);
-    }
-  }
-
-  function goTo(idx) {
-    if (heroRotating) return;
-    heroRotating = true;
-    const p = PRODUCTS.find(p => p.id === heroIds[idx]);
-    if (!p) { heroRotating = false; return; }
-    paint(p, true);
-    getDots().forEach((d, i) => d.classList.toggle('active', i === idx));
-  }
-
-  // Render del primer destacado SIN animación (instantáneo, para el primer paint).
-  paint(PRODUCTS.find(p => p.id === heroIds[0]), false);
-
-  // Dot clicks (re-bind seguro porque dotsWrap.innerHTML se reescribió arriba).
-  getDots().forEach((d, i) => {
-    d.addEventListener('click', () => { heroIdx = i; goTo(i); });
-  });
-
-  // Card click → producto. Solo se bindea una vez para evitar dobles handlers
-  // si initHeroRotation se llama dos veces (bundle + Supabase).
-  if (!card.dataset.bound) {
-    card.addEventListener('click', () => {
-      const p = PRODUCTS.find(p => p.id === heroIds[heroIdx]);
-      if (p) window.location.href = `producto?id=${p.id}`;
-    });
-    card.dataset.bound = '1';
-  }
-
-  // Auto-rotate
-  heroInterval = setInterval(() => {
-    heroIdx = (heroIdx + 1) % heroIds.length;
-    goTo(heroIdx);
-  }, 4000);
-}
-
-/* ─── DYNAMIC STATS (count from the loaded data) ─── */
+/* ─── NÚMEROS: salen de lo que hay cargado ─── */
+const categoriasConProductos = () => CATEGORIES.filter(c => PRODUCTS.some(p => productHasCat(p, c.key)));
 function applyDynamicStats() {
-  // Stats que dependen de los datos actuales (DB o fallback).
-  // El catálogo público solo carga productos activos, así que esto refleja
-  // exactamente lo que ve el visitante.
-  const counts = {
-    products: PRODUCTS.length,
-    categories: CATEGORIES.length,
-    subcategories: SUBCATEGORIES.length,
-    featured: PRODUCTS.filter(p => p.featured).length,
-  };
-  document.querySelectorAll('[data-stat]').forEach(el => {
-    const key = el.dataset.stat;
-    if (counts[key] != null) {
-      el.dataset.count = counts[key];
-      el.textContent = '0' + (el.dataset.suffix || '');
-    }
-  });
-  // Chips flotantes del hero — count real, sin "+" inventado.
-  const chipProducts = document.getElementById('hero-chip-products');
-  const chipCats     = document.getElementById('hero-chip-cats');
-  if (chipProducts) chipProducts.textContent = counts.products;
-  if (chipCats)     chipCats.textContent     = counts.categories;
-}
-
-/* ─── STATS COUNTER ─── */
-function animateCounters() {
-  document.querySelectorAll('[data-count]').forEach(el => {
-    const target  = parseFloat(el.dataset.count);
-    const suffix  = el.dataset.suffix || '';
-    const obj = { val: 0 };
-    gsap.to(obj, {
-      val: target, duration: 2, ease: 'power2.out',
-      scrollTrigger: { trigger: el, start: 'top 85%', once: true },
-      onUpdate() { el.textContent = Math.round(obj.val).toLocaleString('en-US') + suffix; }
-    });
-  });
-}
-
-/* ─── SCRAMBLE HOVER EN LAS STATS ───
-   Efecto sobrio: al pasar el mouse por un número de la barra de stats, los
-   caracteres se "revuelven" un instante y se resuelven de izquierda a derecha.
-   Solo en dispositivos con puntero real (no toques) y respetando reduced-motion.
-   No toca los caracteres no alfanuméricos (el "+" queda quieto). */
-function initStatsScramble() {
-  try {
-    if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  } catch (_) { return; }
-
-  const GLYPHS = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const rnd = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
-
-  document.querySelectorAll('.stat-num').forEach(el => {
-    let raf = null;
-    const scramblable = ch => /[0-9A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(ch);
-
-    function run() {
-      // Si ya se está revolviendo, ignoramos el re-hover. Al cambiar el ancho de
-      // los glifos el número se re-dimensiona bajo el cursor y dispara mouseenter
-      // de nuevo; leer el.textContent en ese momento capturaría un glifo scrambleado
-      // como valor "final" y el número quedaría corrupto para siempre (p. ej. "P").
-      if (raf) return;
-      const target = el.textContent;      // valor final ya animado por el counter
-      const chars  = [...target];
-      const start  = performance.now();
-      const DURATION = 480;
-
-      function frame(now) {
-        const t = Math.min((now - start) / DURATION, 1);
-        // Revelado progresivo de izquierda a derecha.
-        const revealCount = Math.floor(t * chars.length);
-        el.textContent = chars.map((ch, i) => {
-          if (i < revealCount || !scramblable(ch)) return ch;
-          return rnd();
-        }).join('');
-        if (t < 1) { raf = requestAnimationFrame(frame); }
-        else { el.textContent = target; raf = null; }
-      }
-      raf = requestAnimationFrame(frame);
-    }
-
-    el.addEventListener('mouseenter', run);
-  });
-}
-
-/* ─── SCROLL REVEAL ─── */
-function initScrollReveal() {
-  /*
-   * KEY RULE: always gsap.set() → opacity 0 first, then gsap.to() → opacity 1.
-   * Never gsap.from() inside scroll callbacks.
-   * clearProps:'all' removes inline styles post-animation.
-   *
-   * ANIMATION PHILOSOPHY (Emil Kowalski):
-   *   - Small y offsets (6–10px) feel like elements "arrive".
-   *     Large offsets (20–32px) feel like PowerPoint slides.
-   *   - Tight stagger (30–50ms): elements appear almost together,
-   *     not one-by-one like a slideshow.
-   *   - Short durations (330–440ms): snappy = intentional.
-   *   - Strong ease-out (cubic-bezier 0.23 1 0.32 1): instant start,
-   *     graceful settle — always faster-feeling than power2.out.
-   */
-  const E = 'cubic-bezier(0.23, 1, 0.32, 1)';
-
-  // ── Pre-hide (minimal offsets so nothing "flies" on entrance) ─────────────
-  gsap.set('.section-title',   { opacity: 0, y: 10 });
-  gsap.set('.why-card',        { opacity: 0, y: 10 });
-  gsap.set('.cat-card',        { opacity: 0, scale: 0.97 });
-  gsap.set('.stat-item',       { opacity: 0, y: 6  });
-  gsap.set('.about-stat',      { opacity: 0, y: 10 });
-  gsap.set('.about-list-item', { opacity: 0, x: -8 });
-  gsap.set('.contact-link',    { opacity: 0, y: 7  });
-
-  // ── Section headings ─────────────────────────────────────────────────────
-  gsap.utils.toArray('.section-title').forEach(el => {
-    gsap.to(el, {
-      opacity: 1, y: 0, duration: 0.46, ease: E,
-      clearProps: 'all',
-      scrollTrigger: { trigger: el, start: 'top 88%', once: true }
-    });
-  });
-
-  // ── Why cards ────────────────────────────────────────────────────────────
-  ScrollTrigger.batch('.why-card', {
-    onEnter: batch => gsap.to(batch, {
-      opacity: 1, y: 0, stagger: 0.045, duration: 0.42,
-      ease: E, clearProps: 'all'
-    }),
-    start: 'top 88%', once: true
-  });
-
-  // ── Category cards — scale fade (no slide, just arrive) ──────────────────
-  ScrollTrigger.batch('.cat-card', {
-    onEnter: batch => gsap.to(batch, {
-      opacity: 1, scale: 1, stagger: 0.03, duration: 0.36,
-      ease: E, clearProps: 'all'
-    }),
-    start: 'top 88%', once: true
-  });
-
-  // ── Stats bar ────────────────────────────────────────────────────────────
-  ScrollTrigger.batch('.stat-item', {
-    onEnter: batch => gsap.to(batch, {
-      opacity: 1, y: 0, stagger: 0.035, duration: 0.34,
-      ease: E, clearProps: 'all'
-    }),
-    start: 'top 88%', once: true
-  });
-
-  // ── About stats ──────────────────────────────────────────────────────────
-  ScrollTrigger.batch('.about-stat', {
-    onEnter: batch => gsap.to(batch, {
-      opacity: 1, y: 0, stagger: 0.05, duration: 0.42,
-      ease: E, clearProps: 'all'
-    }),
-    start: 'top 88%', once: true
-  });
-
-  // ── About list ───────────────────────────────────────────────────────────
-  ScrollTrigger.batch('.about-list-item', {
-    onEnter: batch => gsap.to(batch, {
-      opacity: 1, x: 0, stagger: 0.04, duration: 0.4,
-      ease: E, clearProps: 'all'
-    }),
-    start: 'top 90%', once: true
-  });
-
-  // ── Contact links — permissive trigger so they never stay at opacity:0 ───
-  ScrollTrigger.batch('.contact-link', {
-    onEnter: batch => gsap.to(batch, {
-      opacity: 1, y: 0, stagger: 0.04, duration: 0.34,
-      ease: E, clearProps: 'all'
-    }),
-    start: 'top bottom', once: true
-  });
+  const n = { products: PRODUCTS.length, categories: categoriasConProductos().length, subcategories: SUBCATEGORIES.length };
+  document.querySelectorAll('[data-stat]').forEach(el => { if (n[el.dataset.stat] != null) el.textContent = n[el.dataset.stat].toLocaleString('es-AR'); });
 }
 
 /* ─── CATEGORIES ─── */
 function renderCategories() {
   const grid = document.getElementById('categories-grid');
   if (!grid) return;
-  grid.innerHTML = CATEGORIES.map(cat => {
-    const count = PRODUCTS.filter(p => productHasCat(p, cat.key)).length;
+  grid.innerHTML = categoriasConProductos().map(cat => {
+    const suyos = PRODUCTS.filter(p => productHasCat(p, cat.key));
+    // tres fotos de subcategorías distintas, para que se vea la variedad
+    const vistas = new Set(), fotos = [];
+    [...suyos].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)).forEach(p => {
+      const sub = (p.subcats || [])[0] || p.subcat || p.id;
+      if (fotos.length < 3 && p.img && optimizeImgUrl(p.img) !== p.img && !vistas.has(sub)) { vistas.add(sub); fotos.push(p); }
+    });
     return `
-    <div class="cat-card" data-cat="${cat.key}" onclick="filterByCat('${cat.key}')">
-      <div class="cat-icon">${cat.icon}</div>
-      <div class="cat-name">${cat.label}</div>
-      <div class="cat-count">${count} productos</div>
-    </div>`;
+    <button type="button" class="cat-card" data-cat="${cat.key}" onclick="filterByCat('${cat.key}')">
+      <span class="cat-top"><span class="cat-icon">${cat.icon}</span><span><span class="cat-name">${cat.label}</span><span class="cat-count">${suyos.length} producto${suyos.length === 1 ? '' : 's'}</span></span></span>
+      <span class="cat-fotos">${fotos.map(p => `<img src="${esc(optimizeImgUrl(p.img, 200, 80))}" alt="" loading="lazy" decoding="async" width="200" height="200" onerror="this.style.visibility='hidden'">`).join('')}</span>
+    </button>`;
   }).join('');
 }
 
@@ -661,15 +261,15 @@ function productCardHTML(p) {
            loading="lazy" decoding="async"
            onload="this.closest('.product-img-wrap')?.classList.add('img-loaded')"
            onerror="${onErr}">
-      <div class="product-cat-tags">${productCatLabels(p).map(l => `<span class="product-cat-tag">${esc(l)}</span>`).join('')}</div>
       ${(p.badge && p.badge_enabled) ? `<span class="product-badge" style="background:${BADGE_COLORS[p.badge_color]||BADGE_COLORS.green}">${esc(p.badge)}</span>` : ''}
       ${availChip}
     </div>
     <div class="product-body">
+      <div class="product-cat">${productCatLabels(p).map(esc).join(' · ')}</div>
       <div class="product-name">${esc(p.name)}</div>
       <div class="product-short">${esc(p.short)}</div>
-      <a href="${esc(waMsg(p.name, p.id))}" target="_blank" rel="noopener" class="btn-card-wa" onclick="event.stopPropagation()">
-        ${WA_SVG} Consultar por WhatsApp
+      <a href="${esc(waMsg(p.name, p.id))}" target="_blank" rel="noopener" class="btn-card-wa" aria-label="Consultar por WhatsApp" onclick="event.stopPropagation()">
+        ${WA_SVG} <span>Consultar<span class="solo-pc"> por WhatsApp</span></span>
       </a>
       ${window.EBConsulta ? `<button type="button" class="btn-card-add${EBConsulta.has(p.id) ? ' is-added' : ''}" data-consult-id="${Number(p.id)}"
         onclick="event.stopPropagation();EBConsulta.toggle(${Number(p.id)})">${EBConsulta.label(EBConsulta.has(p.id))}</button>` : ''}
@@ -743,14 +343,6 @@ function renderProducts() {
   }
 
   updateLoadMoreBtn(filtered);
-
-  // GSAP stagger on new cards — set first, then animate TO avoid flash
-  gsap.set('.product-card', { opacity: 0, y: 12 });
-  gsap.to('.product-card', {
-    opacity: 1, y: 0, duration: 0.3,
-    stagger: 0.025, ease: 'power2.out',
-    clearProps: 'all'
-  });
 }
 
 function loadMore() {
@@ -775,14 +367,6 @@ function loadMore() {
     if (!wrap) return;
     const img = wrap.querySelector('img');
     if (img?.complete && img.naturalWidth > 0) wrap.classList.add('img-loaded');
-  });
-
-  // Stagger-animate only the newly added cards
-  gsap.set(newNodes, { opacity: 0, y: 18 });
-  gsap.to(newNodes, {
-    opacity: 1, y: 0,
-    duration: 0.4, stagger: 0.04,
-    ease: 'power2.out', clearProps: 'all'
   });
 
   updateLoadMoreBtn(filtered);
@@ -813,7 +397,7 @@ function filterBySubcat(sub) {
 function buildFilterPills() {
   const wrap = document.getElementById('filter-pills');
   if (!wrap) return;
-  const all = [{ key:'all', label:`Todos (${PRODUCTS.length})` }, ...CATEGORIES.map(c => ({
+  const all = [{ key:'all', label:`Todos (${PRODUCTS.length})` }, ...categoriasConProductos().map(c => ({
     key: c.key,
     label: `${c.label} (${PRODUCTS.filter(p=>productHasCat(p,c.key)).length})`
   }))];
@@ -923,21 +507,12 @@ function openModal(id) {
   overlay.classList.add('open');
   document.body.style.overflow = 'hidden';
   modalOpen = true;
-
-  gsap.from('.modal', { y: 24, scale: 0.96, duration: 0.35, ease: 'back.out(1.2)', clearProps: 'all' });
 }
 
 function closeModal() {
-  const overlay = document.getElementById('modal-overlay');
-  gsap.to('.modal', {
-    opacity: 0, y: 12, scale: 0.97, duration: 0.22, ease: 'power2.in',
-    onComplete() {
-      overlay.classList.remove('open');
-      gsap.set('.modal', { clearProps: 'all' });
-      document.body.style.overflow = '';
-      modalOpen = false;
-    }
-  });
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+  modalOpen = false;
 }
 
 function initModal() {
@@ -964,28 +539,6 @@ function initAnchorScroll() {
   });
 }
 
-/* ─── PAGE TRANSITIONS ─── */
-/* Fade out antes de navegar a una página interna. El fade-in lo maneja
-   la animación CSS `eb-page-in` definida en styles.css. */
-function initPageTransitions() {
-  document.addEventListener('click', e => {
-    const a = e.target.closest('a[href]');
-    if (!a) return;
-    const href = a.getAttribute('href');
-    if (!href) return;
-    // Saltar: nueva pestaña, anchors, mailto/tel, URLs externas
-    if (a.target === '_blank') return;
-    if (href.startsWith('#')) return;
-    if (/^(https?:|mailto:|tel:|javascript)/.test(href)) return;
-    e.preventDefault();
-    const dest = href;
-    gsap.to(document.body, {
-      opacity: 0, duration: 0.18, ease: 'power2.in',
-      onComplete() { window.location.href = dest; }
-    });
-  });
-}
-
 /* ─── SCROLL TO TOP ─── */
 function initScrollTop() {
   const btn = document.getElementById('scroll-top');
@@ -1006,99 +559,35 @@ function initBanner() {
   if (!data || !data.active || !data.text) { banner.style.display = 'none'; return; }
   textEl.textContent = data.text;
   banner.style.display = 'flex';
-  // Banner is now in-flow (below the ticker). Entrance: expand from 0 height
-  // so it naturally pushes the hero down without a jarring layout jump.
-  gsap.from(banner, {
-    height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0,
-    duration: 0.4, ease: 'power2.out', clearProps: 'all'
-  });
 }
 
 function dismissBanner() {
   const banner = document.getElementById('site-banner');
-  if (!banner) return;
-  // Collapse height to 0 — content above (ticker) and below (hero) animate smoothly together.
-  gsap.to(banner, {
-    height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0,
-    duration: 0.28, ease: 'power2.in',
-    onComplete() {
-      banner.style.display = 'none';
-      gsap.set(banner, { clearProps: 'all' });
-    }
-  });
+  if (banner) banner.style.display = 'none';
 }
 
 /* ─── INIT ─── */
-// Todo lo que depende de los datos. Idempotente: se puede llamar de nuevo si
-// Supabase llega tarde sin duplicar listeners.
+// Todo lo que depende de los datos. Se puede llamar de nuevo si Supabase llega tarde.
 function renderAllDataDependent() {
   renderCategories();
   buildFilterPills();
   buildSubcatPills();
   renderProducts();
   applyDynamicStats();
-  initHeroRotation();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
-  initTicker();
   initAnchorScroll();
-  initPageTransitions();
   initSearch();
   initModal();
   initScrollTop();
+  renderProductSkeletons(PAGE_SIZE);  // mantiene el alto mientras llegan los productos
 
-  // Placeholders mientras esperamos la DB: skeletons en la grilla (mantienen
-  // el alto → cero layout shift) y chips del hero en blanco (nunca mostramos un
-  // número provisorio incorrecto). El hero-card queda blanco y limpio.
-  renderProductSkeletons(PAGE_SIZE);
-  const chipP = document.getElementById('hero-chip-products');
-  const chipC = document.getElementById('hero-chip-cats');
-  if (chipP) chipP.textContent = '';
-  if (chipC) chipC.textContent = '';
-
-  // El texto estático del hero (no depende de datos) entra ya mismo.
-  gsap.delayedCall(0.05, () => {
-    heroEntrance();
-    initAccentRotation();
-  });
-
-  // Un solo paint con los MEJORES datos disponibles. Nunca se pinta el bundle
-  // (con sus imágenes recortadas de WordPress) salvo que Supabase falle o tarde
-  // demasiado — y en ese caso los skeletons se muestran hasta entonces.
-  let painted = false;
-  const paint = () => {
-    renderAllDataDependent();
-    if (!painted) {
-      painted = true;
-      initScrollReveal();
-      initBanner();
-      initStatsScramble();
-    }
-    animateCounters();
-    // Recalcular posiciones: los datos cambiaron el alto de la página y sin esto
-    // los triggers de .about-stat, .contact-link, etc. quedan mal calculados.
-    requestAnimationFrame(() => requestAnimationFrame(() => ScrollTrigger.refresh()));
-  };
-
-  if (typeof loadDataFromSupabase === 'function') {
-    // Corremos Supabase contra un timeout. Si gana Supabase pintamos una vez con
-    // datos reales; si gana el timeout pintamos el fallback y re-pintamos cuando
-    // (y si) Supabase finalmente responde con datos.
-    const sb = loadDataFromSupabase().catch(() => false);
-    const raced = await Promise.race([
-      sb,
-      new Promise(r => setTimeout(() => r('timeout'), 2800)),
-    ]);
-    paint();
-    if (raced === 'timeout') sb.then(ok => { if (ok) paint(); });
-  } else {
-    paint();
-  }
+  if (typeof loadDataFromSupabase !== 'function') { renderAllDataDependent(); initBanner(); return; }
+  // Si la base tarda más de 2,8 s se muestra la copia guardada y se actualiza cuando responde.
+  const sb = loadDataFromSupabase().catch(() => false);
+  const raced = await Promise.race([sb, new Promise(r => setTimeout(() => r('timeout'), 2800))]);
+  renderAllDataDependent(); initBanner();
+  if (raced === 'timeout') sb.then(ok => { if (ok) { renderAllDataDependent(); initBanner(); } });
 });
-
-// Recalcular posiciones de ScrollTrigger después de que carguen las imágenes.
-// Evita que los triggers se calculen con una altura de página incorrecta (pre-imágenes),
-// lo que dejaba los datos de contacto en opacity:0 permanentemente.
-window.addEventListener('load', () => ScrollTrigger.refresh());

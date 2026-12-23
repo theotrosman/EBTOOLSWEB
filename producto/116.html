@@ -23,50 +23,53 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=1">
+  <link rel="stylesheet" href="/css/chrome.css?v=2">
   <style>
-:root{--o:#F47B20;--b:#0f0f0f;--g5:#6b6b6b;--g2:#e8e8e8;--g1:#f5f5f5}
+:root{--o:#F47B20;--ot:#b4510a;--b:#16181c;--g5:#5f5f5f;--l:0 0 0 1px rgba(0,0,0,.08)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Inter',system-ui,sans-serif;color:var(--b);background:#fff;line-height:1.65;-webkit-font-smoothing:antialiased}
-a{color:inherit}
-.crumb{max-width:1080px;margin:0 auto;padding:18px 6vw 0;font-size:.8rem;color:var(--g5)}
+body{font-family:'Inter',system-ui,sans-serif;color:var(--b);background:#f6f6f6;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}a:focus-visible{outline:3px solid #f7b27c;outline-offset:2px}
+.crumb{max-width:1180px;margin:0 auto;padding:22px 5% 0;font-size:.9rem;color:var(--g5)}
 .crumb a{color:var(--g5);text-decoration:none}
-.crumb a:hover{color:var(--o)}
-.wrap{max-width:1080px;margin:0 auto;padding:24px 6vw 56px;display:grid;grid-template-columns:1fr 1fr;gap:44px}
-.ph{background:var(--g1);border-radius:18px;overflow:hidden;display:flex;align-items:center;justify-content:center;aspect-ratio:1}
+.crumb a:hover{color:var(--ot);text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 5% 56px;display:grid;grid-template-columns:1.1fr 1fr;gap:44px;align-items:start}
+.ph{background:#fff;border-radius:20px;box-shadow:var(--l);overflow:hidden;display:flex;align-items:center;justify-content:center;aspect-ratio:1/.9;padding:24px;position:sticky;top:88px}
 .ph img{width:100%;height:100%;object-fit:contain}
-.cat{font-size:.75rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--o);margin-bottom:10px}
+.cat{font-size:.92rem;font-weight:700;color:var(--ot);margin-bottom:8px}
 .cat a{text-decoration:none}
 .cat a:hover{text-decoration:underline}
-h1{font-size:clamp(1.6rem,3.4vw,2.3rem);font-weight:900;letter-spacing:-.03em;margin-bottom:16px;line-height:1.1}
-h2{font-size:1.25rem;font-weight:800;letter-spacing:-.02em;margin:0 0 16px}
-.desc{color:#333;font-size:1.02rem;margin-bottom:26px}
-.facts{list-style:none;display:grid;gap:8px;margin:0 0 26px;padding:16px 18px;background:var(--g1);border-radius:12px;font-size:.9rem;color:#333}
-.facts li::before{content:"✓ ";color:var(--o);font-weight:800}
-.cta{display:flex;flex-wrap:wrap;gap:12px}
-.btn{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;padding:14px 24px;border-radius:11px;font-size:.95rem;transition:.15s}
-.btn-wa{background:#25D366;color:#fff}
-.btn-wa:hover{filter:brightness(.95)}
-.btn-ghost{background:#fff;border:1px solid var(--g2)}
-.btn-ghost:hover{border-color:var(--b)}
-.section{max-width:1080px;margin:0 auto;padding:0 6vw 56px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;list-style:none}
-.card{display:block;text-decoration:none;border:1px solid var(--g2);border-radius:14px;overflow:hidden;background:#fff;height:100%;transition:border-color .15s}
-.card:hover{border-color:var(--o)}
-.card img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--g1);display:block}
-.card span{display:block;padding:10px 12px 12px;font-size:.86rem;font-weight:700;line-height:1.3}
-.intro{max-width:1080px;margin:0 auto;padding:20px 6vw 32px}
-.intro p{color:#333;font-size:1.05rem;max-width:760px;margin-bottom:12px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px;list-style:none}
-.chips a{display:inline-block;text-decoration:none;font-size:.82rem;font-weight:700;border:1px solid var(--g2);border-radius:999px;padding:6px 13px}
-.chips a:hover{border-color:var(--o);color:var(--o)}
+h1{font-size:clamp(1.7rem,3vw,2.5rem);font-weight:800;letter-spacing:-.03em;margin-bottom:18px;line-height:1.14;text-wrap:balance}
+h2{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;margin:0 0 16px}
+.desc{color:#444;font-size:1.02rem;margin-top:26px}
+.facts{list-style:none;display:grid;gap:10px;margin:22px 0 0;padding:20px;background:#fff;box-shadow:var(--l);border-radius:16px;font-size:.95rem;color:#444}
+.facts li{display:flex;gap:10px}
+.facts li::before{content:"✓";color:#1a7f45;font-weight:800}
+.cta{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;text-decoration:none;font-weight:700;padding:0 24px;border-radius:11px;font-size:1rem;transition:background .15s,box-shadow .15s}
+.btn-wa{background:#1a7f45;color:#fff}
+.btn-wa:hover{background:#14673a}
+.btn-ghost{background:#fff;box-shadow:var(--l)}
+.btn-ghost:hover{box-shadow:0 0 0 1.5px var(--b)}
+.section{max-width:1180px;margin:0 auto;padding:0 5% 52px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;list-style:none}
+.card{display:block;text-decoration:none;border-radius:16px;box-shadow:var(--l);overflow:hidden;background:#fff;height:100%;transition:box-shadow .16s,transform .16s}
+.card:hover{box-shadow:0 0 0 1px rgba(0,0,0,.08),0 10px 28px rgba(0,0,0,.09);transform:translateY(-2px)}
+.card img{width:100%;height:auto;aspect-ratio:1/.86;object-fit:contain;padding:14px;display:block}
+.card span{display:block;padding:12px 16px 16px;border-top:1px solid #f0f0f0;font-size:.95rem;font-weight:700;line-height:1.35}
+.intro{max-width:1180px;margin:0 auto;padding:18px 5% 36px}
+.intro p{color:#444;font-size:1.04rem;max-width:68ch;margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 22px;list-style:none}
+.chips a{display:inline-flex;align-items:center;min-height:42px;text-decoration:none;font-size:.9rem;font-weight:600;background:#fff;box-shadow:var(--l);border-radius:11px;padding:0 15px}
+.chips a:hover{box-shadow:0 0 0 1.5px var(--b)}
 .faq{max-width:760px}
-.faq h3{font-size:1rem;font-weight:800;margin:18px 0 6px}
-.faq p{color:#333}
-footer{border-top:1px solid var(--g2);padding:26px 6vw;color:var(--g5);font-size:.82rem;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
-footer a{color:var(--g5)}
-footer nav{display:flex;flex-wrap:wrap;gap:6px 14px}
-@media(max-width:760px){.wrap{grid-template-columns:1fr;gap:24px}.grid{grid-template-columns:repeat(2,1fr);gap:10px}}
+.faq h3{font-size:1.05rem;font-weight:700;margin:20px 0 6px}
+.faq p{color:#444}
+section[id]{scroll-margin-top:88px}
+footer{background:#16181c;padding:36px 5%;color:#c9c9cc;font-size:.92rem;display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between}
+footer a{color:#c9c9cc}
+footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
+footer nav a{text-decoration:none}footer a:hover{color:#fff}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
 </style>
   <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Product", "@id": "https://ebtools.com.ar/producto/116#product", "name": "Grasera Engrasadora Neumática 400cc.", "url": "https://ebtools.com.ar/producto/116", "image": ["https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/fd78e1ef-ad85-4641-ac42-59969082797e.jpg", "https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/4c753867-9545-4848-812f-85c9a5ed3b1f.jpg", "https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/785a193f-1999-416e-bdde-f33fd7d3e025.jpg", "https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/e280212f-de0e-4420-b5ef-4f19f7584df5.jpg", "https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/213001cd-298d-4858-bb7b-a9f12e02ecd2.jpg"], "description": "Engrasadora Neumática 400 cc. Ebtools Características: • Apta para trabajar en alta y en baja presión. • Depósito de grasa de 400 cc. • Herramienta ideal para cualquier taller, fábrica o mantenimiento de vehículos pesados. • Presión de trabajo 30-150 psi. • Entrada de 1/4”, consumo 6 cmf (150 L/min). • Incluye pico flexible de 9” (23cm), y metálico de 6” (15 cm). • Peso 2,5 Kg. • El kit trae conector acople rápido macho 1/4\"", "sku": "EBT-116", "category": "Herramientas Neumáticas > Graseras Manuales y Neumáticas", "brand": {"@type": "Brand", "name": "EBTOOLS"}, "itemCondition": "https://schema.org/NewCondition", "seller": {"@id": "https://ebtools.com.ar/#organization"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://ebtools.com.ar/"}, {"@type": "ListItem", "position": 2, "name": "Herramientas Neumáticas", "item": "https://ebtools.com.ar/categoria/neumaticas"}, {"@type": "ListItem", "position": 3, "name": "Grasera Engrasadora Neumática 400cc.", "item": "https://ebtools.com.ar/producto/116"}]}]}</script>
 </head>
@@ -94,11 +97,14 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 14px}
 </nav>
   <div class="crumb"><a href="/">Inicio</a> &rsaquo; <a href="/categoria/neumaticas">Herramientas Neumáticas</a> &rsaquo; Grasera Engrasadora Neumática 400cc.</div>
   <main class="wrap">
-    <div class="ph"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/fd78e1ef-ad85-4641-ac42-59969082797e.jpg" alt="Grasera Engrasadora Neumática 400cc." loading="eager" width="600" height="600"></div>
+    <div class="ph"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/fd78e1ef-ad85-4641-ac42-59969082797e.jpg?width=900&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Grasera Engrasadora Neumática 400cc." loading="eager" fetchpriority="high" width="600" height="540"></div>
     <div class="info">
       <div class="cat"><a href="/categoria/neumaticas">Herramientas Neumáticas</a></div>
       <h1>Grasera Engrasadora Neumática 400cc.</h1>
-      <p class="desc">Engrasadora Neumática 400 cc. Ebtools<br><br>Características:<br>• Apta para trabajar en alta y en baja presión.<br>• Depósito de grasa de 400 cc.<br>• Herramienta ideal para cualquier taller, fábrica o mantenimiento de vehículos pesados.<br>• Presión de trabajo 30-150 psi.<br>• Entrada de 1/4”, consumo 6 cmf (150 L/min).<br>• Incluye pico flexible de 9” (23cm), y metálico de 6” (15 cm).<br>• Peso 2,5 Kg.<br>• El kit trae conector acople rápido macho 1/4&quot;</p>
+      <div class="cta">
+        <a class="btn btn-wa" href="https://wa.me/5491171349389?text=Hola%20EBTOOLS%21%20Me%20interesa%20el%20producto%3A%20%2AGrasera%20Engrasadora%20Neum%C3%A1tica%20400cc.%2A.%20%C2%BFMe%20podr%C3%ADan%20dar%20informaci%C3%B3n%20y%20precio%3F%20Gracias%21%0Ahttps%3A//ebtools.com.ar/producto/116" target="_blank" rel="noopener">Consultar por WhatsApp</a>
+        <a class="btn btn-ghost" href="/producto?id=116">Ver fotos y videos</a>
+      </div>
       <ul class="facts">
         <li>Disponible (consultá stock por WhatsApp)</li>
         <li>Importador directo &middot; El Bahiense en MercadoLibre (MercadoLíder)</li>
@@ -106,15 +112,12 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 14px}
         <li>Envíos a toda Argentina &middot; venta a particulares y comercios</li>
         <li>Precio y stock por WhatsApp +54 9 11 7134-9389</li>
       </ul>
-      <div class="cta">
-        <a class="btn btn-wa" href="https://wa.me/5491171349389?text=Hola%20EBTOOLS%21%20Me%20interesa%20el%20producto%3A%20%2AGrasera%20Engrasadora%20Neum%C3%A1tica%20400cc.%2A.%20%C2%BFMe%20podr%C3%ADan%20dar%20informaci%C3%B3n%20y%20precio%3F%20Gracias%21%0Ahttps%3A//ebtools.com.ar/producto/116" target="_blank" rel="noopener">Consultar por WhatsApp</a>
-        <a class="btn btn-ghost" href="/producto?id=116">Ver fotos y videos</a>
-      </div>
+      <p class="desc">Engrasadora Neumática 400 cc. Ebtools<br><br>Características:<br>• Apta para trabajar en alta y en baja presión.<br>• Depósito de grasa de 400 cc.<br>• Herramienta ideal para cualquier taller, fábrica o mantenimiento de vehículos pesados.<br>• Presión de trabajo 30-150 psi.<br>• Entrada de 1/4”, consumo 6 cmf (150 L/min).<br>• Incluye pico flexible de 9” (23cm), y metálico de 6” (15 cm).<br>• Peso 2,5 Kg.<br>• El kit trae conector acople rápido macho 1/4&quot;</p>
     </div>
   </main>
   <section class="section">
     <h2>Otros productos de Graseras Manuales y Neumáticas</h2>
-    <ul class="grid"><li><a class="card" href="/producto/22"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/4500961d-29d3-4105-8657-9a6aa3726f87.jpg" alt="Grasera Engrasadora/neumática Manual -  Kit Completo" loading="lazy" width="300" height="300"><span>Grasera Engrasadora/neumática Manual -  Kit Completo</span></a></li><li><a class="card" href="/producto/120"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/0059348d-c7a1-4460-9d20-0b310d89e765.jpg" alt="Engrasadora Grasera Manual 400cc Profesional + Manguera Flex" loading="lazy" width="300" height="300"><span>Engrasadora Grasera Manual 400cc Profesional + Manguera Flex</span></a></li><li><a class="card" href="/producto/21"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/544f08d0-07d9-42a0-85a9-734fa41078a5.jpg" alt="Llave Pistola De Impacto Neumática Bajo Torque P/industria" loading="lazy" width="300" height="300"><span>Llave Pistola De Impacto Neumática Bajo Torque P/industria</span></a></li><li><a class="card" href="/producto/23"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/6a9c39f3-1a8d-4dd0-849d-8aed228f16e0.jpg" alt="Kit 5 Piezas Pistola Pintar Gravedad Inflador" loading="lazy" width="300" height="300"><span>Kit 5 Piezas Pistola Pintar Gravedad Inflador</span></a></li><li><a class="card" href="/producto/24"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/657f6e63-1a6d-4de2-8ade-3c99b12ea43c.jpg" alt="Martillo Demoledor Neumático  C/cinceles 190mm" loading="lazy" width="300" height="300"><span>Martillo Demoledor Neumático  C/cinceles 190mm</span></a></li><li><a class="card" href="/producto/25"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/55d0695c-7295-4c5a-bc67-b0d0cfe6ccf3.jpg" alt="Amoladora Recta Neumática Ebtools, 1/4 Prof. Matriceria" loading="lazy" width="300" height="300"><span>Amoladora Recta Neumática Ebtools, 1/4 Prof. Matriceria</span></a></li><li><a class="card" href="/producto/26"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/8d52a8d8-e84b-487f-9e45-0e68c860659a.jpg" alt="Remachadora Pop Neumática" loading="lazy" width="300" height="300"><span>Remachadora Pop Neumática</span></a></li><li><a class="card" href="/producto/27"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/014547ba-aee7-469e-898a-ce8ee3bc414a.jpg" alt="Pistola De Sopletear Pico Corto" loading="lazy" width="300" height="300"><span>Pistola De Sopletear Pico Corto</span></a></li></ul>
+    <ul class="grid"><li><a class="card" href="/producto/22"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/4500961d-29d3-4105-8657-9a6aa3726f87.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Grasera Engrasadora/neumática Manual -  Kit Completo" loading="lazy" decoding="async" width="300" height="258"><span>Grasera Engrasadora/neumática Manual -  Kit Completo</span></a></li><li><a class="card" href="/producto/120"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/0059348d-c7a1-4460-9d20-0b310d89e765.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Engrasadora Grasera Manual 400cc Profesional + Manguera Flex" loading="lazy" decoding="async" width="300" height="258"><span>Engrasadora Grasera Manual 400cc Profesional + Manguera Flex</span></a></li><li><a class="card" href="/producto/21"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/544f08d0-07d9-42a0-85a9-734fa41078a5.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Llave Pistola De Impacto Neumática Bajo Torque P/industria" loading="lazy" decoding="async" width="300" height="258"><span>Llave Pistola De Impacto Neumática Bajo Torque P/industria</span></a></li><li><a class="card" href="/producto/23"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/6a9c39f3-1a8d-4dd0-849d-8aed228f16e0.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Kit 5 Piezas Pistola Pintar Gravedad Inflador" loading="lazy" decoding="async" width="300" height="258"><span>Kit 5 Piezas Pistola Pintar Gravedad Inflador</span></a></li><li><a class="card" href="/producto/24"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/657f6e63-1a6d-4de2-8ade-3c99b12ea43c.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Martillo Demoledor Neumático  C/cinceles 190mm" loading="lazy" decoding="async" width="300" height="258"><span>Martillo Demoledor Neumático  C/cinceles 190mm</span></a></li><li><a class="card" href="/producto/25"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/55d0695c-7295-4c5a-bc67-b0d0cfe6ccf3.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Amoladora Recta Neumática Ebtools, 1/4 Prof. Matriceria" loading="lazy" decoding="async" width="300" height="258"><span>Amoladora Recta Neumática Ebtools, 1/4 Prof. Matriceria</span></a></li><li><a class="card" href="/producto/26"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/8d52a8d8-e84b-487f-9e45-0e68c860659a.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Remachadora Pop Neumática" loading="lazy" decoding="async" width="300" height="258"><span>Remachadora Pop Neumática</span></a></li><li><a class="card" href="/producto/27"><img src="https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/render/image/public/product-images/products/014547ba-aee7-469e-898a-ce8ee3bc414a.jpg?width=360&amp;resize=contain&amp;format=webp&amp;quality=82" alt="Pistola De Sopletear Pico Corto" loading="lazy" decoding="async" width="300" height="258"><span>Pistola De Sopletear Pico Corto</span></a></li></ul>
   </section>
   <footer>
     <nav aria-label="Categorías"><a href="/categoria/construccion">Construcción</a> <a href="/categoria/gastronomia">Gastronomía</a> <a href="/categoria/agro">Agro</a> <a href="/categoria/neumaticas">Herramientas Neumáticas</a> <a href="/categoria/repuestos-de-compresor">Repuestos de Compresor</a> <a href="/categoria/clips">Clips</a></nav>
@@ -122,7 +125,6 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 14px}
     <span><a href="/preguntas-frecuentes">Preguntas frecuentes</a> &middot; <a href="/privacidad">Privacidad</a> &middot; <a href="/terminos">T&eacute;rminos</a></span>
   </footer>
 <a href="https://wa.me/5491171349389?text=Hola%20EBTOOLS!%20Quiero%20consultar%20sobre%20sus%20herramientas." target="_blank" rel="noopener" class="wa-float" aria-label="Consultar por WhatsApp">
-  <span class="wa-float-pulse"></span>
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 00-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
   <span class="wa-float-label">Consultanos</span>
 </a>
