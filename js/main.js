@@ -122,6 +122,25 @@ function initNavbar() {
   });
 }
 
+/* ─── TÍTULO QUE VA CAMBIANDO ───
+   La primera frase está escrita en index.html (la leen Google y quien no tiene JavaScript). Las demás ocupan el mismo lugar, así nada salta.
+   El movimiento es todo CSS; acá solo se elige cuál se ve. */
+const FRASES_HERO = ['con envío a todo el país.', 'con asesoría gratis.', 'con factura A y B.'];  // cortas: tienen que entrar en un renglón del celular
+function initHeroFrases() {
+  const el = document.querySelector('.hero-title .hl');
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.innerHTML = [el.textContent.trim(), ...FRASES_HERO].map((f, i) => `<span${i ? ' aria-hidden="true"' : ' class="on"'}>${f}</span>`).join('');
+  const frases = [...el.children];
+  let i = 0, aLaVista = true;
+  new IntersectionObserver(([e]) => { aLaVista = e.isIntersecting; }).observe(el);
+  setInterval(() => {
+    if (!aLaVista || document.hidden) return;  // nadie lo está mirando: no gasta nada
+    frases[i].className = 'sale';
+    i = (i + 1) % frases.length;
+    frases[i].className = 'on';
+  }, 3200);
+}
+
 /* ─── NÚMEROS: salen de lo que hay cargado ─── */
 const categoriasConProductos = () => CATEGORIES.filter(c => PRODUCTS.some(p => productHasCat(p, c.key)));
 function applyDynamicStats() {
@@ -578,6 +597,7 @@ function renderAllDataDependent() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
+  initHeroFrases();
   initAnchorScroll();
   initSearch();
   initModal();
