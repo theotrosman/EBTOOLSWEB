@@ -125,7 +125,7 @@ function initNavbar() {
 /* ─── TÍTULO QUE VA CAMBIANDO ───
    La primera frase está escrita en index.html (la leen Google y quien no tiene JavaScript). Las demás ocupan el mismo lugar, así nada salta.
    El movimiento es todo CSS; acá solo se elige cuál se ve. */
-const FRASES_HERO = ['con envío a todo el país.', 'con asesoría gratis.', 'con factura A y B.'];  // cortas: tienen que entrar en un renglón del celular
+const FRASES_HERO = ['Envíos a todo el país.', 'Factura A y B.'];  // cortas: tienen que entrar en un renglón del celular
 function initHeroFrases() {
   const el = document.querySelector('.hero-title .hl');
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
