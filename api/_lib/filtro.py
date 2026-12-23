@@ -9,7 +9,7 @@ si una de las dos desconfía no se le escribe, y cada corrección tuya queda com
 import html
 import re
 
-from . import leads, sources, store
+from . import ajeno, leads, sources, store
 from .config import CASOS, COMPITE, COMPITE_NUCLEO, DESTACADOS, GROQ_MODELS
 
 IMPORTA = re.compile(r"\b(?:importadores?|importadora|importamos|importaci[oó]n directa|fabricantes? de (?:m[aá]quinas|maquinarias?|equipos|herramientas)|fabricamos (?:m[aá]quinas|maquinarias?|equipos|herramientas)|representantes? (?:oficial|exclusiv)\w*)", re.I)
@@ -161,7 +161,7 @@ JSON: {"que_vende": "qué hace o vende y a quién, una oración",
 "producto": id del producto que mejor va con lo que ellos hacen o venden, o null,
 "de_ellos": "completa 'Vimos que ...' con lo que hacen o venden que tiene que ver con ese producto. Empieza con un verbo en plural (venden, fabrican, elaboran, distribuyen, abastecen), 4 a 13 palabras, en minúscula, formal, sin nombre de la empresa ni adjetivos, y solo con lo que figura arriba"}""" % (
         n["descripcion"], "\n".join("- id %s: %s. %s" % (p["id"], ai.lindo(p)["nombre"], ai.lindo(p)["linea"]) for p in prods),
-        "\n".join("- %s → %s: %s" % c for c in casos), datos), temperature=0, max_tokens=1800, prefer=modelo, esfuerzo="medium", solo=estricto and modelo == ai.MEJOR)
+        "\n".join("- %s → %s: %s" % tuple(map(ajeno.renglon, c)) for c in casos), ajeno.dato(datos, 7000)), temperature=0, max_tokens=1800, prefer=modelo, esfuerzo="medium", solo=estricto and modelo == ai.MEJOR)
 
     try:
         r = {k: max(0.0, min(10.0, float(out[k]))) for k in PARAMS}
@@ -203,6 +203,14 @@ def juzgar(lead, products, s, estricto=False):
     a = lead.get("analysis") or {}
     f = a.get("filtro") or {}
     prods = list({p["id"]: p for p in list(products) + catalog.by_ids(DESTACADOS)}.values())[:24]
+    trampa = ai.trampa_en(lead)
+    if trampa and f.get("manual") != "cliente" and f.get("fallo") != "no":  # ni se le pregunta a la IA: el que escribe órdenes escondidas no es un cliente para escribirle solo
+        f = dict({k: "" for k in ("que_vende", "prueba", "reaccion", "de_ellos")}, v=VERSION, fallo="no", motivo="Su web trae texto escrito para engañar a la IA (“%s”). Miralo vos antes de escribirle." % trampa[:120],
+                 at=store.now_iso(), producto=None, relacion="usa", manual=f.get("manual"), puntos={k: [0, 0] for k in PARAMS})
+        lead["analysis"] = dict(lead.get("analysis") or {}, filtro=f, sospechoso=trampa)
+        store.update_id("pr_leads", lead["id"], {"analysis": lead["analysis"]})
+        store.log("%s: su web trae texto para engañar a la IA. No le escribo." % lead["name"], "warn")
+        return f, prods
     if f.get("v") == VERSION and f.get("puntos") and store.parse_iso(f["at"]) > store.parse_iso(store.ago_iso(days=60)):
         return f, prods  # ya se evaluó: no gasta de nuevo
     datos = legajo(lead)

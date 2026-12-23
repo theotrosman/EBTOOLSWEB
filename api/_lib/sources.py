@@ -548,7 +548,7 @@ def datos_abiertos(keyword, max_rows=300, zone=None, budget_s=30):
             if left < 4:
                 return found[:max_rows]
             try:
-                f = http.get(res["url"], timeout=min(15, left), max_bytes=4_000_000)
+                f = http.visitar(res["url"], timeout=min(15, left), max_bytes=4_000_000)
             except Exception:
                 continue
             if f.status != 200:
@@ -581,9 +581,10 @@ def datos_abiertos(keyword, max_rows=300, zone=None, budget_s=30):
 def from_page(url):
     """Lee una página pública (socios de una cámara, directorio, listado) y la IA extrae las empresas."""
     from . import ai, leads as L
+    http.comprobar(url)
     if not http.allowed(url):
         raise RuntimeError("La página no permite lectura automática (robots.txt).")
-    r = http.get(url, headers=L.UA, timeout=20, verify=False, max_bytes=1_500_000)
+    r = http.visitar(url, headers=L.UA, timeout=20, max_bytes=1_500_000)
     if r.status >= 400:
         raise RuntimeError("La página respondió %s" % r.status)
     page = r.text

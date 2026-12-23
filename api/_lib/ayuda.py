@@ -5,7 +5,7 @@ coinciden con la pregunta. Solo explica y lleva al lugar: no puede cambiar ni ma
 """
 import re
 
-from . import ai, buscador, catalog, store
+from . import ajeno, ai, buscador, catalog, store
 from .config import BOT_NOMBRE, GROQ_MODELS, GUIA_PANEL
 
 POR_DIA = 80  # preguntas por día, para que no le saquen cupo de IA a los mails
@@ -123,10 +123,10 @@ Reglas:
 - Sin palabras técnicas ni nombres internos como "status", "kv" o los que van entre corchetes. Sin emojis.
 Respondé SOLO JSON.""" % (BOT_NOMBRE or "la guía", s["negocio"]["nombre"]),
                        "MANUAL\n%s\n\n%s\n\nLO QUE TIENE EN PANTALLA AHORA (%s):\n%s\n\n%s%sPREGUNTA: %s\n\nJSON: {\"respuesta\": \"la contestación en oraciones completas, como hablando con la persona\", \"lugar\": \"si conviene ir a otra parte, una de estas claves: %s. Si no, null\"}" % (
-                           GUIA_PANEL, MANUAL, _tapar(str(b.get("vista") or "?"))[:60], pantalla or "(nada)", "DATOS\n%s\n\n" % "\n".join(datos) if datos else "",
-                           "CHARLA HASTA ACÁ\n%s\n\n" % _tapar(charla) if charla else "", q, ", ".join(lugares)),
+                           GUIA_PANEL, MANUAL, _tapar(str(b.get("vista") or "?"))[:60], ajeno.dato(pantalla or "(nada)", 3500), "DATOS\n%s\n\n" % ajeno.dato("\n".join(datos), 6000) if datos else "",
+                           "CHARLA HASTA ACÁ\n%s\n\n" % ajeno.dato(_tapar(charla), 2500) if charla else "", ajeno.visible(q), ", ".join(lugares)),
                        temperature=.2, max_tokens=700, prefer=GROQ_MODELS[min(1, len(GROQ_MODELS) - 1)], deadline_s=22)
-        r = str(out.get("respuesta") or "").strip()[:900]
+        r = ajeno.solo_links_propios(str(out.get("respuesta") or ""), s["negocio"].get("web") or "").replace(ajeno.MARCA, "").strip()[:900]
         if not r:
             raise RuntimeError("vino vacía")
         _uso(True)

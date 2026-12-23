@@ -42,7 +42,7 @@ const _catalogChanged = new Set(); // IDs whose catalog_pinned/catalog_order cha
 const _orderChanged   = new Set(); // IDs whose orden (sort / cat_order / subcat_order) changed en el tab Orden
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
 // Genera una "clave" interna a partir del nombre (el empleado nunca la ve).
 const slugify = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -1361,7 +1361,28 @@ const EV_LABEL = {
   outbound_click:     ['Salió del sitio', '↗️'],
   page_time:          ['Tiempo en la página', '⏱️'],
   geo:                ['Ubicación', '📍'],
+  consult_list:       ['Armó una lista para consultar', '📝'],
+  mail_click:         ['Entró desde un mail', '📧'],
 };
+
+/* Los eventos los manda el navegador de cada visitante, así que cualquiera puede inventar uno con lo que quiera adentro.
+   Antes de usarlos se acomodan: solo tipos conocidos, textos cortos y cada dato con la forma que tiene que tener. */
+const EV_NUM = ['seconds', 'scroll', 'results', 'cores', 'memory', 'count', 'batch'];
+function limpiarEvento(e) {
+  if (!e || !Object.prototype.hasOwnProperty.call(EV_LABEL, e.type)) return null;
+  const id = v => (/^[\w-]{1,64}$/.test(v || '') && !(v in {}) ? v : 'anonimo');
+  const cruda = e.meta && typeof e.meta === 'object' && !Array.isArray(e.meta) ? e.meta : {}, meta = {};
+  Object.keys(cruda).slice(0, 40).forEach(k => {
+    const v = cruda[k];
+    if (k in {} || v == null) return;
+    if (EV_NUM.includes(k)) { if (isFinite(v)) meta[k] = Number(v); }
+    else if (typeof v === 'boolean') meta[k] = v;
+    else if (k === 'ids' || k === 'products') meta[k] = Array.isArray(v) ? v.slice(0, 30).map(Number).filter(x => x > 0) : [];
+    else if (typeof v !== 'object') meta[k] = String(v).slice(0, 200);
+  });
+  if (!/^[a-z]{2}$/i.test(meta.cc || '')) delete meta.cc;
+  return Object.assign({}, e, { session_id: id(e.session_id), visitor_id: id(e.visitor_id), path: String(e.path || '').slice(0, 120), query: e.query == null ? null : String(e.query).slice(0, 200), product_id: Number(e.product_id) || null, meta });
+}
 
 const DEVICE_ICON = { mobile:'📱', desktop:'💻', tablet:'📲' };
 
@@ -1402,7 +1423,7 @@ async function statsFetch(sinceISO, cap = 50000) {
     const { data, error } = await q;
     if (error) throw error;
     if (!data || !data.length) break;
-    out.push(...data);
+    data.forEach(e => { const x = limpiarEvento(e); if (x) out.push(x); });
     if (data.length < PAGE) break;
     from += PAGE;
   }
@@ -1629,7 +1650,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   // ---- Búsquedas (contadas por VISITANTE único, colapsando el tipeo progresivo) ----
   const searchEvents = cur.filter(e => e.type === 'search' && e.query && e.query.trim());
   // Mínimo de resultados por término (para detectar "sin resultados")
-  const resByNorm = {};
+  const resByNorm = Object.create(null);
   searchEvents.forEach(e => {
     const n = e.query.trim().toLowerCase();
     const r = e.meta && e.meta.results != null ? Number(e.meta.results) : null;
@@ -1637,7 +1658,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   });
   // Por sesión, descartar los términos que son prefijo de otro más largo del mismo
   // visitante (es la misma persona tipeando: "lap" "lape" "laper" -> "laper…").
-  const bySess = {};
+  const bySess = Object.create(null);
   searchEvents.forEach(e => { (bySess[e.session_id] = bySess[e.session_id] || []).push(e); });
   const byNorm = new Map(); // norm -> {q, visitors:Set, sessions:Set, minResults}
   for (const sid in bySess) {
@@ -1712,7 +1733,7 @@ function renderGeo(sessions) {
   const geoS = sessions.filter(s => s.meta && (s.meta.cc || s.meta.country || s.meta.ip));
 
   // Países (con bandera)
-  const byCountry = {};
+  const byCountry = Object.create(null);
   geoS.forEach(s => { const k = s.meta.country || s.meta.cc; if (!k) return; (byCountry[k] = byCountry[k] || { n: 0, cc: s.meta.cc }).n++; });
   renderRank('stats-countries',
     Object.entries(byCountry).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([name, o]) => ({ label: flag(o.cc) + '  ' + name, value: o.n, valTxt: o.n + (o.n === 1 ? ' visita' : ' visitas') })),
@@ -1752,7 +1773,7 @@ function renderGeo(sessions) {
 }
 
 /* --- helpers de agregación / render --- */
-function groupCount(arr, keyFn) { const o = {}; for (const x of arr) { const k = keyFn(x); if (k == null) continue; o[k] = (o[k] || 0) + 1; } return o; }
+function groupCount(arr, keyFn) { const o = Object.create(null); for (const x of arr) { const k = keyFn(x); if (k == null) continue; o[k] = (o[k] || 0) + 1; } return o; }
 function topN(obj, n) { return Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, n); }
 
 function renderRank(id, items, color, emptyMsg) {
@@ -1989,7 +2010,7 @@ function renderSessionExplorer(sessions) {
           <div class="tl-breakdown" style="display:none">${breakdown}</div>`;
       }
       const e = r.e;
-      const [lab, ic] = EV_LABEL[e.type] || [e.type, '•'];
+      const [lab, ic] = EV_LABEL[e.type] || ['Otra acción', '•'];
       let detail = '';
       if (e.type === 'product_view' || e.type === 'whatsapp_click') { if (e.product_id) detail = prodName(e.product_id); }
       else if (e.type === 'search') detail = '“' + (e.query || '') + '”' + (e.meta && e.meta.results != null ? ` (${e.meta.results} result.)` : '');
@@ -2080,35 +2101,36 @@ async function renderMailStats() {
       .select('id,created_at,session_id,visitor_id,product_id,meta')
       .eq('type', 'mail_click').order('created_at', { ascending: false }).limit(5000);
     if (since) q = q.gte('created_at', since);
-    const { data: clicks, error } = await q;
+    const { data: crudos, error } = await q;
     if (error) throw error;
+    const clicks = (crudos || []).map(e => limpiarEvento(Object.assign({ type: 'mail_click' }, e))).filter(Boolean);
 
     // Resto de eventos de esas sesiones (para "qué hicieron después")
     const sids = [...new Set((clicks || []).map(c => c.session_id).filter(Boolean))];
-    const bySession = {};
+    const bySession = Object.create(null);
     for (let i = 0; i < sids.length; i += 100) {
       const { data } = await sb.from('analytics_events')
         .select('session_id,type,product_id,meta')
         .in('session_id', sids.slice(i, i + 100))
         .in('type', ['product_view', 'whatsapp_click', 'consult_list', 'geo', 'pageview']);
-      (data || []).forEach(e => (bySession[e.session_id] = bySession[e.session_id] || []).push(e));
+      (data || []).map(limpiarEvento).filter(Boolean).forEach(e => (bySession[e.session_id] = bySession[e.session_id] || []).push(e));
     }
     // Escáneres de seguridad de los mails (Outlook/Gmail abren links desde datacenters)
     const isBotSid = sid => (bySession[sid] || []).some(e => e.type === 'geo' && e.meta && e.meta.isp && BOT_ISP_RE.test(e.meta.isp));
     const real = (clicks || []).filter(c => !isBotSid(c.session_id));
     const bots = (clicks || []).length - real.length;
 
-    const leads = {}, prods = {};
+    const leads = Object.create(null), prods = Object.create(null);
     real.forEach(c => {
       const l = (c.meta && c.meta.lead) || '—';
       leads[l] = (leads[l] || 0) + 1;
       if (c.product_id) prods[c.product_id] = (prods[c.product_id] || 0) + 1;
     });
     const realSids = new Set(real.map(c => c.session_id));
-    const leadOfSid = {};
+    const leadOfSid = Object.create(null);
     real.forEach(c => { if (!leadOfSid[c.session_id]) leadOfSid[c.session_id] = (c.meta && c.meta.lead) || '—'; });
     let pv = 0, wa = 0;
-    const waSids = new Set(), waLeads = {}, waProds = {};
+    const waSids = new Set(), waLeads = Object.create(null), waProds = Object.create(null);
     realSids.forEach(sid => (bySession[sid] || []).forEach(e => {
       if (e.type === 'product_view') pv++;
       if (e.type === 'whatsapp_click' || e.type === 'consult_list') {

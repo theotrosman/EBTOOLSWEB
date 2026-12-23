@@ -1,0 +1,10 @@
+# Archivos de trabajo: están en el repo pero no tienen por qué poder abrirse desde la web
+/*.sql
+/migrations
+/scripts
+/*.md
+/.github
+/.claude
+/.local
+/.env
+/.env.*

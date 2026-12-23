@@ -158,11 +158,15 @@
     queue = [];
     const client = sb();
     if (!client) return; // sin Supabase: se descarta silenciosamente
-    try {
-      client.from('analytics_events').insert(batch).then(
-        () => {}, () => {} // fire-and-forget: ignorar errores
-      );
-    } catch (_) {}
+    // La base guarda o rechaza el pedido entero: la entrada desde un mail va aparte, para que nunca arrastre al resto de la visita.
+    [batch.filter(r => r.type !== 'mail_click'), batch.filter(r => r.type === 'mail_click')].forEach(rows => {
+      if (!rows.length) return;
+      try {
+        client.from('analytics_events').insert(rows).then(
+          () => {}, () => {} // fire-and-forget: ignorar errores
+        );
+      } catch (_) {}
+    });
   }
 
   // Envío final garantizado al cerrar/ocultar la pestaña (keepalive).

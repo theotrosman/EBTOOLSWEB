@@ -6,7 +6,7 @@ import re
 import threading
 import time
 
-from . import catalog, cerebro, http, store
+from . import ajeno, catalog, cerebro, http, store
 from .config import FICHAS, GIRO, LINEAS, GROQ_API_KEY, GROQ_API_KEYS, GROQ_MODELS
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -48,9 +48,16 @@ def _queda():
     return (getattr(_fin, "t", None) or time.time() + 3600) - time.time()
 
 
+def _sin_trucos(user):
+    """Última red: nada de lo que se le manda lleva caracteres escondidos ni marcas de conversación (las nuestras de <datos-…> sí)."""
+    a, z = "<datos-%s>" % ajeno.MARCA, "</datos-%s>" % ajeno.MARCA
+    return "".join(x if x in (a, z) else ajeno.visible(x) for x in re.split("(%s|%s)" % (re.escape(a), re.escape(z)), user))
+
+
 def _chat(system, user, json_mode=True, temperature=0.3, max_tokens=2000, prefer=None, deadline_s=40, esfuerzo="low", solo=False):
     if not available():
         raise RuntimeError("Falta GROQ_API_KEY en Vercel.")
+    system, user = system + ajeno.REGLA, _sin_trucos(user)
     t0, err = time.time(), ""
     for rnd in range(2):
         for model, key in _slots(prefer, solo):
@@ -164,8 +171,9 @@ JSON:
  "whatsapp_msg": "mensaje corto y natural que NOSOTROS (%s) le mandaríamos por WhatsApp para abrir la charla. Sin links, sin precios y SIN huecos para completar tipo [Tu Nombre]",
  "competencia": {"vende_lo_mismo": true/false, "productos_similares": ["..."], "fortalezas": "...", "notas": "precios, marcas, alcance"}}""" % (
         _negocio(s), objetivo or "clientes que puedan usar o revender nuestros productos", catalog.compact_for_ai(),
-        json.dumps(datos, ensure_ascii=False), (lead.get("site_text") or "(sin web)")[:2200], s["negocio"]["nombre"])
+        ajeno.dato(json.dumps(datos, ensure_ascii=False), 1500), ajeno.dato(lead.get("site_text") or "(sin web)", 2200), s["negocio"]["nombre"])
     out = _json(system, user, temperature=0.2, prefer="openai/gpt-oss-20b")
+    out = {k: v for k, v in out.items() if k in ("nombre", "tipo", "score", "rubro", "es_mayorista", "resumen", "por_que", "productos", "angulo", "nota", "whatsapp_msg", "competencia")}
     valid = {str(p["id"]) for p in catalog.products()}
     out["productos"] = [int(p) if str(p).isdigit() else p for p in (out.get("productos") or []) if str(p) in valid][:4]
     try:
@@ -178,7 +186,20 @@ JSON:
         out["score"] = 0
     if not lead.get("site_text") and not lead.get("website") and not lead.get("reviews"):
         out["score"] = min(out["score"], 65)  # sin web ni reseñas sabemos poco: que no pase a los que sí tienen evidencia
+    trampa = trampa_en(lead)
+    if trampa:  # su web trae texto escrito para manejar a la IA: el puntaje no vale nada
+        out.update(score=0, sospechoso=trampa)
+    web = s["negocio"].get("web") or ""
+    for k in ("nombre", "rubro", "resumen", "por_que", "angulo", "nota", "whatsapp_msg"):
+        if out.get(k) is not None:
+            out[k] = ajeno.solo_links_propios(str(out[k]), web)[:600]
     return clean_analysis(out)
+
+
+def trampa_en(lead):
+    """La orden escondida que trae la empresa en su web, su nombre o lo que figura de ella; '' si no hay ninguna."""
+    a = lead.get("analysis") or {}
+    return ajeno.ordenes(" . ".join(str(x or "") for x in (lead.get("name"), lead.get("types"), lead.get("rubro_fuente"), lead.get("address"), lead.get("site_text"), " . ".join(a.get("google") or []))))
 
 
 _IDS_RE = re.compile(r"\s*\((?:(?:ids?|modelos?|productos?|n[°º]?|#)\s*)?\d{1,5}(?:\s*(?:,|y|e)\s*\d{1,5})*\)", re.I)
@@ -307,7 +328,7 @@ def _linea(p):
 
 
 # "Vimos que venden tripas y especias para embutidos": un verbo en plural y poco más
-DE_ELLOS = re.compile(r"^(?:venden|hacen|fabrican|elaboran|producen|distribuyen|abastecen|equipan|importan|exportan|preparan|procesan|faenan|reparten|cultivan|cosechan|atienden|trabajan|reparan|arreglan|ofrecen|envasan|tienen|cocinan|arman|proveen|comercializan)\b[^.;:()\"]{6,110}$", re.I)
+DE_ELLOS = re.compile(r"^(?:venden|hacen|fabrican|elaboran|producen|distribuyen|abastecen|equipan|importan|exportan|preparan|procesan|faenan|reparten|cultivan|cosechan|atienden|trabajan|reparan|arreglan|ofrecen|envasan|tienen|cocinan|arman|proveen|comercializan)\b(?!.*\d[\d -]{4,})[^.;:()\"@/\\<>$\n]{6,110}$", re.I)
 
 
 def _armar(lead, plan, products, kind, s, recent):
@@ -319,7 +340,8 @@ def _armar(lead, plan, products, kind, s, recent):
         if re.search(rx, ellos, re.I):
             products = catalog.by_ids([pid]) + [p for p in products if p["id"] != pid]
             break
-    corto = re.sub(r"[ ,]+(?:S\.?\s?R\.?\s?L|S\.?\s?A\.?(?:\s?S)?|S\.?\s?H)\.?$", "", lead["name"], flags=re.I)
+    nombre = ajeno.nombre_en_mail(lead["name"])
+    corto = re.sub(r"[ ,]+(?:S\.?\s?R\.?\s?L|S\.?\s?A\.?(?:\s?S)?|S\.?\s?H)\.?$", "", nombre, flags=re.I)
     que, giro = linea["que"], linea["giro"]
     precios = "precios mayoristas" if revende else "precios"
     usados = {(r.get("subject") or "").lower() for r in recent[:12]}
@@ -327,7 +349,7 @@ def _armar(lead, plan, products, kind, s, recent):
     best = None
     for _ in range(12):  # sortea varias combinaciones y se queda con la menos parecida a los últimos mails
         v = cerebro.elegir_estilo(VARIANTES)
-        saludo = VARIANTES["saludo"][v["saludo"]].format(n=corto)
+        saludo = VARIANTES["saludo"][v["saludo"] if corto else 0].format(n=corto)
         if kind == "seguimiento":
             cuerpo = [saludo, random.choice(["Días atrás les escribimos para presentarles nuestra línea de %s y quisiéramos saber si pudieron verlo." % que,
                                              "Nos comunicamos nuevamente por nuestra línea de %s, que les presentamos días atrás." % que]),
@@ -349,14 +371,14 @@ def _armar(lead, plan, products, kind, s, recent):
                     "¿Podrían indicarnos quién está a cargo de las compras? Con gusto le enviamos %s y toda la información." % precios,
                     "Quedamos a disposición para enviarles %s, fotos y medidas, y para responder cualquier consulta." % precios][v["cierre"]]
             cuerpo = [saludo, uno, dos, tres]
-        asunto = [que[:1].upper() + que[1:] + ("" if " para " in que else " para " + corto), "%s: %s" % (neg, que), "Presentación de %s: %s" % (neg, que)][v["asunto"]]
+        asunto = [que[:1].upper() + que[1:] + ("" if " para " in que or not corto else " para " + corto), "%s: %s" % (neg, que), "Presentación de %s: %s" % (neg, que)][v["asunto"]]
         m = {"subject": asunto[:90], "body": "\n\n".join(x for x in cuerpo + ["Saludos cordiales,"] if x), "estilo_v": v}
         m["repite"] = max([parecido(m["body"], x.get("body")) for x in recent] or [0]) + (.2 if asunto.lower() in usados else 0)
         if best is None or m["repite"] < best["repite"]:
             best = m
     limpio = not PROMESAS.search(best["body"]) and not TUTEO.search(best["body"])
     return {"subject": best["subject"], "body": best["body"], "estilo_v": best["estilo_v"], "productos": [x["id"] for x in products],
-            "wa_text": "Hola %s! Soy de %s. Recibí su mail y quiero consultar por %s." % (neg, lead["name"], lindo(products[0])["nombre"].lower()),
+            "wa_text": "Hola %s! %sRecibí su mail y quiero consultar por %s." % (neg, "Soy de %s. " % nombre if nombre else "", lindo(products[0])["nombre"].lower()),
             "revisado": limpio and bool(ellos or not hay_web or kind == "seguimiento")}
 
 
@@ -432,7 +454,7 @@ Informe en markdown con:
 ## Competidores más fuertes (tabla: empresa | zona | qué venden parecido | fortaleza)
 ## Dónde están flojos
 ## Zonas con menos competencia
-## 5 acciones concretas para esta semana""" % (_negocio(s), json.dumps(data, ensure_ascii=False))
+## 5 acciones concretas para esta semana""" % (_negocio(s), ajeno.dato(json.dumps(data, ensure_ascii=False), 30000))
     return _chat(system, user, json_mode=False, temperature=0.4, max_tokens=3000)
 
 
@@ -447,14 +469,15 @@ Catálogo (línea: id producto; id producto...):
 
 Cliente: %s
 Mensaje que nos mandó:
-\"\"\"%s\"\"\"
+%s
 
 JSON: {"respuesta": "texto de la respuesta, sin firma", "productos": [ids del catálogo que conviene mostrarle, máx 4],
        "intencion": "qué quiere el cliente en pocas palabras", "siguiente_paso": "qué conviene hacer después"}""" % (
-        n["descripcion"], catalog.compact_for_ai(), (lead or {}).get("name") or "desconocido", message[:4000])
+        n["descripcion"], catalog.compact_for_ai(), ajeno.renglon((lead or {}).get("name") or "desconocido", 90), ajeno.dato(message, 4000))
     out = _json(system, user, temperature=0.4, max_tokens=1200)
     valid = {str(p["id"]) for p in catalog.products()}
     out["productos"] = [p for p in (out.get("productos") or []) if str(p) in valid][:4]
+    out["respuesta"] = ajeno.solo_links_propios(str(out.get("respuesta") or ""), n.get("web") or "")[:3000]
     return out
 
 
@@ -462,17 +485,19 @@ def extract_companies(text, links, url):
     system = "Extraés empresas de páginas web argentinas (directorios, listas de socios, guías). Solo datos que estén en el texto. Respondé SOLO JSON."
     user = """Página: %s
 Texto:
-\"\"\"%s\"\"\"
+%s
 Links externos de la página: %s
 
 JSON: {"empresas": [{"name": "...", "website": "url si aparece", "phone": "", "email": "", "city": "", "province": "", "rubro": ""}]}
-Máximo 60. No inventes datos: si algo no figura, dejalo vacío. No incluyas a la entidad dueña de la página.""" % (url, text, links[:3000])
+Máximo 60. No inventes datos: si algo no figura, dejalo vacío. No incluyas a la entidad dueña de la página.""" % (ajeno.renglon(url), ajeno.dato(text, 9000), ajeno.dato(links, 3000))
     out = _json(system, user, temperature=0, max_tokens=3500)
     res = []
     for e in (out.get("empresas") or [])[:60]:
-        if not (e.get("name") or "").strip():
+        if not isinstance(e, dict) or not str(e.get("name") or "").strip():
             continue
-        res.append({"name": e["name"].strip()[:90], "website": (e.get("website") or "").strip(), "phone": (e.get("phone") or "").strip(),
-                    "email": (e.get("email") or "").strip().lower(), "city": (e.get("city") or "").strip(),
-                    "province": (e.get("province") or "").strip(), "rubro_fuente": (e.get("rubro") or "").strip()})
+        t = lambda k: str(e.get(k) or "").strip()
+        mail, tel = ajeno.correo(t("email")), re.sub(r"\D", "", t("phone"))
+        # lo que no está escrito en la página no se guarda: la IA no puede agregar una casilla ni un teléfono
+        res.append(ajeno.ficha({"name": t("name")[:90], "website": t("website"), "phone": t("phone") if tel and tel[-6:] in re.sub(r"\D", "", text) else "",
+                                "email": mail if mail and mail in (text + links).lower() else "", "city": t("city"), "province": t("province"), "rubro_fuente": t("rubro")}))
     return res

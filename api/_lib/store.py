@@ -12,7 +12,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import http
+from . import ajeno, http
 from .config import ROOT, SUPABASE_SERVICE_KEY, SUPABASE_URL, TZ_OFFSET_H
 
 JSON_COLS = {"analysis", "emails", "queries", "zones", "sources", "products", "payload", "value", "meta"}
@@ -83,7 +83,7 @@ class _Rest:
         out = []
         for col, op, val in where or []:
             if op == "in":
-                items = ",".join('"%s"' % str(x).replace('"', '') for x in val) if val else '""'
+                items = ",".join('"%s"' % re.sub(r'["\\]', "", str(x)) for x in val) if val else '""'
                 out.append((col, "in.(%s)" % items))
             elif op == "is":
                 out.append((col, "is.null" if val is None else "is.%s" % self._val(val)))
@@ -278,14 +278,19 @@ def count(table, where=None):
     return db().count(table, where)
 
 
+def insert_varias(table, rows):
+    """Todas en un solo pedido. Devuelve las guardadas."""
+    return db().insert(table, [ajeno.ficha(r) for r in rows] if table == "pr_leads" else rows) if rows else []
+
+
 def insert(table, row):
-    r = db().insert(table, row)
+    r = db().insert(table, ajeno.ficha(row) if table == "pr_leads" else row)
     return r[0] if r else None
 
 
 def update(table, where, fields):
     if table == "pr_leads":
-        fields = dict(fields, updated_at=now_iso())
+        fields = dict(ajeno.ficha(fields), updated_at=now_iso())
     return db().update(table, where, fields)
 
 

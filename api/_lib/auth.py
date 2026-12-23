@@ -6,6 +6,7 @@ Al acertar se entrega un token firmado (HMAC) que vence a las SESSION_HOURS.
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import time
@@ -17,7 +18,10 @@ from .config import (CRON_SECRET, PANEL_ADMIN, PANEL_PIN, PIN_IP_MAX_TRIES, PIN_
 
 
 def _secret():
-    s = SESSION_SECRET or hashlib.sha256(("prospector|" + PANEL_PIN + "|" + SUPABASE_SERVICE_KEY).encode()).hexdigest()
+    """Firma de las sesiones. Lleva el PIN adentro: si lo cambiás, todas las sesiones abiertas dejan de servir en el acto."""
+    if SESSION_SECRET:
+        return hashlib.sha256(("sesion|" + SESSION_SECRET + "|" + PANEL_PIN).encode()).digest()
+    s = hashlib.sha256(("prospector|" + PANEL_PIN + "|" + SUPABASE_SERVICE_KEY).encode()).hexdigest()
     return s.encode()
 
 
@@ -35,7 +39,7 @@ def check_token(token):
     try:
         payload, sig = token.split(".", 1)
         good = _b64(hmac.new(_secret(), payload.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(sig, good):
+        if not PANEL_PIN or not hmac.compare_digest(sig.encode(), good.encode()):
             return False
         data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         return data.get("exp", 0) > time.time()
@@ -66,10 +70,15 @@ def del_panel(token):
 
 def is_cron(headers):
     auth = headers.get("authorization", "")
-    return bool(CRON_SECRET) and hmac.compare_digest(auth, "Bearer " + CRON_SECRET)
+    return bool(CRON_SECRET) and hmac.compare_digest(auth.encode(), ("Bearer " + CRON_SECRET).encode())
 
 
 def _ip_hash(ip):
+    if ":" in (ip or "") and "." not in ip:  # en IPv6 cada casa tiene millones de direcciones: cuenta la red, no la dirección
+        try:
+            ip = str(ipaddress.ip_network(ip + "/64", strict=False))
+        except ValueError:
+            pass
     return hashlib.sha256(("ip|" + (ip or "")).encode()).hexdigest()[:24]
 
 
@@ -93,6 +102,13 @@ def _lock_info(device, ip):
     return max(left, 0), retry
 
 
+def _de_mas(device, ip, mio):
+    """¿Este intento llegó después de haber gastado los permitidos? Cuenta los anteriores por número, así da igual si llegaron todos a la vez."""
+    since = store.ago_iso(hours=PIN_WINDOW_H)
+    antes = lambda col, v: store.count("pr_pin_attempts", [(col, "eq", v), ("ok", "eq", False), ("created_at", "gte", since), ("id", "lt", mio)])
+    return antes("device", device) >= PIN_MAX_TRIES or antes("ip", _ip_hash(ip)) >= PIN_IP_MAX_TRIES
+
+
 def status(device, ip):
     device = _clean_device(device)
     left, retry = _lock_info(device, ip)
@@ -109,10 +125,16 @@ def login(pin, device, ip):
     left, retry = _lock_info(device, ip)
     if retry:
         return 429, {"error": "Demasiados intentos.", "retry_in": retry, "tries_left": 0}
-    ok = hmac.compare_digest(str(pin or ""), PANEL_PIN)
-    store.insert("pr_pin_attempts", {"device": device, "ip": _ip_hash(ip), "ok": ok, "created_at": store.now_iso()})
+    # El intento se anota como fallido ANTES de mirar el PIN y se cuenta después: mandar cien juntos no da cien oportunidades.
+    mio = store.insert("pr_pin_attempts", {"device": device, "ip": _ip_hash(ip), "ok": False, "created_at": store.now_iso()})
+    if _de_mas(device, ip, mio["id"]):
+        return 429, dict(zip(("tries_left", "retry_in"), _lock_info(device, ip)), error="Demasiados intentos.", tries_left=0)
+    ok = hmac.compare_digest(str(pin or "")[:64].encode(), PANEL_PIN.encode())
     if not ok:
         left, retry = _lock_info(device, ip)
+        if retry:
+            store.log("Alguien erró el PIN varias veces: ese dispositivo quedó bloqueado %s horas" % PIN_WINDOW_H, "warn")
         return 401, {"error": "PIN incorrecto.", "tries_left": 0 if retry else left, "retry_in": retry}
+    store.update_id("pr_pin_attempts", mio["id"], {"ok": True})
     store.delete("pr_pin_attempts", [("device", "eq", device), ("ok", "eq", False)])
     return 200, {"token": make_token(device), "hours": SESSION_HOURS}

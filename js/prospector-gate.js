@@ -149,8 +149,11 @@
     if (!st) { st = document.createElement('style'); st.id = 'pr-style'; document.head.appendChild(st); }
     st.textContent = css;
     loaded = true;
-    // eslint-disable-next-line no-new-func
-    new Function('PR', js)({ root, call, logout, device });
+    // como texto de un <script> y no con new Function: así la página puede tener prohibido eval
+    window.__PR = { root, call, logout, device };
+    const s = document.createElement('script');
+    s.textContent = '(function (PR) { delete window.__PR;\n' + js + '\n})(window.__PR);';
+    document.head.appendChild(s); s.remove();
   }
 
   function onKey(e) {

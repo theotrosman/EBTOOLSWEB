@@ -15,7 +15,16 @@ sys.path.insert(0, os.path.join(ROOT, "api"))
 from _lib import router  # noqa: E402
 
 
+# las mismas cabeceras de seguridad que en Vercel, para enterarse acá si algo queda bloqueado
+CABECERAS = [(h["key"], h["value"].replace("; upgrade-insecure-requests", "")) for h in json.load(open(os.path.join(ROOT, "vercel.json"), encoding="utf-8"))["headers"][0]["headers"]]
+
+
 class Dev(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        for k, v in CABECERAS:
+            self.send_header(k, v)
+        super().end_headers()
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 

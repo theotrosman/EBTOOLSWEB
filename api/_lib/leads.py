@@ -5,7 +5,7 @@ import re
 import unicodedata
 import urllib.parse
 
-from . import http, store
+from . import ajeno, http, store
 
 FIELDS = ("name", "source", "source_ref", "search_id", "address", "city", "province", "phone", "email", "emails",
           "whatsapp", "instagram", "website", "maps_url", "rating", "reviews", "types", "rubro_fuente", "cuit", "foto_ref")
@@ -75,6 +75,7 @@ def lead_id_from_token(tok):
 
 def upsert(lead):
     """Inserta o completa una existente. Devuelve (lead, es_nueva)."""
+    lead = ajeno.ficha(lead)
     if not (lead.get("name") or "").strip():
         return None, False
     key = dedupe_key(lead)
@@ -94,7 +95,7 @@ def upsert(lead):
 def upsert_many(items):
     """Como upsert pero de a tandas (una lectura y una escritura cada 60). Devuelve las nuevas."""
     todo, nuevas = {}, []
-    for lead in items:
+    for lead in map(ajeno.ficha, items):
         if (lead.get("name") or "").strip():
             prev = todo.setdefault(dedupe_key(lead), {})
             prev.update({k: lead[k] for k in FIELDS if lead.get(k) not in (None, "") and not prev.get(k)})
@@ -114,7 +115,7 @@ def upsert_many(items):
         rows = [dict({f: todo[k].get(f) for f in cols}, source=todo[k].get("source") or "Manual", dedupe_key=k, status="nuevo",
                      created_at=now, updated_at=now, do_not_contact=False) for k in news]
         try:
-            nuevas += store.db().insert("pr_leads", rows)
+            nuevas += store.insert_varias("pr_leads", rows)
         except RuntimeError:  # otra tarea insertó alguna recién: van de a una
             nuevas += [lead for lead, is_new in (upsert(todo[k]) for k in news) if is_new]
     return nuevas
@@ -123,15 +124,34 @@ def upsert_many(items):
 # =========================================================================== enriquecer
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
       "Accept-Language": "es-AR,es;q=0.9", "Accept": "text/html,*/*"}
-EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,120}\.[a-zA-Z]{2,24}")  # con topes: sin ellos, una web hecha a propósito cuelga la lectura
 BAD_EMAIL = re.compile(r"\.(png|jpe?g|gif|webp|svg|css|js)$|sentry|wixpress|example\.|dominio\.|domain\.|@2x|u00|noreply|no-reply|\.wix", re.I)
 HREF_RE = re.compile(r"""href\s*=\s*["']([^"'#]+)""", re.I)
 CONTACT_HINTS = ("contacto", "contact", "nosotros", "empresa", "quienes", "about")
 
 
+_ABRE = re.compile(r"<(!--|(?:script|style|noscript|svg|head|template)\b)", re.I)
+
+
+def _sin_codigo(page):
+    """Saca scripts, estilos y comentarios en una sola pasada. Lo que no se ve en la página tampoco lo lee la IA."""
+    low, out, pos = page.lower(), [], 0
+    if len(low) != len(page):  # hay letras que cambian de largo al pasar a minúscula
+        low = page
+    while True:
+        m = _ABRE.search(page, pos)
+        if not m:
+            return "".join(out) + page[pos:]
+        out += [page[pos:m.start()], " "]
+        cierra = "-->" if m.group(1) == "!--" else "</" + m.group(1).lower()
+        fin = low.find(cierra, m.end())
+        if fin < 0:  # nunca cierra: el navegador tampoco mostraría lo que sigue
+            return "".join(out) if m.group(1).lower() != "head" else "".join(out) + page[m.end():]
+        pos = low.find(">", fin) + 1 or len(page)
+
+
 def _text(page):
-    page = re.sub(r"(?is)<(script|style|noscript|svg|head)[^>]*>.*?</\1>", " ", page)
-    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^<>]*>", " ", _sin_codigo(page)))).strip()
 
 
 CORREO_COMUN = re.compile(r"@(gmail|hotmail|outlook|live|yahoo|icloud|fibertel|speedy|arnet|ciudad|uolsinectis|sinectis)\.", re.I)
@@ -215,7 +235,7 @@ def _fetch(url):
             url = u._replace(netloc=u.netloc.encode("idna").decode()).geturl()
         if not http.allowed(url):
             return ""
-        r = http.get(url, headers=UA, timeout=9, verify=False, max_bytes=800_000)
+        r = http.visitar(url, headers=UA, timeout=9)
         return r.text if r.status < 400 else ""
     except Exception:
         return ""
@@ -245,29 +265,29 @@ def scrape(website, budget_pages=4):
     for url, page in zip([base] + more, pages):
         if not page:
             continue
-        found = EMAIL_RE.findall(page) + re.findall(r"mailto:([^\"'?>\s]+)", page, re.I) + [_cf_email(c) for c in re.findall(r"(?:data-cfemail=[\"']|email-protection#)([0-9a-f]{10,})", page, re.I)]
+        found = EMAIL_RE.findall(page) + re.findall(r"mailto:([^\"'?>\s]{3,120})", page, re.I) + [_cf_email(c) for c in re.findall(r"(?:data-cfemail=[\"']|email-protection#)([0-9a-f]{10,200})", page, re.I)]
         for e in found:
             e = urllib.parse.unquote(e).strip(".").lower()
             if EMAIL_RE.fullmatch(e) and not BAD_EMAIL.search(e) and len(e) < 80:
                 emails.add(e)
         for href in HREF_RE.findall(page):
             if not wa and ("wa.me/" in href or "api.whatsapp.com" in href):
-                wa = htmllib.unescape(href)
+                wa = ajeno.link(htmllib.unescape(href))
             if not ig and "instagram.com/" in href and "/p/" not in href:
-                ig = href
+                ig = ajeno.link(htmllib.unescape(href))
             if not tel and href.lower().startswith("tel:") and 8 <= len(re.sub(r"\D", "", href)) <= 14:
                 tel = urllib.parse.unquote(href[4:]).strip()
         if not og:
-            m = re.search(r"""(?is)<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)""", page) or \
-                re.search(r"""(?is)<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']""", page)
+            m = re.search(r"""(?is)<meta\b[^<>]{1,300}property=["']og:image["'][^<>]{1,300}content=["']([^"'<>]{1,1500})""", page) or \
+                re.search(r"""(?is)<meta\b[^<>]{1,300}content=["']([^"'<>]{1,1500})["'][^<>]{1,300}property=["']og:image["']""", page)
             if m:
                 og = urllib.parse.urljoin(url, htmllib.unescape(m.group(1).strip()))
-        title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
-        desc = re.search(r"""(?is)<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)""", page)
+        title = re.search(r"(?is)<title\b[^<>]{0,200}>([^<]{0,400})", page)
+        desc = re.search(r"""(?is)<meta\b[^<>]{1,300}name=["']description["'][^<>]{1,300}content=["']([^"'<>]{0,600})""", page)
         texts.append(" ".join(x for x in ((title.group(1).strip() if title else ""), (desc.group(1) if desc else ""), _text(page)[:2500]) if x))
     em = sorted(emails)
     return {"emails": em, "email": _best_email(em, website), "whatsapp": wa, "instagram": ig, "phone": tel,
-            "foto_web": og if og.startswith("http") else "", "site_text": " | ".join(texts)[:6000]}
+            "foto_web": ajeno.link(og), "site_text": ajeno.visible(" | ".join(texts), 6000)}
 
 
 def enrich(lead):

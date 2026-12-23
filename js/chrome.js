@@ -6,6 +6,10 @@
   var toggle = document.getElementById('nav-toggle');
   var menu = document.getElementById('nav-menu');
   if (!navbar) return;
+  // guirnalda de las fiestas: se deja de pedir sola después del 27 de diciembre
+  if (Date.now() < Date.parse('2026-12-28T00:00:00-03:00')) {
+    var fiestas = document.createElement('script'); fiestas.src = '/js/navidad.js?v=1'; document.body.appendChild(fiestas);
+  }
   var onScroll = function () { navbar.classList.toggle('scrolled', window.scrollY > 30); };
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();

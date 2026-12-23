@@ -15,7 +15,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 
-from . import ai, catalog, cerebro, contactos, emailbuild, filtro, http, leads, registro, ritmo, sources, store
+from . import ajeno, ai, catalog, cerebro, contactos, emailbuild, filtro, http, leads, registro, ritmo, sources, store
 from .config import (con_nombre, CRON_SECRET, REPO, IMAP_HOST, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER, TELEGRAM_BOT_TOKEN,
                      TELEGRAM_CHAT_ID)
 
@@ -90,9 +90,9 @@ def build_message(lead, em, s, to_addr=None):
         part.add_header("Content-ID", "<%s>" % cid)
         part.add_header("Content-Disposition", "inline", filename=fname)
         msg.attach(part)
-    msg["Subject"] = em["subject"]
+    msg["Subject"] = ajeno.renglon(em["subject"], 200)  # un renglón de más en el asunto agregaría destinatarios
     msg["From"] = formataddr((s["negocio"].get("remitente") or s["negocio"]["nombre"], SMTP_USER))
-    msg["To"] = to_addr or em["to_addr"]
+    msg["To"] = ajeno.renglon(to_addr or em["to_addr"], 200)
     msg["Reply-To"] = SMTP_USER
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=SMTP_USER.split("@")[-1] or "mail.local")
@@ -135,7 +135,7 @@ def send_email(email_id, s, test_to=None):
         store.update_id("pr_emails", em["id"], {"status": "cancelado", "error": "La empresa pidió no ser contactada o ya respondió."})
         raise RuntimeError("La empresa está marcada para no contactar (o ya respondió).")
     to = (em.get("to_addr") or lead.get("email") or "").strip()
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", to):
+    if not ajeno.correo(to):
         store.update_id("pr_emails", em["id"], {"status": "error", "error": "Sin mail válido"})
         raise RuntimeError("La empresa no tiene un mail válido.")
     if em["kind"] == "seguimiento":

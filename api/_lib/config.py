@@ -58,6 +58,8 @@ def _groq_keys():
 
 
 GROQ_API_KEYS = _groq_keys()
+# Todos los secretos juntos, para taparlos si alguno se cuela en un mensaje de error o en el diario
+CLAVES = sorted({x for k, v in os.environ.items() if re.search(r"KEY|SECRET|PASS|TOKEN|_PIN$", k, re.I) for x in (v.strip(), v.replace(" ", "")) if len(x) >= 8 and x != SUPABASE_PUBLIC_KEY}, key=len, reverse=True)
 GROQ_API_KEY = GROQ_API_KEYS[0] if GROQ_API_KEYS else ""
 GROQ_MODELS = [m.strip() for m in env("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",") if m.strip()]
 GOOGLE_MAPS_API_KEY = env("GOOGLE_MAPS_API_KEY")

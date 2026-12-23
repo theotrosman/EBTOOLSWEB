@@ -8,8 +8,8 @@ import secrets
 import time
 from pathlib import Path
 
-from . import ai, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
-from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
+from . import ai, ajeno, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
+from .config import BOT_NOMBRE, CLAVES, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
     from . import mail
@@ -135,8 +135,8 @@ def a_search_start(b, s):
 
 
 def a_page_import(b, s):
-    url = (b.get("url") or "").strip()
-    if not url.startswith("http"):
+    url = ajeno.link(b.get("url"))
+    if not url:
         raise ApiError(400, "Pegá la dirección completa de la página (https://…).")
     srch = store.insert("pr_searches", {"objetivo": b.get("objetivo") or s["busqueda"]["objetivo"], "queries": ["Página: " + url[:120]],
                                         "zones": [], "sources": ["pagina"], "status": "corriendo", "found": 0, "nuevos": 0, "created_at": store.now_iso()})
@@ -257,9 +257,10 @@ def a_leads_export(b, s):
     cols = ["name", "tipo", "score", "status", "email", "phone", "website", "city", "province", "address", "types", "source", "maps_url"]
     w = csv.writer(out)
     w.writerow(cols + ["resumen", "productos_recomendados"])
+    seguro = registro.limpiar_celda  # un nombre que empieza con = se abriría como fórmula en Excel
     for r in rows:
         a = r.get("analysis") or {}
-        w.writerow([r.get(c) or "" for c in cols] + [a.get("resumen", ""), ", ".join(p["name"] for p in catalog.by_ids(a.get("productos") or []))])
+        w.writerow([seguro(r.get(c) or "") for c in cols] + [seguro(a.get("resumen", "")), seguro(", ".join(p["name"] for p in catalog.by_ids(a.get("productos") or [])))])
     return {"csv": "\ufeff" + out.getvalue()}
 
 
@@ -1024,7 +1025,7 @@ def _save_contacts(rows, analizar):
         elif ch:
             store.update_id("pr_leads", ex["id"], ch)
             ex.update(ch)
-    saved = store.db().insert("pr_leads", list(new.values())) if new else []
+    saved = store.insert_varias("pr_leads", list(new.values()))
     if analizar:
         tasks.enqueue_analysis(saved)
     return {"nuevos": len(saved), "existentes": existentes, "pendientes": len(saved) if analizar else 0}
@@ -1045,9 +1046,18 @@ ACTIONS = {k[2:]: v for k, v in globals().items() if k.startswith("a_")}
 
 
 # =========================================================================== entrada
+def _sin_claves(e):
+    """Un mensaje de error a veces trae la dirección completa del pedido, con la clave adentro."""
+    t = str(e)
+    for k in CLAVES:
+        t = t.replace(k, "***")
+    return re.sub(r"(?i)((?:key|token|apikey|authorization)[=:]\s*(?:bearer\s+)?)[^\s&\"')]+", r"\1***", t)
+
+
 def handle(method, query, body, headers, ip):
     ai.hasta(time.time() + 52)
-    a = (query.get("a") or body.get("a") or "").strip()
+    a = re.sub(r"\W", "", str(query.get("a") or body.get("a") or ""))[:40]
+    adentro = False
     if not a and auth.is_cron(headers):  # el reloj de Vercel llama a la ruta pelada, con la clave en el encabezado
         a = "cron"
     try:
@@ -1070,6 +1080,7 @@ def handle(method, query, body, headers, ip):
                 return 400, {"error": str(e)}
         if not auth.check_token(tok):
             return 401, {"error": "Sesión vencida. Ingresá el PIN de nuevo.", "need_pin": True}
+        adentro = True
         fn = ACTIONS.get(a)
         if not fn:
             return 404, {"error": "Acción desconocida: " + a}
@@ -1077,5 +1088,6 @@ def handle(method, query, body, headers, ip):
     except ApiError as e:
         return e.status, {"error": e.msg}
     except Exception as e:  # nunca devolvemos un 500 mudo: el panel muestra el motivo
-        store.log("Error en %s: %s" % (a, e), "error")
-        return 500, {"error": str(e)[:400]}
+        store.log("Error en %s: %s" % (a, _sin_claves(e)), "error")
+        # a quien no entró con el PIN no se le cuenta qué falló adentro
+        return 500, {"error": _sin_claves(e)[:400] if adentro else "Algo falló de nuestro lado. Probá de nuevo en un rato."}

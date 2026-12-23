@@ -10,6 +10,8 @@ const $ = (sel, el) => (el || root).querySelector(sel);
 const $$ = (sel, el) => Array.from((el || root).querySelectorAll(sel));
 const fmtN = n => Number(n || 0).toLocaleString('es-AR');
 const fmtDate = iso => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+// un link solo es link si va a una página: "javascript:…" cargado como web de una empresa correría acá adentro
+const web = u => { const t = String(u ?? '').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(t) ? t : ''; };
 const ago = iso => { if (!iso) return '—'; const s = (Date.now() - new Date(iso)) / 1000; if (s < 60) return 'recién'; if (s < 3600) return Math.round(s / 60) + ' min'; if (s < 86400) return Math.round(s / 3600) + ' h'; return Math.round(s / 86400) + ' d'; };
 
 const STATUS = {
@@ -381,12 +383,12 @@ function contactLinks(l) {
   const a = l.analysis || {};
   const wa = waNumber(l);
   const msg = l.wa_texto || a.whatsapp_msg || `Hola! Les escribo de ${S.status ? S.status.settings.negocio.nombre : 'EBTOOLS'}. Somos importadores directos y creo que les pueden servir algunos de nuestros productos. ¿Con quién puedo hablar de compras?`;
-  const maps = l.maps_url || (l.address || l.city ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([l.name, l.address, l.city, l.province].filter(Boolean).join(', ')) : '');
+  const maps = web(l.maps_url) || (l.address || l.city ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([l.name, l.address, l.city, l.province].filter(Boolean).join(', ')) : '');
   return {
     wa: wa ? `https://wa.me/${wa}?text=${encodeURIComponent(msg)}` : '',
     tel: l.phone ? 'tel:' + String(l.phone).replace(/[^\d+]/g, '') : '',
     mail: l.email ? `mailto:${l.email}` : '',
-    maps, web: l.website ? (l.website.startsWith('http') ? l.website : 'http://' + l.website) : '', ig: l.instagram || '',
+    maps, web: l.website ? web(/^https?:/i.test(l.website) ? l.website : 'http://' + l.website) : '', ig: web(l.instagram),
   };
 }
 const ICON = {
@@ -567,7 +569,7 @@ function cardHTML(l, open) {
   TD.l[l.id] = l;
   const a = l.analysis || {}, c = contactLinks(l), et = etapaDe(l), k = l.contactos || {}, u = k.ultimo;
   const btn = (i, href, label, cls) => href ? `<a class="pr-cbtn ${cls || ''}" href="${esc(href)}" target="_blank" rel="noopener" title="${label}">${ICON[i]}<span>${label}</span></a>` : '';
-  const foto = l.foto ? `<img src="${esc(l.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  const foto = web(l.foto) ? `<img src="${esc(web(l.foto))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
   const que = k.compra && k.compra.que ? ['Compró', k.compra.que] : l.ofrecer ? ['Ofrecerle', l.ofrecer.name] : null, deAntes = u && u.tipo === 'compra' && !(k.compra || {}).que;
   const pie = tildesHTML(l) + (l.carpeta && !AG.carpeta ? carpetaChip(l) : '');
   return `<article class="pr-bcard et-${et}${l.destacado ? ' star' : ''}${open ? ' open' : ''}" draggable="true" data-id="${l.id}">
@@ -1071,7 +1073,7 @@ async function loadSearches() {
   const r = await api('searches', {}, true);
   const el = $('#pr-searches'); if (!el) return;
   el.innerHTML = r.searches.length ? `<table class="pr-table compact"><tbody>${r.searches.slice(0, 15).map(s => `
-    <tr><td><b>#${s.id}</b> ${esc((s.objetivo || '').slice(0, 60))}<div class="pr-muted sm">${(s.sources || []).join(' + ')} · ${(s.zones || []).slice(0, 3).join(', ')}${(s.zones || []).length > 3 ? '…' : ''} · ${ago(s.created_at)}</div></td>
+    <tr><td><b>#${s.id}</b> ${esc((s.objetivo || '').slice(0, 60))}<div class="pr-muted sm">${(s.sources || []).map(esc).join(' + ')} · ${(s.zones || []).slice(0, 3).map(esc).join(', ')}${(s.zones || []).length > 3 ? '…' : ''} · ${ago(s.created_at)}</div></td>
     <td class="r">${fmtN(s.nuevos)} nuevas<div class="pr-muted sm">${s.status === 'corriendo' ? 'corriendo…' : 'lista'}</div></td>
     <td><button class="pr-btn ghost sm" data-sid="${s.id}">Ver</button></td></tr>`).join('')}</tbody></table>` : 'Todavía no hiciste búsquedas.';
   $$('[data-sid]', el).forEach(b => b.addEventListener('click', () => { S.leads = Object.assign(S.leads, { search_id: b.dataset.sid, page: 1 }); go('empresas'); }));
@@ -1092,7 +1094,8 @@ function parseCSV(text) {
   if (cur || row.length) { row.push(cur); rows.push(row); }
   return rows;
 }
-function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function loadScript(src, huella) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.integrity = huella; s.crossOrigin = 'anonymous';  // si el archivo cambiara, no corre
+    s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 
 function bindImport() {
   const drop = $('#pr-drop'), file = $('#pr-file');
@@ -1108,7 +1111,7 @@ async function handleFile(f) {
   try {
     let rows;
     if (/\.xlsx?$/i.test(f.name)) {
-      if (!window.XLSX) await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+      if (!window.XLSX) await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT');
       const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
       rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
     } else {
@@ -1240,10 +1243,10 @@ async function openLead(id) {
           <dl class="pr-dl">
             <dt>Mail</dt><dd><input class="pr-in sm" id="pr-l-email" value="${esc(l.email || '')}" placeholder="sin mail"> ${(l.emails || []).length > 1 ? `<div class="pr-muted sm">Otros: ${(l.emails || []).filter(x => x !== l.email).map(esc).join(', ')}</div>` : ''}${l.email ? '' : '<button class="pr-btn ghost sm" id="pr-l-contacto" style="margin-top:6px">Buscar su mail</button>'}</dd>
             <dt>Teléfono</dt><dd>${esc(l.phone || '—')}</dd>
-            <dt>Web</dt><dd>${l.website ? `<a href="${esc(l.website)}" target="_blank" rel="noopener">${esc(l.website)}</a>` : '—'}</dd>
+            <dt>Web</dt><dd>${contactLinks(l).web ? `<a href="${esc(contactLinks(l).web)}" target="_blank" rel="noopener">${esc(l.website)}</a>` : '—'}</dd>
             <dt>WhatsApp</dt><dd>${waNumber(l) ? `<a href="${esc(contactLinks(l).wa)}" target="_blank" rel="noopener">abrir</a> ${tildeWA(l.id, (l.contactos || {}).whatsapp)}` : '—'}</dd>
-            <dt>Instagram</dt><dd>${l.instagram ? `<a href="${esc(l.instagram)}" target="_blank" rel="noopener">abrir</a>` : '—'}</dd>
-            <dt>Maps</dt><dd>${l.maps_url ? `<a href="${esc(l.maps_url)}" target="_blank" rel="noopener">ver en mapa</a>` : '—'} ${l.rating ? `· ★ ${l.rating} (${fmtN(l.reviews)})` : ''}</dd>
+            <dt>Instagram</dt><dd>${web(l.instagram) ? `<a href="${esc(web(l.instagram))}" target="_blank" rel="noopener">abrir</a>` : '—'}</dd>
+            <dt>Maps</dt><dd>${web(l.maps_url) ? `<a href="${esc(web(l.maps_url))}" target="_blank" rel="noopener">ver en mapa</a>` : '—'} ${l.rating ? `· ★ ${l.rating} (${fmtN(l.reviews)})` : ''}</dd>
             <dt>Rubro</dt><dd>${esc(a.rubro || l.types || '—')}</dd>
           </dl>
           <div class="pr-row"><button class="pr-btn ghost sm" id="pr-l-save">Guardar el mail</button></div>
@@ -1294,7 +1297,7 @@ VIEWS.competencia = async () => {
         <div class="pr-card-head"><h3>${fmtN(r.competidores.length)} competidores detectados</h3><span class="pr-muted sm">Empresas que venden lo mismo que EBTOOLS</span></div>
         ${r.competidores.length ? `<div class="pr-table-wrap"><table class="pr-table hover"><thead><tr><th>Empresa</th><th>Zona</th><th>Vende parecido</th><th>Reseñas</th></tr></thead><tbody>
         ${r.competidores.map(c => { const comp = (c.analysis || {}).competencia || {}; return `<tr data-id="${c.id}">
-          <td><b>${esc(c.name)}</b>${c.website ? `<div class="sm"><a href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a></div>` : ''}</td>
+          <td><b>${esc(c.name)}</b>${contactLinks(c).web ? `<div class="sm"><a href="${esc(contactLinks(c).web)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a></div>` : ''}</td>
           <td class="sm">${esc(c.city || c.province || '—')}</td>
           <td class="sm">${esc((comp.productos_similares || []).slice(0, 4).join(', ') || '—')}<div class="pr-muted">${esc(comp.fortalezas || '')}</div></td>
           <td class="sm">${c.rating ? `★ ${c.rating} · ${fmtN(c.reviews)}` : '—'}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -1376,7 +1379,7 @@ async function writeMail() {
         ${st.keys.smtp ? '' : '<div class="pr-note">Para enviar, conectá el mail en Vercel (SMTP_USER y SMTP_PASS).</div>'}
         <div class="pr-row end"><button class="pr-btn ghost" id="w-cancel">Cerrar</button><button class="pr-btn" id="w-send" ${st.keys.smtp ? '' : 'disabled'}>Enviar</button></div>
       </div>
-      <div class="pr-mail-preview"><div class="pr-muted sm">Así le llega</div><iframe id="w-frame" title="Vista previa del mail"></iframe></div>
+      <div class="pr-mail-preview"><div class="pr-muted sm">Así le llega</div><iframe id="w-frame" sandbox="allow-popups" title="Vista previa del mail"></iframe></div>
     </div>`, { wide: true });
   bindChips('w-prods'); $('#w-prods input').setAttribute('list', 'w-dl');
   const read = () => {
@@ -1447,7 +1450,7 @@ async function openEmail(id) {
           <details class="pr-details"><summary>Links que lleva este mail</summary><div class="sm pr-break">
             <div><b>Inicio:</b> ${esc(data.links.inicio)}</div>${Object.entries(data.links.productos).map(([k, v]) => `<div><b>${esc((prodById(k) || {}).name || k)}:</b> ${esc(v)}</div>`).join('')}<div><b>WhatsApp:</b> ${esc(data.links.whatsapp.slice(0, 180))}…</div></div></details>
         </div>
-        <div class="pr-mail-preview"><div class="pr-muted sm">Vista previa</div><iframe id="pr-e-frame" title="Vista previa del mail"></iframe></div>
+        <div class="pr-mail-preview"><div class="pr-muted sm">Vista previa</div><iframe id="pr-e-frame" sandbox="allow-popups" title="Vista previa del mail"></iframe></div>
       </div>`;
     $('#pr-e-frame', m.el).srcdoc = data.html;
     drawProds(editable);
@@ -1565,7 +1568,7 @@ function drawSim(r, st) {
     ${r.variantes.map((v, i) => `<div class="pr-card">
       <div class="pr-card-head"><h3>${r.variantes.length > 1 ? 'Variante ' + (i + 1) + ': ' : ''}${esc(v.email.subject)}</h3></div>
       <div class="pr-muted sm">WhatsApp: "${esc(v.email.wa_text)}"</div>
-      <iframe class="pr-sim-frame" data-i="${i}" title="Vista previa"></iframe>
+      <iframe class="pr-sim-frame" sandbox="allow-popups" data-i="${i}" title="Vista previa"></iframe>
       <div class="pr-row wrap">
         ${st.features.mail ? `<input class="pr-in sm" data-to="${i}" placeholder="¿A qué mail lo mando?">
         <button class="pr-btn sm" data-send="${v.email.id}" data-i="${i}" ${st.keys.smtp ? '' : 'disabled title="Conectá el mail en Ajustes"'}>Enviar</button>` : ''}
