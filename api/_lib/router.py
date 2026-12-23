@@ -191,7 +191,7 @@ def _con_contactos(rows):
     r = registro.resumen([l["id"] for l in rows])
     for l in rows:
         l["contactos"] = r.get(l["id"]) or {}
-    return rows
+    return whatsapp.numeros(rows)
 
 
 def a_leads(b, s):
@@ -507,7 +507,8 @@ def a_whatsapp_lista(b, s):
 
 
 def a_whatsapp_quitar(b, s):
-    whatsapp.quitar(_lead(b.get("id"))["id"])
+    lead = _lead(b.get("id"))
+    whatsapp.no_tiene(lead) if b.get("no_tiene") else whatsapp.quitar(lead["id"])
     return whatsapp.lista(s)
 
 

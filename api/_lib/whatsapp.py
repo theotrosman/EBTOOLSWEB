@@ -4,33 +4,37 @@ Los WhatsApp no salen solos a propósito: un número que manda mensajes automát
 El bot elige, controla y escribe; mandarlo es un toque desde el panel.
 """
 import random
-import re
 
-from . import ai, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, store
+from . import ai, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, store, telefono
 
 LISTA = 8  # cuántas trata de tener listas
-_AREAS = {c for cs in contactos.CARACTERISTICAS.values() for c in cs}
 
 
-def numero(lead):
-    """El celular en formato internacional, o '' si es un fijo o no se sabe. En Argentina los fijos empiezan con 4."""
-    m = re.search(r"(?:wa\.me/|phone=)\+?(\d{8,15})", lead.get("whatsapp") or "")
-    if m:
-        return m.group(1)
-    tel = (lead.get("phone") or "").split("/")[0]
-    d = re.sub(r"\D", "", tel)
-    d = re.sub(r"^(00)?54", "", d) if len(d) > 11 else d
-    nueve = len(d) == 11 and d[0] == "9"
-    d = d[1:] if nueve or d[:1] == "0" else d
-    for n in (4, 3, 2):
-        if d[:n] not in _AREAS:
-            continue
-        resto = d[n:]
-        quince = len(resto) == 12 - n and resto.startswith("15")
-        resto = resto[2:] if quince else resto
-        if n + len(resto) == 10 and (nueve or quince or resto[0] != "4"):
-            return "549" + d[:n] + resto
-    return ""
+def _sin():
+    """Celulares que probaste y no tienen WhatsApp."""
+    return set(store.get_kv("wa_no_tienen") or [])
+
+
+def numero(lead, sin=()):
+    """El celular en formato internacional, o '' si es un fijo, no se sabe o ya se probó y no tiene WhatsApp."""
+    n = telefono.whatsapp(lead.get("phone"), lead.get("whatsapp"))
+    return "" if n in sin else n
+
+
+def numeros(rows):
+    """Le agrega a cada empresa su número de WhatsApp: todo el panel usa este, así no hay dos maneras de armarlo."""
+    sin = _sin() if rows else ()
+    for l in rows:
+        l["wa_num"] = numero(l, sin)
+    return rows
+
+
+def no_tiene(lead):
+    """Lo probaste y WhatsApp dijo que ese número no existe: no se ofrece más, en ninguna pantalla."""
+    n = numero(lead)
+    if n:
+        store.set_kv("wa_no_tienen", sorted(_sin() | {n})[-5000:])
+    quitar(lead["id"])
 
 
 def mensaje(lead, plan, p, s):
@@ -68,8 +72,8 @@ def _vigentes(ids):
     """Sale de la lista la que ya se contactó, se descartó o consiguió mail (a esa le escribe la campaña)."""
     if not ids:
         return []
-    rows = {r["id"]: r for r in store.select("pr_leads", [("id", "in", ids)])}
-    return [rows[i] for i in ids if i in rows and rows[i]["status"] == "analizado" and rows[i]["tipo"] == "cliente" and not rows[i].get("email")
+    rows, sin = {r["id"]: r for r in store.select("pr_leads", [("id", "in", ids)])}, _sin()
+    return [rows[i] for i in ids if i in rows and numero(rows[i], sin) and rows[i]["status"] == "analizado" and rows[i]["tipo"] == "cliente" and not rows[i].get("email")
             and not rows[i].get("do_not_contact") and rows[i].get("agenda") != "no" and ((rows[i].get("analysis") or {}).get("wa") or {}).get("texto")]
 
 
@@ -77,9 +81,9 @@ def candidatas(s, n):
     vistas = set(store.get_kv("wa_vistas") or []) | set(_ids())
     rows = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("status", "eq", "analizado"), ("do_not_contact", "eq", False)],
                         order="score", desc=True, limit=1000, cols="id,name,email,phone,whatsapp,website,source,agenda,score,reviews")
-    hechas = contactos.ya_buscadas()
+    hechas, sin = contactos.ya_buscadas(), _sin()
     rows = [r for r in rows if r["id"] not in vistas and not r.get("email") and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")
-            and leads.nombre_ok(r.get("name")) and not leads.de_afuera(r) and numero(r)]
+            and leads.nombre_ok(r.get("name")) and not leads.de_afuera(r) and numero(r, sin)]
     # primero las que ya se buscó y no tienen mail publicado: a las otras quizás les pueda escribir la campaña
     return [r["id"] for r in sorted(rows, key=lambda r: (contactos.falta(r, hechas), -(r["score"] or 0), -(r.get("reviews") or 0)))][:n]
 
@@ -89,7 +93,7 @@ def preparar(lead_id, s):
     no se le exige que las pruebas sobren."""
     lead = store.one("pr_leads", [("id", "eq", lead_id)])
     store.set_kv("wa_vistas", ([i for i in store.get_kv("wa_vistas") or [] if i != lead_id] + [lead_id])[-3000:])
-    if not lead or lead.get("email") or lead.get("status") != "analizado" or not numero(lead):
+    if not lead or lead.get("email") or lead.get("status") != "analizado" or not numero(lead, _sin()):
         return False
     plan, prods = filtro.juzgar(lead, catalog.by_ids(((lead.get("analysis") or {}).get("productos") or [])[:4]), s, True)
     if plan["fallo"] == "compite":

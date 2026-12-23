@@ -375,18 +375,8 @@ const hashColor = t => { let h = 0; for (const c of String(t || '')) h = (h * 31
 const initials = n => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(w => w.length > 2 || /^\d/.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 const scoreColor = s => s >= 75 ? '#27AE60' : s >= 60 ? '#F47B20' : '#9a9a9a';
 
-function waNumber(l) {
-  const m = (l.whatsapp || '').match(/(?:wa\.me\/|phone=)\+?(\d{8,15})/);
-  if (m) return m[1];
-  let d = String(l.phone || '').replace(/\D/g, '');
-  if (!d) return '';
-  if (d.startsWith('00')) d = d.slice(2);
-  if (d.startsWith('54')) d = d.slice(2);
-  if (d.startsWith('0')) d = d.slice(1);
-  if (d.startsWith('9') && d.length === 11) d = d.slice(1);
-  if (d.length === 12) for (const a of [2, 3, 4]) if (d.substr(a, 2) === '15') { d = d.slice(0, a) + d.slice(a + 2); break; }
-  return d.length === 10 ? '549' + d : '54' + d;
-}
+/** Lo arma el servidor con la numeración oficial: vacío si es un fijo o si ya probaste y no tiene WhatsApp. */
+const waNumber = l => l.wa_num || '';
 function contactLinks(l) {
   const a = l.analysis || {};
   const wa = waNumber(l);
@@ -1939,7 +1929,7 @@ function drawWA() {
       ${x.producto ? `<img src="${esc(x.producto.img)}" alt="" loading="lazy" title="${esc(x.producto.name)}">` : ''}
       <div class="pr-wa-t"><b>${esc(x.name)}</b><span>${esc([x.rubro, x.lugar].filter(Boolean).join(' · '))}${x.reviews ? ` · ★ ${esc(x.rating)} (${fmtN(x.reviews)})` : ''}</span>
         <details><summary>Ver el mensaje</summary><p>${esc(x.texto).replace(/\n/g, '<br>')}</p></details></div>
-      <div class="pr-wa-b"><a class="pr-cbtn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(x.numero)}?text=${encodeURIComponent(x.texto)}">Abrir WhatsApp</a>${tildeWA(x.id)}<span class="pr-wa-l"><button class="pr-wa-x" data-wa-ficha>Ver ficha</button><button class="pr-wa-x" data-wa-quitar>Sacar</button></span></div></li>`).join('')}</ul>`
+      <div class="pr-wa-b"><a class="pr-cbtn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(x.numero)}?text=${encodeURIComponent(x.texto)}">Abrir WhatsApp</a>${tildeWA(x.id)}<span class="pr-wa-l"><button class="pr-wa-x" data-wa-ficha>Ver ficha</button><button class="pr-wa-x" data-wa-quitar>Sacar</button><button class="pr-wa-x" data-wa-no title="WhatsApp dice que ese número no existe">No tiene WhatsApp</button></span></div></li>`).join('')}</ul>`
       : `<p class="pr-p">Listo por hoy. ${d.preparando ? 'El bot ya está preparando más.' : 'Cuando el bot encuentre más empresas con celular, aparecen acá.'}</p>`}</div>
     ${ya.length ? `<div class="pr-card pr-wa ya"><h3>Mandados</h3><p class="pr-muted sm">Si te equivocaste, tocá el tilde y vuelve a la lista. Cada uno queda también en las notas de su contacto, en la Agenda.</p>
       <ul>${ya.map(x => `<li data-wa="${x.id}">${tildeWA(x.id, { id: x.evento, at: x.at })}<div class="pr-wa-t"><b>${esc(x.name)}</b><span>${esc(x.lugar)}</span></div>
@@ -1957,9 +1947,9 @@ document.addEventListener('click', async e => {
   if (e.target.closest('[data-wa-resp]')) return anotarContacto(y, 'whatsapp', () => loadWA(), '', 'interesa');
   if (!x) return;
   if (e.target.closest('a.wa')) { api('registro_toque', { id, canal: 'whatsapp', texto: x.texto }, true).catch(() => {}); TD.duda[id] = 1; return void setTimeout(drawWA, 700); }
-  if (!e.target.closest('[data-wa-quitar]')) return;
+  const no = !!e.target.closest('[data-wa-no]'); if (!no && !e.target.closest('[data-wa-quitar]')) return;
   li.classList.add('sale');
-  try { WA.d = await api('whatsapp_quitar', { id }, true); } catch (_) { /* api ya mostró el error */ }
+  try { WA.d = await api('whatsapp_quitar', { id, no_tiene: no }, true); if (no) toast('Anotado: a ese número no se lo ofrezco más.'); } catch (_) { /* api ya mostró el error */ }
   drawWA();
 });
 /** De los clientes potenciales, a cuántos se les puede escribir. */
