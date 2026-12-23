@@ -1446,6 +1446,16 @@ a:focus-visible, button:focus-visible, .cat-card:focus-visible, .product-card:fo
 .about-stat-num.about-stat-text { font-size: 1.35rem; line-height: 1.7; }
 .about-stat-label { font-size: .92rem; color: #c9c9cc; }
 
+/* mapa de envíos */
+.mapa { grid-column: 1 / -1; display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 32px; align-items: center; padding: 24px 28px; border-radius: 16px; background: #22252a; }
+.mapa svg { display: block; width: 100%; height: auto; }
+.mapa path, .mapa circle { fill: #4b5058; stroke: #22252a; stroke-width: 1.8; stroke-linejoin: round; transition: fill .9s ease-out; }
+.mapa .on { fill: #fff; transition: fill .3s ease-out; }
+.mapa.quieto path, .mapa.quieto circle { fill: #e6e6e8; }
+.mapa-txt span { font-size: .98rem; color: #c9c9cc; }
+.mapa-txt strong { display: flex; align-items: flex-start; min-height: 1.15em; margin: 2px 0 10px; font-size: 1.7rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; color: #fff; }
+.mapa-txt p { font-size: .94rem; line-height: 1.6; color: #c9c9cc; max-width: 34ch; }
+
 /* volver arriba: encima del botón de WhatsApp, no atrás */
 .scroll-top { right: 26px; bottom: 94px; width: 48px; height: 48px; border: 0; border-radius: 13px; box-shadow: var(--borde); }
 
@@ -1507,6 +1517,7 @@ footer { background: #16181c; }
 .consult-list button { width: 40px; height: 40px; }
 
 @media (max-width: 1100px) {
+  .mapa { grid-template-columns: 116px minmax(0, 1fr); gap: 20px; padding: 20px 16px; } .mapa-txt strong { min-height: 2.3em; margin-bottom: 4px; font-size: 1.35rem; }
   .categories-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .product-hero { gap: 32px; }
 }

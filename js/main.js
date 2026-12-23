@@ -141,6 +141,24 @@ function initHeroFrases() {
   }, 3200);
 }
 
+/* ─── MAPA DE ENVÍOS: las provincias se prenden de a una ─── */
+function initMapa() {
+  const mapa = document.getElementById('mapa');
+  if (!mapa) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return void mapa.classList.add('quieto');  // todas prendidas, sin movimiento
+  const provincias = [...mapa.querySelectorAll('[data-p]')], nombre = document.getElementById('mapa-n');
+  let i = -1, aLaVista = false;
+  const paso = () => {
+    if (!aLaVista || document.hidden) return;
+    provincias[i]?.classList.remove('on');
+    i = (i + 1) % provincias.length;
+    provincias[i].classList.add('on');
+    nombre.textContent = provincias[i].dataset.p;
+  };
+  new IntersectionObserver(([e]) => { const antes = aLaVista; aLaVista = e.isIntersecting; if (aLaVista && !antes) paso(); }, { threshold: .25 }).observe(mapa);
+  setInterval(paso, 1300);
+}
+
 /* ─── NÚMEROS: salen de lo que hay cargado ─── */
 const categoriasConProductos = () => CATEGORIES.filter(c => PRODUCTS.some(p => productHasCat(p, c.key)));
 function applyDynamicStats() {
@@ -598,6 +616,7 @@ function renderAllDataDependent() {
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
   initHeroFrases();
+  initMapa();
   initAnchorScroll();
   initSearch();
   initModal();
