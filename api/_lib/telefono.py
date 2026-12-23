@@ -1,9 +1,10 @@
-"""¿Ese teléfono es un celular? Lo dice la numeración oficial de ENACOM (numeracion.txt), no una suposición: por el número solo no se puede saber,
+"""¿Ese teléfono es un celular? Lo dice la numeración oficial de ENACOM (numeracion.py), no una suposición: por el número solo no se puede saber,
 hay fijos que empiezan con 2, 3, 5 o 6 y celulares que empiezan con 4."""
 import re
 import urllib.parse
 from functools import lru_cache
-from pathlib import Path
+
+from .numeracion import LISTADO
 
 
 def _abrir(t):
@@ -17,8 +18,7 @@ def _abrir(t):
 
 @lru_cache(maxsize=1)
 def _plan():
-    filas = (Path(__file__).parent / "numeracion.txt").read_text(encoding="utf-8").splitlines()
-    return {a: (_abrir(m), _abrir(f)) for a, m, f in (x.split("|") for x in filas if x[:1].isdigit())}
+    return {a: (_abrir(m), _abrir(f)) for a, m, f in (x.split("|") for x in LISTADO.split("\n") if x)}
 
 
 def _tipo(area, resto):
