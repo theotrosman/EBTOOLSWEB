@@ -363,7 +363,7 @@ function waNumber(l) {
 function contactLinks(l) {
   const a = l.analysis || {};
   const wa = waNumber(l);
-  const msg = a.whatsapp_msg || `Hola! Les escribo de ${S.status ? S.status.settings.negocio.nombre : 'EBTOOLS'}. Somos importadores directos y creo que les pueden servir algunos de nuestros productos. ¿Con quién puedo hablar de compras?`;
+  const msg = l.wa_texto || a.whatsapp_msg || `Hola! Les escribo de ${S.status ? S.status.settings.negocio.nombre : 'EBTOOLS'}. Somos importadores directos y creo que les pueden servir algunos de nuestros productos. ¿Con quién puedo hablar de compras?`;
   const maps = l.maps_url || (l.address || l.city ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([l.name, l.address, l.city, l.province].filter(Boolean).join(', ')) : '');
   return {
     wa: wa ? `https://wa.me/${wa}?text=${encodeURIComponent(msg)}` : '',
@@ -380,6 +380,63 @@ const ICON = {
   web: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>',
   star: '<svg viewBox="0 0 24 24" width="17" height="17"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>',
 };
+
+// ---------- lo que se ve igual en todo el panel: tildes y notas ----------
+const TILDE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 8.6 6.4 12 13 4.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CANALES = { mail: 'Mail', whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita' };
+const diaCorto = iso => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', timeZone: 'America/Argentina/Buenos_Aires' }).replace('.', '');
+const cuandoFue = iso => { const hoy = diaCorto(new Date().toISOString()), d = diaCorto(iso); return d === hoy ? `hoy ${horaDe(iso)}` : d; };
+/** Qué se le mandó a esta empresa y si contestó. Sale del registro. */
+function tildesHTML(l) {
+  const c = l.contactos || {}, t = (cls, txt, x, ico) => `<span class="pr-td ${cls}" title="${txt}: ${fmtDate(x.at)}${x.n > 1 ? `, ${x.n} veces` : ''}">${ico || ''}${txt} <time>${cuandoFue(x.at)}</time></span>`;
+  const xs = Object.entries(CANALES).filter(([k]) => c[k]).map(([k, txt]) => t('ok', txt, c[k], TILDE));
+  if (c.respuesta) xs.push(t('ellos', 'Respondió', c.respuesta));
+  if (c.web) xs.push(t('', 'Entró a la web', c.web));
+  if (c.rebote) xs.push(t('mal', 'El mail rebotó', c.rebote));
+  if (c.baja) xs.push(t('mal', 'Pidió la baja', c.baja));
+  if (l.status === 'borrador' && !c.mail) xs.push('<span class="pr-td">Mail por salir</span>');
+  return xs.length ? `<div class="pr-tds">${xs.join('')}</div>` : '';
+}
+/** El tilde de WhatsApp: lo marcás vos, porque WhatsApp no avisa si el mensaje salió. Se puede destildar. */
+const TD = { duda: {} };
+const tildeWA = (id, c) => `<button class="pr-tilde ${c ? 'on' : TD.duda[id] ? 'duda' : ''}" role="checkbox" aria-checked="${!!c}" data-tilde="${id}" data-ev="${c ? c.id : ''}"><i>${TILDE}</i><span>${c ? `Mandado ${cuandoFue(c.at)}` : TD.duda[id] ? '¿Lo mandaste? Tildalo' : 'Marcar como mandado'}</span></button>`;
+/** Notas de un contacto: lo que escribís vos y, abajo, todo lo que pasó (mails, WhatsApp, respuestas), que se anota solo. */
+const notasHTML = l => `<div class="pr-notas" data-notas="${l.id}">
+  <div class="pr-nota-n"><input class="pr-in" data-nota-t maxlength="1000" aria-label="Agregar una nota" placeholder="Agregar una nota: qué hablaste, con quién, cuándo volver a llamar…"><button class="pr-btn sm" data-nota-ok>Agregar</button></div>
+  ${l.notes ? `<div class="pr-nota-f"><label class="pr-label">Nota fija<textarea class="pr-in" data-fija rows="2">${esc(l.notes)}</textarea></label><button class="pr-btn ghost sm" data-fija-ok>Guardar</button></div>` : ''}
+  <div data-hist="${l.id}">${skel('rows')}</div></div>`;
+/** Después de cualquier cambio: que la lista de WhatsApp, la Agenda, la ficha y los contadores digan lo mismo. */
+function sincronizar(id, contactos, status) {
+  const l = findLead(id);
+  if (l) { l.contactos = contactos; if (status) l.status = status; if (S.view === 'agenda') { if (AG.data) loadTotales(); drawBoard(); } }
+  $$(`[data-ficha="${id}"]`).forEach(el => el.dispatchEvent(new CustomEvent('cambio')));
+  loadWA(); refreshStatus().catch(() => {});
+}
+async function loadTotales() { try { const d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 6 }, AG.f), true); if (AG.data) { AG.data.totales = d.totales; for (const [k] of COLS) { const n = $(`[data-cn="${k}"]`); if (n) n.textContent = fmtN(d.totales[k]); } } } catch (_) { /* se corrige al recargar */ } }
+document.addEventListener('click', async e => {
+  if (!e.target.closest || !root.contains(e.target)) return;
+  const td = e.target.closest('[data-tilde]'), nt = e.target.closest('[data-nota-ok]'), fj = e.target.closest('[data-fija-ok]');
+  if (td) {
+    e.stopPropagation();
+    const id = Number(td.dataset.tilde), on = td.getAttribute('aria-checked') === 'true', x = WA.d && WA.d.lista.find(y => y.id === id);
+    td.disabled = true; td.classList.toggle('on', !on);
+    try {
+      const r = on ? await api('registro_anular', { id, evento: Number(td.dataset.ev) }, true) : await api('registro_anotar', { id, canal: 'whatsapp', listo: true, texto: (x || {}).texto || (findLead(id) || {}).wa_texto || '' }, true);
+      delete TD.duda[id];
+      toast(on ? 'Destildado: vuelve a quedar pendiente' : 'Tildado. Quedó en sus notas y pasó a Contactados');
+      sincronizar(id, r.contactos, on ? 'analizado' : 'contactado');
+    } catch (_) { td.disabled = false; td.classList.toggle('on', on); }
+    return;
+  }
+  if (nt) {
+    const box = nt.closest('[data-notas]'), inp = $('[data-nota-t]', box), texto = inp.value.trim(); if (!texto) return inp.focus();
+    nt.disabled = true;
+    try { await api('registro_anotar', { id: Number(box.dataset.notas), canal: 'nota', texto }, true); inp.value = ''; toast('Nota agregada'); await pintarHistorial(box); api('registro_notas', {}, true).then(r => r.notas && box.isConnected && pintarHistorial(box)).catch(() => {}); } catch (_) { /* api ya avisó */ }
+    nt.disabled = false; return;
+  }
+  if (fj) { const box = fj.closest('[data-notas]'), v = $('[data-fija]', box).value, l = findLead(box.dataset.notas); await api('agenda_set', { id: Number(box.dataset.notas), notes: v }); if (l) l.notes = v; toast('Nota guardada'); }
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-nota-t]') && root.contains(e.target)) { e.preventDefault(); e.target.parentElement.querySelector('[data-nota-ok]').click(); } });
 
 const tierOf = sc => sc >= 80 ? 'gold' : sc >= 65 ? 'plat' : 'graph';
 const TIER_LABEL = { gold: 'Gold', plat: 'Platinum', graph: 'Graphite' };
@@ -405,12 +462,13 @@ function cardHTML(l, open) {
       <div class="pr-cc-line">${ICON.maps}<span>${esc(zone || 'sin ubicación')}</span></div>
       <div class="pr-cc-foot"><div class="pr-cc-name">${esc(l.name)}</div><div class="pr-cc-rubro">${esc(a.rubro || l.types || '')}</div></div>
     </div>
-    ${open ? `<div class="pr-bcard-more">
-      <div class="pr-bcard-actions">${btn('wa', c.wa, 'WhatsApp', 'wa')}${btn('tel', c.tel, 'Llamar')}${l.email ? `<button class="pr-cbtn" data-mailai="${l.id}">${ICON.mail}<span>Mail con IA</span></button>` : ''}${btn('maps', c.maps, 'Maps')}${btn('web', c.web, 'Web')}</div>
+    ${open ? '' : tildesHTML(l)}
+    ${open ? `<div class="pr-bcard-more">${tildesHTML(l)}
+      <div class="pr-bcard-actions">${btn('wa', c.wa, 'WhatsApp', 'wa')}${c.wa ? tildeWA(l.id, (l.contactos || {}).whatsapp) : ''}${btn('tel', c.tel, 'Llamar')}${l.email ? `<button class="pr-cbtn" data-mailai="${l.id}">${ICON.mail}<span>Mail con IA</span></button>` : ''}${btn('maps', c.maps, 'Maps')}${btn('web', c.web, 'Web')}</div>
       <div class="pr-bcard-grid">
         <div>
           <div class="pr-ai-note"><span>Por qué lo eligió la IA</span>${esc(a.nota || a.por_que || 'Todavía no se analizó.')}</div>
-          ${a.whatsapp_msg && c.wa ? `<div class="pr-muted sm" style="margin-top:8px">El WhatsApp se abre con: "${esc(a.whatsapp_msg)}"</div>` : ''}
+          ${(l.wa_texto || a.whatsapp_msg) && c.wa ? `<details class="pr-wa-d"><summary>Ver el mensaje de WhatsApp</summary><p>${esc(l.wa_texto || a.whatsapp_msg).replace(/\n/g, '<br>')}</p></details>` : ''}
           ${a.angulo ? `<p class="pr-p sm" style="margin-top:8px"><b>Gancho:</b> ${esc(a.angulo)}</p>` : ''}
         </div>
         <div>
@@ -418,12 +476,10 @@ function cardHTML(l, open) {
           <div class="pr-bcard-prods">${l.productos.map(p => `<a href="https://www.ebtools.com.ar/producto?id=${p.id}" target="_blank" rel="noopener" title="${esc(p.name)}"><img src="${esc(p.img)}" alt="" loading="lazy"><span>${esc(p.name)}</span></a>`).join('') || '<span class="pr-muted sm">Ninguno</span>'}</div>
         </div>
       </div>
-      <div class="pr-mini-h">Qué pasó con esta empresa <button class="pr-btn ghost sm" data-anotar="${l.id}">Anotar contacto</button></div>
-      <div data-hist="${l.id}">${skel('rows')}</div>
-      <div class="pr-mini-h">Notas tuyas</div>
-      <textarea class="pr-in" data-notes="${l.id}" rows="2" placeholder="Qué hablaste, con quién, cuándo volver a llamar…">${esc(l.notes || '')}</textarea>
+      <div class="pr-mini-h">Notas</div>
+      ${notasHTML(l)}
       <div class="pr-row wrap">
-        <button class="pr-btn ghost sm" data-savenotes="${l.id}">Guardar notas</button>
+        <button class="pr-btn ghost sm" data-anotar="${l.id}">Anotar una llamada o visita</button>
         <span class="pr-muted sm" style="margin-left:auto">Mover a:</span>
         ${COLS.filter(([k]) => k !== AG.col).map(([k, label]) => `<button class="pr-btn ghost sm" data-move="${k}" data-mid="${l.id}">${label}</button>`).join('')}
         <button class="pr-btn ghost sm" data-full="${l.id}">Ficha completa</button>
@@ -547,10 +603,8 @@ function bindBoard() {
     }
     const mv = e.target.closest('[data-move]');
     if (mv) return moveCard(mv.dataset.mid, mv.dataset.move);
-    const sv = e.target.closest('[data-savenotes]');
-    if (sv) { const l = findLead(sv.dataset.savenotes); l.notes = $(`[data-notes="${l.id}"]`).value; await api('agenda_set', { id: l.id, notes: l.notes }); return toast('Notas guardadas'); }
     const an = e.target.closest('[data-anotar]');
-    if (an) return anotarContacto(findLead(an.dataset.anotar), '', () => { loadBoard(); });
+    if (an) return anotarContacto(findLead(an.dataset.anotar), 'llamada', () => { loadBoard(); loadWA(); });
     const full = e.target.closest('[data-full]');
     if (full) return openLead(full.dataset.full);
     const mai = e.target.closest('[data-mailai]');
@@ -561,7 +615,8 @@ function bindBoard() {
       if (canal) {
         const lead = findLead(lk.closest('[data-id]').dataset.id), texto = canal === 'whatsapp' ? (new URL(lk.href).searchParams.get('text') || '') : '';
         api('registro_toque', { id: lead.id, canal, texto }, true).catch(() => {});
-        setTimeout(() => anotarContacto(lead, canal, () => { loadBoard(); }, texto), 900);
+        if (canal === 'whatsapp') { if (!(lead.contactos || {}).whatsapp) { TD.duda[lead.id] = 1; setTimeout(() => $$(`[data-tilde="${lead.id}"]`).forEach(b => { b.outerHTML = tildeWA(lead.id); }), 700); } }
+        else setTimeout(() => anotarContacto(lead, canal, () => { loadBoard(); }, texto), 900);
       }
       return;
     }
@@ -1008,7 +1063,7 @@ async function renderLeads() {
       <td>${l.tipo ? badge(TIPO, l.tipo) : '<span class="pr-muted sm">analizando…</span>'}</td>
       <td>${scoreBar(l.score)}</td>
       <td class="sm">${l.email ? `<div>${esc(l.email)}</div>` : '<div class="pr-muted">sin mail</div>'}${l.phone ? `<div class="pr-muted">${esc(l.phone)}</div>` : ''}</td>
-      <td>${badge(STATUS, l.status)}${l.do_not_contact ? ' <span class="pr-badge red">No contactar</span>' : ''}${l.last_error ? ` <span title="${esc(l.last_error)}">⚠️</span>` : ''}</td>
+      <td>${tildesHTML(l) || badge(STATUS, l.status)}${l.do_not_contact ? ' <span class="pr-badge red">No contactar</span>' : ''}${l.last_error ? ` <span title="${esc(l.last_error)}">⚠️</span>` : ''}</td>
       <td class="r"><button class="pr-btn ghost sm" data-open="${l.id}">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
   $('#pr-pager').innerHTML = pagerHTML(r.page, r.total, r.per, 'empresa');
   $$('#pr-pager [data-pg]').forEach(b => b.addEventListener('click', () => { S.leads.page = Number(b.dataset.pg); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); renderLeads(); }));
@@ -1031,6 +1086,7 @@ async function bulk(action) {
 
 async function openLead(id) {
   const m = modal('Empresa', skel('blocks'), { wide: true });
+  m.el.dataset.ficha = id; m.el.addEventListener('cambio', () => draw());
   const draw = async () => {
     const { lead: l } = await api('lead', { id });
     const a = l.analysis || {};
@@ -1038,7 +1094,7 @@ async function openLead(id) {
     m.el.innerHTML = `
       <div class="pr-lead-head">
         <div><h2>${esc(l.name)}</h2><div class="pr-muted">${esc([l.address, l.city, l.province].filter(Boolean).join(' · '))}</div>
-          <div class="pr-row wrap">${l.tipo ? badge(TIPO, l.tipo) : ''}${badge(STATUS, l.status)}${l.do_not_contact ? '<span class="pr-badge red">No contactar</span>' : ''}<span class="pr-muted sm">Fuente: ${esc(l.source)} · ref. links: <code>?m=${esc(l.token)}</code></span></div></div>
+          <div class="pr-row wrap">${l.tipo ? badge(TIPO, l.tipo) : ''}${badge(STATUS, l.status)}${l.do_not_contact ? '<span class="pr-badge red">No contactar</span>' : ''}${tildesHTML(l)}<span class="pr-muted sm">Fuente: ${esc(l.source)} · ref. links: <code>?m=${esc(l.token)}</code></span></div></div>
         <div class="pr-big-score">${l.score != null ? l.score : '—'}<span>puntaje</span></div>
       </div>
       <div class="pr-grid2">
@@ -1048,14 +1104,12 @@ async function openLead(id) {
             <dt>Mail</dt><dd><input class="pr-in sm" id="pr-l-email" value="${esc(l.email || '')}" placeholder="sin mail"> ${(l.emails || []).length > 1 ? `<div class="pr-muted sm">Otros: ${(l.emails || []).filter(x => x !== l.email).map(esc).join(', ')}</div>` : ''}${l.email ? '' : '<button class="pr-btn ghost sm" id="pr-l-contacto" style="margin-top:6px">Buscar su mail</button>'}</dd>
             <dt>Teléfono</dt><dd>${esc(l.phone || '—')}</dd>
             <dt>Web</dt><dd>${l.website ? `<a href="${esc(l.website)}" target="_blank" rel="noopener">${esc(l.website)}</a>` : '—'}</dd>
-            <dt>WhatsApp</dt><dd>${l.whatsapp ? `<a href="${esc(l.whatsapp)}" target="_blank" rel="noopener">abrir</a>` : '—'}</dd>
+            <dt>WhatsApp</dt><dd>${waNumber(l) ? `<a href="${esc(contactLinks(l).wa)}" target="_blank" rel="noopener">abrir</a> ${tildeWA(l.id, (l.contactos || {}).whatsapp)}` : '—'}</dd>
             <dt>Instagram</dt><dd>${l.instagram ? `<a href="${esc(l.instagram)}" target="_blank" rel="noopener">abrir</a>` : '—'}</dd>
             <dt>Maps</dt><dd>${l.maps_url ? `<a href="${esc(l.maps_url)}" target="_blank" rel="noopener">ver en mapa</a>` : '—'} ${l.rating ? `· ★ ${l.rating} (${fmtN(l.reviews)})` : ''}</dd>
             <dt>Rubro</dt><dd>${esc(a.rubro || l.types || '—')}</dd>
           </dl>
-          <h4>Notas</h4>
-          <textarea class="pr-in" id="pr-l-notes" rows="3" placeholder="Notas internas…">${esc(l.notes || '')}</textarea>
-          <div class="pr-row"><button class="pr-btn ghost sm" id="pr-l-save">Guardar</button></div>
+          <div class="pr-row"><button class="pr-btn ghost sm" id="pr-l-save">Guardar el mail</button></div>
         </div>
         <div>
           <h4>Qué dice la IA</h4>
@@ -1067,8 +1121,8 @@ async function openLead(id) {
         </div>
       </div>
       ${filtroHTML(l)}
-      <div class="pr-row between" style="margin:18px 0 8px"><h4 style="margin:0">Historial</h4><button class="pr-btn ghost sm" id="pr-l-anotar">Anotar contacto</button></div>
-      <div data-hist="${l.id}">${skel('rows')}</div>
+      <div class="pr-row between" style="margin:18px 0 8px"><h4 style="margin:0">Notas</h4><button class="pr-btn ghost sm" id="pr-l-anotar">Anotar una llamada o visita</button></div>
+      ${notasHTML(l)}
       <h4>Mails</h4>
       ${l.emails_list.length ? `<table class="pr-table compact"><tbody>${l.emails_list.map(e => `<tr><td>${badge(ESTADO_MAIL, e.status)} ${e.kind === 'seguimiento' ? '<span class="pr-badge gray">seguimiento</span>' : ''}</td><td>${esc(e.subject)}</td><td class="pr-muted sm">${fmtDate(e.sent_at || e.created_at)}</td><td class="r"><button class="pr-btn ghost sm" data-em="${e.id}">Abrir</button></td></tr>`).join('')}</tbody></table>` : '<p class="pr-muted">Ninguno todavía.</p>'}
       <div class="pr-row end wrap sticky">
@@ -1076,7 +1130,7 @@ async function openLead(id) {
         <button class="pr-btn ghost sm" id="pr-l-dnc">${l.do_not_contact ? 'Permitir contacto' : 'No contactar'}</button>
         <button class="pr-btn" id="pr-l-draft" ${l.do_not_contact ? 'disabled' : ''}>Generar mail con IA</button>
       </div>`;
-    $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { notes: $('#pr-l-notes', m.el).value, email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
+    $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
     pintarHistorial(m.el);
     $$('[data-fallo]', m.el).forEach(b => b.addEventListener('click', () => corregirFiltro(l, b.dataset.fallo, () => draw())));
     $('#pr-l-anotar', m.el).addEventListener('click', () => anotarContacto(l, '', () => draw()));
@@ -1448,6 +1502,7 @@ const HECHO = {
   mail: ['Le escribí', 'mail'], seguimiento: ['Le volví a escribir', 'mail'], mano: ['Mail escrito a mano', 'mail'], gmail: ['Mail desde Gmail', 'mail'],
   respuesta: ['Respondió', 'ellos'], auto: ['Respuesta automática', 'gris'], baja: ['Pidió la baja', 'mal'], rebote: ['El mail rebotó', 'mal'], web: ['Entró a la web', 'web'],
   whatsapp: ['WhatsApp', 'wa'], llamada: ['Llamada', 'tel'], visita: ['Visita', 'tel'], nota: ['Nota', 'gris'], abrio: ['Se abrió el contacto', 'gris'],
+  movida: ['Agenda', 'gris'], anulada: ['Destildado', 'gris'],
 };
 const RESULT = { hable: 'Hablé con ellos', interesa: 'Le interesa', no_interesa: 'No le interesa', no_atendio: 'No contestó', despues: 'Volver a llamar' };
 const INTERES = { alto: ['Interés alto', 'green'], medio: ['Interés medio', 'blue'], bajo: ['Interés bajo', 'gray'], ninguno: ['Sin interés', 'red'] };
@@ -1460,16 +1515,18 @@ function hechoHTML(e, conEmpresa) {
   const h = e.hecho, n = e.nota || {}, d = h.datos || {}, [tit, cls] = HECHO[h.tipo] || [h.tipo, 'gris'];
   const quien = h.quien === 'bot' ? (BOT || 'el bot') : h.quien === 'vos' ? 'vos' : '';
   const prueba = [d.message_id && `ID en Gmail: ${d.message_id}`, `Renglón ${e.id}`, `Huella ${String(e.huella).slice(0, 12)}`].filter(Boolean).join(' · ');
-  return `<li class="k-${cls}"><time>${horaDe(h.at)}</time><div class="pr-h-c">
+  const mia = h.tipo === 'nota' && h.texto;  // tu nota se muestra como la escribiste; la IA solo suma lo que pidió y lo que sigue
+  return `<li class="k-${cls}${e.anulado ? ' anulado' : ''}"><time>${horaDe(h.at)}</time><div class="pr-h-c">
     <div class="pr-h-t">${conEmpresa ? `<button class="pr-h-e" data-lead="${h.lead_id}">${esc(h.empresa)}</button>` : `<b>${esc(diaDe(h.at))}</b>`}<span class="pr-h-k">${tit}${quien ? ` · ${esc(quien)}` : ''}</span>${n.interes ? badge(INTERES, n.interes) : ''}${d.resultado ? `<span class="pr-badge blue">${esc(RESULT[d.resultado] || d.resultado)}</span>` : ''}</div>
-    <p>${n.texto ? esc(n.texto) : h.texto ? '<span class="pr-muted">Todavía sin resumir. Abajo está el texto completo.</span>' : ''}</p>
+    <p>${mia ? esc(h.texto) : n.texto ? esc(n.texto) : h.texto ? '<span class="pr-muted">Todavía sin resumir. Abajo está el texto completo.</span>' : ''}</p>
     ${n.pide || n.proximo ? `<p class="pr-h-x">${n.pide ? `<b>Pidió:</b> ${esc(n.pide)}` : ''}${n.pide && n.proximo ? '<br>' : ''}${n.proximo ? `<b>Sigue:</b> ${esc(n.proximo)}` : ''}</p>` : ''}
-    <details><summary>${h.texto ? 'Ver el texto original' : 'Ver comprobante'}</summary>${h.asunto ? `<b>${esc(h.asunto)}</b>` : ''}${h.texto ? `<div class="pr-h-o">${esc(h.texto)}</div>` : ''}<small>${esc(prueba)}</small></details></div></li>`;
+    <details><summary>${h.texto && !mia ? 'Ver el texto original' : 'Ver comprobante'}</summary>${h.asunto ? `<b>${esc(h.asunto)}</b>` : ''}${h.texto && !mia ? `<div class="pr-h-o">${esc(h.texto)}</div>` : ''}<small>${esc(prueba)}</small></details></div></li>`;
 }
 async function pintarHistorial(el) {
   await Promise.all($$('[data-hist]', el || root).map(async box => {
     try {
-      const r = await api('registro', { lead_id: box.dataset.hist }, true);
+      const r = await api('registro', { lead_id: box.dataset.hist }, true), hablo = r.items.some(x => ['whatsapp', 'llamada'].includes(x.hecho.tipo));
+      r.items = r.items.filter(x => x.hecho.tipo !== 'anulada' && !(hablo && x.hecho.tipo === 'abrio'));  // en la ficha, lo que importa; el detalle completo está en Registro
       box.innerHTML = r.items.length ? `<ol class="pr-hist">${r.items.map(e => hechoHTML(e)).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hubo contacto. Cuando le escriban o conteste, queda anotado acá solo.</p>';
     } catch (e) { box.innerHTML = `<div class="pr-err">${esc(e.message)}</div>`; }
   }));
@@ -1502,12 +1559,12 @@ function corregirFiltro(l, fallo, listo) {
   });
 }
 /** Lo que hiciste vos. Se abre sola después de tocar WhatsApp o Llamar. */
-function anotarContacto(lead, canal, listo, texto) {
+function anotarContacto(lead, canal, listo, texto, res) {
   if (!lead) return;
   const opt = (name, o, sel) => Object.entries(o).map(([k, l]) => `<label class="pr-ra-o"><input type="radio" name="${name}" value="${k}" ${k === sel ? 'checked' : ''}><span>${l}</span></label>`).join('');
   const m = modal(`¿Qué pasó con ${lead.name}?`, `
     <div class="pr-mini-h">Cómo fue</div><div class="pr-ra">${opt('an-c', { whatsapp: 'WhatsApp', llamada: 'Llamada', visita: 'Visita', nota: 'Solo una nota' }, canal || 'whatsapp')}</div>
-    <div class="pr-mini-h">Cómo terminó</div><div class="pr-ra">${opt('an-r', Object.assign({ '': 'Le escribí, espero respuesta' }, RESULT), '')}</div>
+    <div class="pr-mini-h">Cómo terminó</div><div class="pr-ra">${opt('an-r', Object.assign({ '': 'Le escribí, espero respuesta' }, RESULT), res || '')}</div>
     <label class="pr-label">Qué le dijiste o qué te dijo<textarea class="pr-in" id="an-t" rows="3" placeholder="Hablé con Juan, de compras. Quiere precio de la eléctrica.">${esc(texto || '')}</textarea></label>
     <div class="pr-row end"><button class="pr-btn ghost" id="an-no">No lo contacté</button><button class="pr-btn" id="an-ok">Guardar en el registro</button></div>`);
   $('#an-no', m.el).addEventListener('click', () => m.close());
@@ -1719,24 +1776,26 @@ function parteHTML(c) {
     </div>`;
 }
 /** Los WhatsApp del día: el bot elige y escribe, vos mirás y mandás. */
-const WA = { d: null, dudas: {} };
+const WA = { d: null };
 function drawWA() {
   const el = $('#pr-wa'), av = $('#pr-wa-aviso'), d = WA.d; if (!d) return;
   const nav = $('[data-n="whatsapp"]'); if (nav) nav.textContent = d.lista.length || '';
   if (av) av.innerHTML = S.view === 'inicio' && d.lista.length ? `<button class="pr-wa-aviso" data-go2="whatsapp"><b>${fmtN(d.lista.length)}</b><span>${d.lista.length === 1 ? 'WhatsApp listo para mandar' : 'WhatsApp listos para mandar'}<small>Ya están escritos. Los mandás vos con un toque.</small></span><i>Verlos</i></button>` : '';
   if (!el) return;
-  if (!d.lista.length && !d.hechos) { el.innerHTML = `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-p">${d.preparando ? 'El bot está eligiendo a quién escribirle.' : 'Todavía no hay ninguno listo. Cuando el bot encuentre empresas con celular y sin mail, aparecen acá con el mensaje escrito.'}</p></div>`; return; }
+  const ya = d.mandados || [];
+  if (!d.lista.length && !ya.length) { el.innerHTML = `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-p">${d.preparando ? 'El bot está eligiendo a quién escribirle.' : 'Todavía no hay ninguno listo. Cuando el bot encuentre empresas con celular y sin mail, aparecen acá con el mensaje escrito.'}</p></div>`; return; }
   const t = d.hechos + d.lista.length;
   el.innerHTML = `<div class="pr-card pr-wa"><div class="pr-wa-h"><div><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">Tienen celular y no publican su mail. El bot ya las filtró y escribió el mensaje: tocá, miralo y mandalo.</p></div>
-      <div class="pr-wa-n"><b>${fmtN(d.hechos)}</b> de ${fmtN(t)} hoy<div class="pr-load-bar sm quiet"><i style="width:${(d.hechos / t * 100).toFixed(0)}%"></i></div></div></div>
+      ${t ? `<div class="pr-wa-n"><b>${fmtN(d.hechos)}</b> de ${fmtN(t)} hoy<div class="pr-load-bar sm quiet"><i style="width:${(d.hechos / t * 100).toFixed(0)}%"></i></div></div>` : ''}</div>
     ${d.lista.length ? `<ul>${d.lista.map(x => `<li data-wa="${x.id}">
       ${x.producto ? `<img src="${esc(x.producto.img)}" alt="" loading="lazy" title="${esc(x.producto.name)}">` : ''}
       <div class="pr-wa-t"><b>${esc(x.name)}</b><span>${esc([x.rubro, x.lugar].filter(Boolean).join(' · '))}${x.reviews ? ` · ★ ${esc(x.rating)} (${fmtN(x.reviews)})` : ''}</span>
         <details><summary>Ver el mensaje</summary><p>${esc(x.texto).replace(/\n/g, '<br>')}</p></details></div>
-      <div class="pr-wa-b">${WA.dudas[x.id]
-        ? `<span>¿Lo mandaste?</span><button class="pr-btn sm" data-wa-si>Sí, anotalo</button><button class="pr-btn ghost sm" data-wa-no>Todavía no</button>`
-        : `<a class="pr-cbtn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(x.numero)}?text=${encodeURIComponent(x.texto)}">Abrir WhatsApp</a><button class="pr-wa-x" data-wa-ficha>Ver ficha</button><button class="pr-wa-x" data-wa-quitar>Sacar</button>`}</div></li>`).join('')}</ul>`
-      : `<p class="pr-p">Listo por hoy. ${d.preparando ? 'El bot ya está preparando más.' : 'Cuando el bot encuentre más empresas con celular, aparecen acá.'}</p>`}</div>`;
+      <div class="pr-wa-b"><a class="pr-cbtn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(x.numero)}?text=${encodeURIComponent(x.texto)}">Abrir WhatsApp</a>${tildeWA(x.id)}<span class="pr-wa-l"><button class="pr-wa-x" data-wa-ficha>Ver ficha</button><button class="pr-wa-x" data-wa-quitar>Sacar</button></span></div></li>`).join('')}</ul>`
+      : `<p class="pr-p">Listo por hoy. ${d.preparando ? 'El bot ya está preparando más.' : 'Cuando el bot encuentre más empresas con celular, aparecen acá.'}</p>`}</div>
+    ${ya.length ? `<div class="pr-card pr-wa ya"><h3>Mandados</h3><p class="pr-muted sm">Si te equivocaste, tocá el tilde y vuelve a la lista. Cada uno queda también en las notas de su contacto, en la Agenda.</p>
+      <ul>${ya.map(x => `<li data-wa="${x.id}">${tildeWA(x.id, { id: x.evento, at: x.at })}<div class="pr-wa-t"><b>${esc(x.name)}</b><span>${esc(x.lugar)}</span></div>
+        <div class="pr-wa-b">${x.resultado || x.status === 'respondio' ? `<span class="pr-td ellos">${esc(RESULT[x.resultado] || 'Respondió')}</span>` : '<button class="pr-btn ghost sm" data-wa-resp>Contestó</button>'}<button class="pr-wa-x" data-wa-ficha>Ver ficha</button></div></li>`).join('')}</ul></div>` : ''}`;
 }
 VIEWS.whatsapp = async () => {
   $('#pr-view').innerHTML = `<div id="pr-wa">${WA.d ? '' : skel('rows')}</div>`;
@@ -1745,17 +1804,14 @@ VIEWS.whatsapp = async () => {
 async function loadWA() { drawWA(); try { WA.d = await call('whatsapp_lista', {}); drawWA(); } catch (_) { /* la próxima vez que se abra Inicio */ } }
 document.addEventListener('click', async e => {
   const li = e.target.closest && e.target.closest('[data-wa]'); if (!li || !root.contains(li)) return;
-  const id = Number(li.dataset.wa), x = WA.d && WA.d.lista.find(y => y.id === id); if (!x) return;
-  if (e.target.closest('a.wa')) { api('registro_toque', { id, canal: 'whatsapp', texto: x.texto }, true).catch(() => {}); WA.dudas[id] = 1; return void setTimeout(drawWA, 700); }
+  const id = Number(li.dataset.wa), x = WA.d && WA.d.lista.find(y => y.id === id), y = WA.d && (WA.d.mandados || []).find(z => z.id === id);
   if (e.target.closest('[data-wa-ficha]')) return openLead(id);
-  if (e.target.closest('[data-wa-no]')) { delete WA.dudas[id]; return drawWA(); }
-  const si = e.target.closest('[data-wa-si]'), fuera = e.target.closest('[data-wa-quitar]'); if (!si && !fuera) return;
+  if (e.target.closest('[data-wa-resp]')) return anotarContacto(y, 'whatsapp', () => loadWA(), '', 'interesa');
+  if (!x) return;
+  if (e.target.closest('a.wa')) { api('registro_toque', { id, canal: 'whatsapp', texto: x.texto }, true).catch(() => {}); TD.duda[id] = 1; return void setTimeout(drawWA, 700); }
+  if (!e.target.closest('[data-wa-quitar]')) return;
   li.classList.add('sale');
-  try {
-    if (si) { await api('registro_anotar', { id, canal: 'whatsapp', resultado: '', texto: x.texto }, true); WA.d.hechos++; toast('Anotado en el registro'); api('registro_notas', {}, true).catch(() => {}); }
-    else await api('whatsapp_quitar', { id }, true);
-    delete WA.dudas[id]; WA.d.lista = WA.d.lista.filter(y => y.id !== id);
-  } catch (_) { /* api ya mostró el error */ }
+  try { WA.d = await api('whatsapp_quitar', { id }, true); } catch (_) { /* api ya mostró el error */ }
   drawWA();
 });
 /** De los clientes potenciales, a cuántos se les puede escribir. */
@@ -1814,7 +1870,7 @@ async function loadCamp(run) {
     CAMP.d = await call('campaign', { run: !!run });
     const h = CAMP.d.hizo;
     if (h && h.accion === 'enviado') {
-      toast(`El bot le escribió a ${h.a}`);
+      toast(`El bot le escribió a ${h.a}`); softRefresh();
       $$('.pr-bot').forEach(b => { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 2600); });
     }
   } catch (_) { /* se reintenta en el próximo minuto */ } finally { CAMP.busy = false; }

@@ -185,11 +185,20 @@ def _lead_filters(b):
     return w
 
 
+def _con_contactos(rows):
+    """Le agrega a cada empresa qué se le mandó y cuándo: de ahí salen los tildes de todo el panel."""
+    r = registro.resumen([l["id"] for l in rows])
+    for l in rows:
+        l["contactos"] = r.get(l["id"]) or {}
+    return rows
+
+
 def a_leads(b, s):
     w = _lead_filters(b)
     page, per = max(_int(b.get("page"), 1), 1), min(max(_int(b.get("per"), 50), 10), 200)
     order = {"score": "score", "nuevos": "id", "nombre": "name", "actualizados": "updated_at"}.get(b.get("sort"), "score")
     rows = store.select("pr_leads", w, order=order, desc=order != "name", limit=per, offset=(page - 1) * per, cols=LIST_COLS)
+    _con_contactos(rows)
     return {"leads": rows, "total": store.count("pr_leads", w), "page": page, "per": per}
 
 
@@ -199,6 +208,8 @@ def a_lead(b, s):
     ai.clean_analysis(lead.get("analysis"))
     lead["productos"] = catalog.by_ids((lead.get("analysis") or {}).get("productos") or [])
     lead["token"] = leads.token(lead)
+    lead["wa_texto"] = whatsapp.texto_para(lead, s)
+    _con_contactos([lead])
     return {"lead": lead}
 
 
@@ -375,7 +386,8 @@ def a_registro(b, s):
     """Todo lo que pasó, del más nuevo al más viejo. Con lead_id, solo lo de esa empresa."""
     if b.get("lead_id"):
         evs = sorted(registro.de_empresa(_int(b["lead_id"])), key=lambda e: (e["hecho"].get("at") or "", e["id"]), reverse=True)
-        return {"items": evs, "total": len(evs)}
+        fuera = registro.anuladas(evs)
+        return {"items": [dict(e, anulado=e["id"] in fuera) for e in evs], "total": len(evs), "contactos": registro.resumen([_int(b["lead_id"])]).get(_int(b["lead_id"])) or {}}
     if _int(b.get("page"), 1) == 1:
         try:
             registro.completar()
@@ -390,22 +402,51 @@ def a_registro_anotar(b, s):
     texto = (b.get("texto") or "").strip()[:4000]
     if canal not in ("whatsapp", "llamada", "visita", "nota") or (res and res not in registro.RESULTADOS):
         raise ApiError(400, "Elegí cómo fue el contacto.")
-    if not texto and not res:
+    if b.get("listo"):  # tildaste que mandaste el mensaje que ya estaba escrito
+        texto = texto or whatsapp.texto_para(lead, s)
+    if not texto and not res and not b.get("listo"):
         raise ApiError(400, "Contá qué pasó, aunque sea en una línea.")
     ev = registro.anotar(lead, canal, "vos", "vos:%s:%s" % (store.now_iso(), secrets.token_hex(4)), texto=texto, resultado=res,
-                         nota=None if texto else registro.RESULTADOS[res] + ".")
+                         nota=_nota_wa(lead) if b.get("listo") else None if texto else registro.RESULTADOS[res] + ".")
     if canal == "whatsapp" and ev:
-        whatsapp.hecho(lead["id"])
+        whatsapp.quitar(lead["id"])
     if canal != "nota":
         f = {"agenda": "contactado"} if lead.get("agenda") != "no" else {}
         if lead.get("status") not in ("respondio", "baja"):
             f["status"] = "contactado" if res in (None, "no_atendio") else "respondio"
             f["contacted_at" if f["status"] == "contactado" else "replied_at"] = store.now_iso()
-        if res in ("hable", "interesa", "no_interesa", "despues"):  # ya están hablando con vos: que no le caiga además un mail automático
-            store.update("pr_emails", [("lead_id", "eq", lead["id"]), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado"})
+        if res != "no_atendio":  # ya lo contactaste vos: que no le caiga además un mail automático
+            _frenar_mails(lead["id"], "Ya lo contactaste vos")
         if f:
             store.update_id("pr_leads", lead["id"], f)
     return a_registro({"lead_id": lead["id"]}, s) if ev else {"items": [], "total": 0}
+
+
+def _nota_wa(lead):
+    p = (catalog.by_ids([((lead.get("analysis") or {}).get("wa") or {}).get("producto") or ((lead.get("analysis") or {}).get("filtro") or {}).get("producto")]) or [None])[0]
+    return "Le mandaste el WhatsApp" + (" ofreciéndole: %s." % ai.lindo(p)["nombre"].lower() if p else ".")
+
+
+def _frenar_mails(lead_id, por):
+    store.update("pr_emails", [("lead_id", "eq", lead_id), ("status", "in", ["borrador", "aprobado"])], {"status": "cancelado", "error": por})
+
+
+def a_registro_anular(b, s):
+    """Destildar: no borra el renglón (el registro no se edita), anota que no fue y la empresa vuelve a como estaba."""
+    lead = _lead(b.get("id"))
+    evs = registro.de_empresa(lead["id"])
+    ev = next((e for e in registro.vigentes(evs) if e["id"] == _int(b.get("evento"))), None)
+    if not ev or ev["hecho"].get("quien") != "vos" or ev["hecho"]["tipo"] not in ("whatsapp", "llamada", "visita", "nota"):
+        raise ApiError(400, "Eso no se puede destildar.")
+    registro.anotar(lead, "anulada", "vos", "anula:%s" % ev["id"], nota="Destildaste: %s." % registro.NOMBRES[ev["hecho"]["tipo"]].lower(), anula=ev["id"])
+    quedan = [e["hecho"]["tipo"] for e in registro.vigentes(registro.de_empresa(lead["id"]))]
+    if lead.get("status") in ("contactado", "respondio") and not any(t in registro.CONTACTO + ("respuesta",) for t in quedan):
+        f = {"status": "analizado" if lead.get("tipo") else "nuevo", "contacted_at": None, "replied_at": None}
+        if lead.get("agenda") == "contactado":
+            f["agenda"] = "si" if lead.get("source") in ("Celular", "Manual") else None
+        lead = store.update_id("pr_leads", lead["id"], f)
+        whatsapp.volver(lead)
+    return a_registro({"lead_id": lead["id"]}, s)
 
 
 def a_whatsapp_lista(b, s):
@@ -719,6 +760,8 @@ def a_board(b, s):
         ai.clean_analysis(r.get("analysis"))
         r["productos"] = catalog.by_ids((r.get("analysis") or {}).get("productos") or [])
         r["token"] = leads.token(r)
+        r["wa_texto"] = whatsapp.texto_para(r, s)
+    _con_contactos(rows)
     return {"columna": col, "items": rows, "page": page, "per": per, "total": store.count("pr_leads", w),
             "totales": {c: store.count("pr_leads", _col_where(c, b, s)) for c in COLUMNS},
             "ultima_recoleccion": store.get_kv("ultima_recoleccion"), "recoleccion": s["recoleccion"], "pendientes": tasks.pending_count()}
@@ -740,7 +783,15 @@ def a_agenda_set(b, s):
         fields["notes"] = str(b["notes"])[:4000]
     if not fields:
         raise ApiError(400, "Nada para cambiar")
-    return {"lead": store.update_id("pr_leads", lead["id"], fields)}
+    out = store.update_id("pr_leads", lead["id"], fields)
+    if "columna" in b and fields["agenda"] != lead.get("agenda"):
+        nota = {"contactado": "La pasaste a Contactados.", "no": "La descartaste."}.get(fields["agenda"]) or ("La sacaste de Descartados." if lead.get("agenda") == "no" else "")
+        if nota:
+            registro.intentar(lead, "movida", "vos", "movida:%s:%s" % (store.now_iso(), secrets.token_hex(3)), nota=nota)
+        if fields["agenda"] in ("contactado", "no"):  # lo que decidís en la Agenda manda en todo lo demás
+            _frenar_mails(lead["id"], "La pasaste a Contactados" if fields["agenda"] == "contactado" else "La descartaste")
+            whatsapp.quitar(lead["id"])
+    return {"lead": out}
 
 
 def a_lead_add(b, s):

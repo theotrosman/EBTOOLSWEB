@@ -19,7 +19,7 @@ from .config import TZ_OFFSET_H
 CONTACTO = ("mail", "seguimiento", "mano", "gmail", "whatsapp", "llamada", "visita")   # cuando les hablamos nosotros
 CANAL = {"mail": "Mail", "seguimiento": "Mail", "mano": "Mail", "gmail": "Mail", "whatsapp": "WhatsApp", "llamada": "Llamada", "visita": "Visita"}
 CON_IA = ("mail", "seguimiento", "mano", "gmail", "respuesta", "whatsapp", "llamada", "visita", "nota")
-GRUPOS = {"mails": ("mail", "seguimiento", "mano", "gmail"), "respuestas": ("respuesta", "auto", "baja"), "vos": ("whatsapp", "llamada", "visita", "nota", "abrio"),
+GRUPOS = {"mails": ("mail", "seguimiento", "mano", "gmail"), "respuestas": ("respuesta", "auto", "baja"), "vos": ("whatsapp", "llamada", "visita", "nota", "abrio", "movida", "anulada"),
           "web": ("web",), "problemas": ("rebote", "baja")}
 INTERES = ("alto", "medio", "bajo", "ninguno")
 RESULTADOS = {"hable": "Hablé con ellos", "interesa": "Le interesa", "no_interesa": "No le interesa", "no_atendio": "No contestó", "despues": "Volver a llamar"}
@@ -95,6 +95,35 @@ def mail_enviado(lead, em):
 
 
 # =========================================================================== leer
+def anuladas(evs):
+    """Los renglones que después destildaste. No se borran: queda el original y, aparte, que lo anulaste."""
+    return {(e["hecho"].get("datos") or {}).get("anula") for e in evs if e["hecho"].get("tipo") == "anulada"}
+
+
+def vigentes(evs):
+    fuera = anuladas(evs)
+    return [e for e in evs if e["id"] not in fuera and e["hecho"].get("tipo") != "anulada"]
+
+
+def resumen(ids):
+    """Para las tarjetas: por empresa y por canal, cuándo fue la última vez y cuántas van. {id: {"mail": {at, n, id}, "whatsapp": ...}}"""
+    if not ids:
+        return {}
+    grupo = dict({t: "mail" for t in GRUPOS["mails"]}, **{t: t for t in ("whatsapp", "llamada", "visita", "respuesta", "baja", "rebote", "web")})
+    por, out = defaultdict(list), {}
+    for e in map(_abrir, store.select("pr_reports", [("kind", "in", ["ev:%s" % i for i in ids])], order="id", limit=3000)):
+        if e["hecho"]:
+            por[e["hecho"]["lead_id"]].append(e)
+    for i, evs in por.items():
+        r = out[i] = {}
+        for e in sorted(vigentes(evs), key=lambda e: e["hecho"]["at"]):
+            k = grupo.get(e["hecho"]["tipo"])
+            if k:
+                c = r.setdefault(k, {"n": 0})
+                c.update(n=c["n"] + 1, at=e["hecho"]["at"], id=e["id"], resultado=e["hecho"]["datos"].get("resultado"))
+    return out
+
+
 def _todas(desde=None):
     out, w = [], [("kind", "ilike", "ev:%")] + ([("created_at", "gte", desde)] if desde else [])
     while len(out) < 20000:
@@ -241,6 +270,7 @@ DIAS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Doming
 
 def metricas(evs):
     """El embudo y qué funciona mejor. Cada empresa cuenta una vez, según el primer contacto que se le hizo."""
+    evs = vigentes(evs)
     por = defaultdict(list)
     for e in sorted(evs, key=lambda e: e["hecho"].get("at") or ""):
         if e["hecho"]:
@@ -287,13 +317,15 @@ def listar(dias=30, grupo="", q="", page=1, per=40):
     evs.sort(key=lambda e: (store.parse_iso(e["hecho"]["at"]), e["id"]), reverse=True)
     met = metricas(evs)
     ver = [e for e in evs if (not grupo or e["hecho"]["tipo"] in GRUPOS.get(grupo, ())) and (not q or q.lower() in json.dumps([e["hecho"], e["nota"]], ensure_ascii=False).lower())]
-    return {"items": ver[(page - 1) * per:page * per], "total": len(ver), "page": page, "per": per, "metricas": met, "verificado": store.get_kv("registro_verificado")}
+    fuera = anuladas(evs)
+    return {"items": [dict(e, anulado=e["id"] in fuera) for e in ver[(page - 1) * per:page * per]], "total": len(ver), "page": page, "per": per, "metricas": met, "verificado": store.get_kv("registro_verificado")}
 
 
 COLUMNAS = ["Fecha", "Hora", "Empresa", "Ciudad", "Provincia", "Rubro", "Puntaje", "Qué pasó", "Quién", "Canal", "Asunto", "Texto original", "Nota", "Interés", "Pidió", "Próximo paso", "Resultado",
             "Para / De", "Productos", "Forma de arrancar", "ID del mail en Gmail", "Renglón", "Huella", "Huella anterior"]
 NOMBRES = {"mail": "Mail", "seguimiento": "Segundo mail", "mano": "Mail escrito a mano", "gmail": "Mail desde Gmail", "respuesta": "Respondió", "auto": "Respuesta automática", "baja": "Pidió la baja",
-           "rebote": "El mail rebotó", "web": "Entró a la web", "whatsapp": "WhatsApp", "llamada": "Llamada", "visita": "Visita", "nota": "Nota", "abrio": "Se abrió el contacto"}
+           "rebote": "El mail rebotó", "web": "Entró a la web", "whatsapp": "WhatsApp", "llamada": "Llamada", "visita": "Visita", "nota": "Nota", "abrio": "Se abrió el contacto",
+           "movida": "Movida en la Agenda", "anulada": "Destildado"}
 
 
 def filas(dias=0):

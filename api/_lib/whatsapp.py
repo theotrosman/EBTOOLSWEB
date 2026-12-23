@@ -6,7 +6,7 @@ El bot elige, controla y escribe; mandarlo es un toque desde el panel.
 import random
 import re
 
-from . import ai, catalog, cerebro, contactos, emailbuild, filtro, leads, store
+from . import ai, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, store
 
 LISTA = 8  # cuántas trata de tener listas
 _AREAS = {c for cs in contactos.CARACTERISTICAS.values() for c in cs}
@@ -46,6 +46,18 @@ def mensaje(lead, plan, p, s):
         random.choice(["Buen día.", "Hola, buen día.", "Estimados, buen día."]) + " " + uno + " " + dos, linea["modelos"],
         "%s: %s" % (ai.lindo(p)["nombre"], link),
         random.choice(["Si les interesa, con gusto les enviamos %s. ¿Con quién podríamos coordinarlo?", "¿Podrían indicarnos quién está a cargo de las compras? Con gusto le enviamos %s."]) % precios) if x)
+
+
+def texto_para(lead, s):
+    """El mensaje formal con el que se abre el WhatsApp desde cualquier parte del panel. No gasta IA."""
+    a = lead.get("analysis") or {}
+    if (a.get("wa") or {}).get("texto"):
+        return a["wa"]["texto"]
+    f = a.get("filtro") or {}
+    p = catalog.by_ids([x for x in [f.get("producto")] + (a.get("productos") or [])[:1] if x])[:1]
+    if lead.get("tipo") != "cliente" or lead.get("source") == "Celular" or not p:
+        return ""
+    return mensaje(lead, {"relacion": f.get("relacion") or "usa", "de_ellos": f.get("de_ellos")}, p[0], s)
 
 
 def _ids():
@@ -113,26 +125,34 @@ def paso(s):
     return len(nuevas)
 
 
-def _hechos():
-    h = store.get_kv("wa_hechos") or {}
-    return h if h.get("dia") == store.local_now().strftime("%Y-%m-%d") else {"dia": store.local_now().strftime("%Y-%m-%d"), "n": 0}
+def mandados(dias=30, tope=40):
+    """Los que ya tildaste, estén en la lista o los hayas mandado desde la Agenda. Sale del registro: es una sola verdad para todo el panel."""
+    evs = [e for e in registro.vigentes(registro._todas(store.ago_iso(days=dias))) if e["hecho"].get("tipo") == "whatsapp"]
+    por = {}
+    for e in sorted(evs, key=lambda e: e["hecho"]["at"], reverse=True):
+        por.setdefault(e["hecho"]["lead_id"], e)
+    ids = list(por)[:tope]
+    rows = {r["id"]: r for r in store.select("pr_leads", [("id", "in", ids)], cols="id,name,city,province,status")} if ids else {}
+    return [{"id": i, "evento": por[i]["id"], "at": por[i]["hecho"]["at"], "resultado": por[i]["hecho"]["datos"].get("resultado"), "name": rows[i]["name"], "status": rows[i]["status"],
+             "lugar": ", ".join(dict.fromkeys(x for x in (rows[i].get("city"), rows[i].get("province")) if x))} for i in ids if i in rows]
 
 
-def hecho(lead_id):
-    quitar(lead_id)
-    h = _hechos()
-    store.set_kv("wa_hechos", dict(h, n=h["n"] + 1))
+def volver(lead):
+    """Se destildó: vuelve a la lista de pendientes, arriba de todo."""
+    if ((lead.get("analysis") or {}).get("wa") or {}).get("texto"):
+        store.set_kv("wa_lista", [lead["id"]] + [i for i in _ids() if i != lead["id"]])
 
 
 def lista(s):
-    out = []
+    out, ya = [], mandados()
+    hoy = store.today_start_iso()
     for l in _vigentes(_ids()):
         a = l["analysis"]
         p = (catalog.by_ids([a["wa"]["producto"]]) or [None])[0]
         out.append({"id": l["id"], "name": l["name"], "lugar": ", ".join(dict.fromkeys(x for x in (l.get("city"), l.get("province")) if x)), "rubro": a.get("rubro") or l.get("types") or "",
                     "phone": l.get("phone") or "", "numero": numero(l), "texto": a["wa"]["texto"], "score": l.get("score"), "rating": l.get("rating"), "reviews": l.get("reviews"),
                     "motivo": (a.get("filtro") or {}).get("que_vende") or a.get("resumen") or "", "producto": {"name": ai.lindo(p)["nombre"], "img": p.get("img") or ""} if p else None})
-    return {"lista": out, "hechos": _hechos()["n"], "meta": LISTA, "preparando": store.count("pr_tasks", [("kind", "eq", "whatsapp"), ("status", "in", ["pendiente", "procesando"])])}
+    return {"lista": out, "mandados": ya, "hechos": sum(store.parse_iso(x["at"]) >= store.parse_iso(hoy) for x in ya), "meta": LISTA, "preparando": store.count("pr_tasks", [("kind", "eq", "whatsapp"), ("status", "in", ["pendiente", "procesando"])])}
 
 
 def quitar(lead_id):
