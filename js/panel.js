@@ -4,7 +4,7 @@ const CONFIGURED = CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes('__SUPABASE_UR
   CFG.SUPABASE_ANON_KEY && !CFG.SUPABASE_ANON_KEY.includes('__SUPABASE_ANON_KEY__');
 
 let sb = null;
-const state = { cats: [], subcats: [], products: [], psearch: '', psort: 'recent', catsearch: '', scsearch: '', sccat: '', orderCtx: 'general', ordersearch: '' };
+const state = { cats: [], subcats: [], products: [], psearch: '', psort: 'recent', pcat: '', pfiltro: '', catsearch: '', scsearch: '', sccat: '', orderCtx: 'general', ordersearch: '' };
 
 // Devuelve "hace 3 min", "ayer", "12 abr", etc. para mostrar al lado de cada fila.
 function relativeTime(iso) {
@@ -164,51 +164,45 @@ function sortProductsList(list, mode) {
   }
 }
 
+const TACHO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>';
+const nProd = n => `${n} producto${n === 1 ? '' : 's'}`;
+const coincide = (p, q) => !q || p.name.toLowerCase().includes(q) || pcats(p).map(catLabel).join(' ').toLowerCase().includes(q);
+// Botones de arriba: muestran solo lo que hay. Los naranjas son cosas para completar.
+const FILTROS = [
+  ['', 'Todos', () => true],
+  ['ocultos', 'Ocultos', p => !p.active],
+  ['stock', 'Sin stock', p => p.availability === 'out_of_stock'],
+  ['foto', 'Sin foto', p => !p.img, 1],
+  ['cat', 'Sin categoría', p => !pcats(p).length, 1],
+  ['sub', 'Sin subcategoría', p => !psubs(p).length, 1],
+  ['texto', 'Sin descripción', p => !p.descr && !p.short, 1],
+];
+
 function renderProducts() {
-  const wrap = $('products-table');
-  const q = state.psearch.toLowerCase();
-  let list = state.products.filter(p =>
-    !q ||
-    p.name.toLowerCase().includes(q) ||
-    pcats(p).map(catLabel).join(' ').toLowerCase().includes(q));
-  list = sortProductsList(list, state.psort);
-
-  if (!list.length) { wrap.innerHTML = '<div class="empty">Sin productos.</div>'; return; }
-
-  // Resaltar el chip de fecha cuando el producto se editó hace menos de 7 días
-  // (ayuda al admin a ver de un pantallazo qué se tocó recientemente).
-  const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
-
-  wrap.innerHTML = list.map(p => {
-    const ts = p.updated_at || p.created_at;
-    const isRecent = ts && (Date.now() - new Date(ts).getTime()) < RECENT_MS;
-    const rel  = relativeTime(ts);
-    const full = fullTimestamp(ts);
-    const stamp = ts
-      ? `<span class="row-stamp${isRecent ? ' recent' : ''}" title="Última edición: ${esc(full)}">
-           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-           ${esc(rel)}
-         </span>`
-      : '';
-    return `
-    <div class="row">
-      <img src="${esc(p.img)}" alt="" onerror="this.style.visibility='hidden'">
-      <div class="row-main">
-        <div class="row-title">${esc(p.name)} ${stamp}</div>
-        <div class="row-meta">
-          ${pcats(p).map(c => `<span class="tag">${esc(catLabel(c))}</span>`).join('')}
-          ${psubs(p).map(s => `<span class="tag tag-sub">${esc(subLabel(s))}</span>`).join('')}
-          ${pcats(p).length === 0 ? '<span class="tag warn">&#9888; Sin categoría</span>' : ''}
-          ${psubs(p).length === 0 ? '<span class="tag warn-sub">Sin subcategoría</span>' : ''}
-          ${p.active ? '' : '<span class="tag off">Oculto</span>'}
-        </div>
-      </div>
-      <div class="row-actions">
-        <button class="icon-btn" onclick="editProduct(${p.id})">Editar</button>
-        <button class="icon-btn danger" onclick="delProduct(${p.id})">Borrar</button>
-      </div>
-    </div>`;
+  const wrap = $('products-table'), q = state.psearch.trim().toLowerCase();
+  const sel = $('product-cat');
+  if (sel) sel.innerHTML = '<option value="">Todas</option>' + state.cats.map(c => `<option value="${esc(c.key)}"${c.key === state.pcat ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
+  const base = state.products.filter(p => (!state.pcat || pcats(p).includes(state.pcat)) && coincide(p, q));
+  if (!FILTROS.some(f => f[0] === state.pfiltro && base.some(f[2]))) state.pfiltro = '';
+  $('product-pills').innerHTML = FILTROS.map(([k, t, f, ojo]) => {
+    const n = base.filter(f).length;
+    return n || !k ? `<button type="button" class="pill${ojo ? ' ojo' : ''}${state.pfiltro === k ? ' on' : ''}" data-f="${k}">${t}<b>${n}</b></button>` : '';
   }).join('');
+  const list = sortProductsList(base.filter(FILTROS.find(f => f[0] === state.pfiltro)[2]), state.psort);
+  if (!list.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ningún producto con eso. Probá con otra palabra.</div></div>'; return; }
+  const conFecha = state.psort === 'recent' || state.psort === 'new';
+  wrap.innerHTML = '<div class="p-grid">' + list.map(p => {
+    const ts = state.psort === 'new' ? p.created_at : p.updated_at || p.created_at;
+    const est = (p.active ? '' : '<span class="tag off">Oculto</span>') + (p.availability === 'out_of_stock' ? '<span class="tag stock">Sin stock</span>' : '')
+      + (pcats(p).length ? '' : '<span class="tag warn">Sin categoría</span>');
+    const donde = [...psubs(p).map(subLabel), ...(psubs(p).length ? [] : pcats(p).map(catLabel))].join(', ');
+    return `<article class="p-card${p.active ? '' : ' apagado'}">
+      <button type="button" class="p-foto${p.img ? '' : ' sin'}" onclick="editProduct(${p.id})" aria-label="Editar ${esc(p.name)}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : 'Sin foto'}</button>
+      <div class="p-est">${est}</div>
+      <div class="p-txt"><div class="p-nom" title="${esc(p.name)}">${esc(p.name)}</div><div class="p-cat">${esc(donde)}</div>${conFecha && ts ? `<div class="p-cat" title="${esc(fullTimestamp(ts))}">${state.psort === 'new' ? 'Cargado' : 'Editado'} ${esc(relativeTime(ts))}</div>` : ''}</div>
+      <div class="p-pie"><button class="icon-btn" onclick="editProduct(${p.id})">Editar</button><button class="icon-btn danger" onclick="delProduct(${p.id})" title="Borrar" aria-label="Borrar ${esc(p.name)}">${TACHO}</button></div>
+    </article>`;
+  }).join('') + '</div>';
 }
 
 /* ---------- RENDER: CATEGORIES ---------- */
@@ -223,79 +217,61 @@ function renderCats() {
       return state.products.some(p => pcats(p).includes(c.key) && p.name.toLowerCase().includes(q));
     });
   }
-  if (!list.length) { wrap.innerHTML = '<div class="empty">Sin categorías que coincidan.</div>'; return; }
-  wrap.innerHTML = list.map(c => {
-    const n = state.products.filter(p => pcats(p).includes(c.key)).length;
-    return `
-    <div class="row">
-      <div class="sort-badge" title="Orden en el catálogo (editá para cambiar)">${c.sort ?? 0}</div>
-      <div class="row-icon">${c.icon || ''}</div>
-      <div class="row-main">
-        <div class="row-title">${esc(c.label)}</div>
-        <div class="row-meta">${n} producto${n === 1 ? '' : 's'}</div>
-      </div>
-      <div class="row-actions">
-        <button class="icon-btn" onclick="editCat('${esc(c.key)}')">Editar</button>
-        <button class="icon-btn danger" onclick="delCat('${esc(c.key)}')">Borrar</button>
-      </div>
-    </div>`;
-  }).join('');
+  if (!list.length) { wrap.innerHTML = '<div class="c-grid"><div class="empty">No encontré ninguna categoría con eso.</div></div>'; return; }
+  wrap.innerHTML = '<div class="c-grid">' + list.map((c, i) => {
+    const suyos = state.products.filter(p => pcats(p).includes(c.key));
+    return `<article class="c-card">
+      <div class="c-top"><div class="row-icon">${c.icon || ''}</div><div><h3>${esc(c.label)}</h3><p>${nProd(suyos.length)}</p></div></div>
+      <div class="c-fotos">${suyos.filter(p => p.img).slice(0, 4).map(p => `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</div>
+      <div class="c-pie"><span>${q ? '' : `Sale en el lugar ${i + 1}`}</span><button class="icon-btn" onclick="editCat('${esc(c.key)}')">Editar</button><button class="icon-btn danger" onclick="delCat('${esc(c.key)}')" title="Borrar" aria-label="Borrar ${esc(c.label)}">${TACHO}</button></div>
+    </article>`;
+  }).join('') + '</div>';
 }
 
-/* ---------- RENDER: FEATURED PICKER ---------- */
-function renderFeatured() {
-  const wrap = $('featured-table');
+/* ---------- ELEGIR PRODUCTOS: Destacados (inicio) y Primeros del catálogo ----------
+   Arriba los elegidos, en orden y con flechas; abajo el resto, para sumar. El número lo pone solo: 1, 2, 3… */
+const ELEGIR = {
+  featured: { on: 'featured', orden: 'featured_sort', cambios: () => _featChanged, titulo: 'En el inicio ahora' },
+  catalog: { on: 'catalog_pinned', orden: 'catalog_order', cambios: () => _catalogChanged, titulo: 'Se ven primero' },
+};
+const elegidos = k => state.products.filter(p => p[ELEGIR[k].on]).sort((a, b) => (a[ELEGIR[k].orden] || 0) - (b[ELEGIR[k].orden] || 0));
+const kFoto = p => `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+
+function renderElegir(k) {
+  const c = ELEGIR[k], wrap = $(k + '-table');
   if (!wrap) return;
-  const q = ($('featured-search')?.value || '').toLowerCase();
-  let list = [...state.products];
-  if (q) list = list.filter(p => p.name.toLowerCase().includes(q) || pcats(p).map(catLabel).join(' ').toLowerCase().includes(q));
-
-  // Featured products first (sorted by featured_sort), then rest alphabetically
-  list.sort((a, b) => {
-    if (a.featured && !b.featured) return -1;
-    if (!a.featured && b.featured) return 1;
-    if (a.featured && b.featured) return (a.featured_sort || 0) - (b.featured_sort || 0);
-    return a.name.localeCompare(b.name, 'es');
-  });
-
-  if (!list.length) { wrap.innerHTML = '<div class="empty">No hay productos que coincidan.</div>'; return; }
-
-  wrap.innerHTML = list.map(p => {
-    const isFeat = !!p.featured;
-    return `<div class="row${isFeat ? ' feat-on' : ''}">
-      <img src="${esc(p.img)}" alt="" onerror="this.style.visibility='hidden'">
-      <div class="row-main">
-        <div class="row-title">${esc(p.name)}</div>
-        <div class="row-meta">${pcats(p).map(c => `<span class="tag">${esc(catLabel(c))}</span>`).join('')}</div>
-      </div>
-      <label class="feat-check-label">
-        <input type="checkbox" class="feat-cb" ${isFeat ? 'checked' : ''} onchange="onFeatToggle(this,${p.id})">
-        <span class="feat-check-text">En el hero</span>
-      </label>
-      <input type="number" class="feat-order" value="${p.featured_sort || 0}" min="0" placeholder="Orden"
-             title="Orden en el carrusel (1 = primero)"
-             style="${isFeat ? '' : 'visibility:hidden'}"
-             oninput="onFeatOrder(this,${p.id})">
-    </div>`;
-  }).join('');
+  const q = ($(k + '-search')?.value || '').trim().toLowerCase(), si = elegidos(k), n = c.cambios().size, btn = $(`save-${k}-btn`);
+  if (btn) { btn.classList.toggle('has-changes', n > 0); btn.textContent = 'Guardar cambios'; }
+  $(k + '-on').innerHTML = `<h3 class="sec-t">${c.titulo} <small>${si.length ? nProd(si.length) : ''}</small></h3>` + (si.length
+    ? '<div class="k-grid">' + si.map((p, i) => `<article class="k-card on"><span class="k-n">${i + 1}</span>${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p>
+        <div class="k-pie"><button class="icon-btn" onclick="moverElegido('${k}',${p.id},-1)" aria-label="Mover antes"${i ? '' : ' disabled'}>←</button><button class="icon-btn" onclick="moverElegido('${k}',${p.id},1)" aria-label="Mover después"${i < si.length - 1 ? '' : ' disabled'}>→</button><button class="icon-btn" onclick="elegir('${k}',${p.id},false)">Sacar</button></div></article>`).join('') + '</div>'
+    : '<div class="p-grid"><div class="empty">Todavía no elegiste ninguno. Agregalos desde acá abajo.</div></div>');
+  const resto = state.products.filter(p => !p[c.on] && coincide(p, q)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  wrap.innerHTML = resto.length
+    ? '<div class="k-grid">' + resto.map(p => `<article class="k-card">${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p><div class="k-pie"><button class="icon-btn sumar" onclick="elegir('${k}',${p.id},true)">+ Agregar</button></div></article>`).join('') + '</div>'
+    : '<div class="p-grid"><div class="empty">No encontré ningún producto con eso.</div></div>';
 }
-
-function onFeatToggle(cb, id) {
-  const p = state.products.find(x => x.id === id);
+function numerar(k, lista) {
+  const c = ELEGIR[k];
+  lista.forEach((p, i) => { if (p[c.orden] !== i + 1) { p[c.orden] = i + 1; c.cambios().add(p.id); } });
+  renderElegir(k);
+}
+function elegir(k, id, si) {
+  const c = ELEGIR[k], p = state.products.find(x => x.id === id);
   if (!p) return;
-  p.featured = cb.checked;
-  if (!cb.checked) p.featured_sort = 0;
-  _featChanged.add(id);
-  const row = cb.closest('.row');
-  row?.classList.toggle('feat-on', cb.checked);
-  const orderInput = row?.querySelector('.feat-order');
-  if (orderInput) orderInput.style.visibility = cb.checked ? '' : 'hidden';
+  const antes = elegidos(k).filter(x => x !== p);
+  p[c.on] = si; if (!si) p[c.orden] = 0;
+  c.cambios().add(id);
+  numerar(k, si ? [...antes, p] : antes);
+  toast(si ? `Quedó en el lugar ${antes.length + 1}. Falta guardar.` : 'Lo saqué. Falta guardar.');
 }
-
-function onFeatOrder(input, id) {
-  const p = state.products.find(x => x.id === id);
-  if (p) { p.featured_sort = parseInt(input.value || '0', 10) || 0; _featChanged.add(id); }
+function moverElegido(k, id, d) {
+  const l = elegidos(k), i = l.findIndex(p => p.id === id), j = i + d;
+  if (i < 0 || !l[j]) return;
+  [l[i], l[j]] = [l[j], l[i]];
+  numerar(k, l);
 }
+const renderFeatured = () => renderElegir('featured'), renderCatalogPicker = () => renderElegir('catalog');
 
 async function saveFeatured() {
   if (!_featChanged.size) { toast('Sin cambios que guardar'); return; }
@@ -315,61 +291,6 @@ async function saveFeatured() {
   _featChanged.clear();
   toast(`${toUpdate.length} producto(s) actualizado(s)`);
   renderFeatured();
-}
-
-/* ---------- RENDER: CATALOG PICKER ---------- */
-function renderCatalogPicker() {
-  const wrap = $('catalog-table');
-  if (!wrap) return;
-  const q = ($('catalog-search')?.value || '').toLowerCase();
-  let list = [...state.products];
-  if (q) list = list.filter(p => p.name.toLowerCase().includes(q) || pcats(p).map(catLabel).join(' ').toLowerCase().includes(q));
-
-  // Pinned products first (sorted by catalog_order), then rest alphabetically
-  list.sort((a, b) => {
-    if (a.catalog_pinned && !b.catalog_pinned) return -1;
-    if (!a.catalog_pinned && b.catalog_pinned) return 1;
-    if (a.catalog_pinned && b.catalog_pinned) return (a.catalog_order || 0) - (b.catalog_order || 0);
-    return a.name.localeCompare(b.name, 'es');
-  });
-
-  if (!list.length) { wrap.innerHTML = '<div class="empty">No hay productos que coincidan.</div>'; return; }
-
-  wrap.innerHTML = list.map(p => {
-    const isPinned = !!p.catalog_pinned;
-    return `<div class="row${isPinned ? ' feat-on' : ''}">
-      <img src="${esc(p.img)}" alt="" onerror="this.style.visibility='hidden'">
-      <div class="row-main">
-        <div class="row-name">${esc(p.name)}</div>
-        <div class="row-meta">${pcats(p).map(catLabel).join(', ') || '—'}</div>
-      </div>
-      <label class="check-row feat-check-label">
-        <input type="checkbox" class="feat-cb" ${isPinned ? 'checked' : ''} onchange="onCatalogToggle(this,${p.id})">
-        <span class="feat-check-text">Primero en catálogo</span>
-      </label>
-      <input type="number" class="feat-order" value="${p.catalog_order || 0}" min="0" placeholder="Orden"
-             title="Orden en el catálogo (1 = primero)"
-             style="${isPinned ? '' : 'visibility:hidden'}"
-             oninput="onCatalogOrder(this,${p.id})">
-    </div>`;
-  }).join('');
-}
-
-function onCatalogToggle(cb, id) {
-  const p = state.products.find(x => x.id === id);
-  if (!p) return;
-  p.catalog_pinned = cb.checked;
-  if (!cb.checked) p.catalog_order = 0;
-  _catalogChanged.add(id);
-  const row = cb.closest('.row');
-  row?.classList.toggle('feat-on', cb.checked);
-  const orderInput = row?.querySelector('.feat-order');
-  if (orderInput) orderInput.style.visibility = cb.checked ? '' : 'hidden';
-}
-
-function onCatalogOrder(input, id) {
-  const p = state.products.find(x => x.id === id);
-  if (p) { p.catalog_order = parseInt(input.value || '0', 10) || 0; _catalogChanged.add(id); }
 }
 
 async function saveCatalogPins() {
@@ -403,7 +324,7 @@ function populateOrderContext() {
   const subOpts = state.subcats.map(s =>
     `<option value="sub:${esc(s.key)}"${cur === 'sub:' + s.key ? ' selected' : ''}>${esc(subLabel(s.key))} · ${esc(catLabel(s.cat))}</option>`).join('');
   sel.innerHTML =
-    `<option value="general"${cur === 'general' ? ' selected' : ''}>General (todo el catálogo)</option>` +
+    `<option value="general"${cur === 'general' ? ' selected' : ''}>Todo el catálogo</option>` +
     (catOpts ? `<optgroup label="Por categoría">${catOpts}</optgroup>` : '') +
     (subOpts ? `<optgroup label="Por subcategoría">${subOpts}</optgroup>` : '');
 }
@@ -467,24 +388,27 @@ function renderOrder() {
     ? list.filter(p => p.name.toLowerCase().includes(q) || pcats(p).map(catLabel).join(' ').toLowerCase().includes(q))
     : list;
 
-  if (!view.length) { wrap.innerHTML = '<div class="empty">No hay productos en este contexto.</div>'; return; }
+  if (!view.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No hay productos acá.</div></div>'; return; }
 
-  const note = filtering
-    ? `<div class="order-note order-note--warn">Estás usando el buscador, así que el arrastre está pausado. Borrá lo que escribiste para poder <strong>reordenar arrastrando</strong>.</div>`
-    : `<div class="order-note">Arrastrá cada producto desde el <strong>&#8942;&#8942;</strong> para acomodar el orden. El número de la izquierda es la posición en que se muestra en el sitio. Cuando termines, tocá <strong>Guardar cambios</strong>.</div>`;
-
-  wrap.innerHTML = note +
+  wrap.innerHTML = (filtering ? '<div class="order-note order-note--warn">Mientras buscás no se puede mover. Borrá lo que escribiste para acomodarlos.</div>' : '') +
     `<div class="order-list${filtering ? ' is-filtered' : ''}">` +
     view.map(p => `<div class="order-row" data-id="${esc(String(p.id))}" draggable="${filtering ? 'false' : 'true'}">
       <span class="order-grip" aria-hidden="true">${ORDER_GRIP_SVG}</span>
       <span class="order-pos">${posOf.get(p)}</span>
-      <img class="order-thumb" src="${esc(p.img)}" alt="" onerror="this.style.visibility='hidden'">
+      <img class="order-thumb" src="${esc(p.img)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'">
       <div class="row-main">
         <div class="row-title">${esc(p.name)}</div>
-        <div class="row-meta">${pcats(p).map(c => `<span class="tag">${esc(catLabel(c))}</span>`).join('')}${psubs(p).map(s => `<span class="tag tag-sub">${esc(subLabel(s))}</span>`).join('')}</div>
+        <div class="row-meta">${esc([...pcats(p).map(catLabel), ...psubs(p).map(subLabel)].join(' · '))}</div>
       </div>
+      <div class="order-mv"><button type="button" class="icon-btn" onclick="moverOrden(this,-1)" aria-label="Subir">↑</button><button type="button" class="icon-btn" onclick="moverOrden(this,1)" aria-label="Bajar">↓</button></div>
     </div>`).join('') +
     `</div>`;
+}
+function moverOrden(btn, d) {
+  const fila = btn.closest('.order-row'), otra = d < 0 ? fila.previousElementSibling : fila.nextElementSibling;
+  if (!otra) return;
+  d < 0 ? otra.before(fila) : otra.after(fila);
+  commitOrderFromDom(); btn.focus();
 }
 
 /* ── Reordenamiento por arrastre (drag & drop) ──
@@ -614,22 +538,11 @@ function renderSubcats() {
       return state.products.some(p => psubs(p).includes(s.key) && p.name.toLowerCase().includes(q));
     });
   }
-  if (!list.length) { wrap.innerHTML = '<div class="empty">Sin subcategorías que coincidan.</div>'; return; }
-  wrap.innerHTML = list.map(s => {
-    const n = state.products.filter(p => psubs(p).includes(s.key)).length;
-    return `
-    <div class="row">
-      <div class="sort-badge" title="Orden en el catálogo (editá para cambiar)">${s.sort ?? 0}</div>
-      <div class="row-main">
-        <div class="row-title">${esc(s.label)}</div>
-        <div class="row-meta"><span class="tag">${esc(catLabel(s.cat))}</span> ${n} producto${n === 1 ? '' : 's'}</div>
-      </div>
-      <div class="row-actions">
-        <button class="icon-btn" onclick="editSubcat('${esc(s.key)}')">Editar</button>
-        <button class="icon-btn danger" onclick="delSubcat('${esc(s.key)}')">Borrar</button>
-      </div>
-    </div>`;
-  }).join('');
+  if (!list.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ninguna subcategoría con eso.</div></div>'; return; }
+  const grupos = [...state.cats.map(c => [c, list.filter(s => s.cat === c.key)]), [{ label: 'Sin categoría' }, list.filter(s => !state.cats.some(c => c.key === s.cat))]].filter(g => g[1].length);
+  wrap.innerHTML = grupos.map(([c, subs]) => `<h3 class="sec-t"><span class="row-icon">${c.icon || ''}</span>${esc(c.label)} <small>${subs.length} subcategoría${subs.length === 1 ? '' : 's'}</small></h3><div class="s-grid">` + subs.map(s => `
+    <div class="s-item"><div><b>${esc(s.label)}</b><small>${nProd(state.products.filter(p => psubs(p).includes(s.key)).length)}</small></div>
+      <button class="icon-btn" onclick="editSubcat('${esc(s.key)}')">Editar</button><button class="icon-btn danger" onclick="delSubcat('${esc(s.key)}')" title="Borrar" aria-label="Borrar ${esc(s.label)}">${TACHO}</button></div>`).join('') + '</div>').join('');
 }
 
 /* ---------- MODAL ---------- */
@@ -640,6 +553,7 @@ function openModal(title, html, handler) {
   $('modal-msg').textContent = '';
   saveHandler = handler;
   $('modal').style.display = 'flex';
+  $('modal-form').scrollTop = 0;
 }
 function closeModal() { $('modal').style.display = 'none'; saveHandler = null; }
 
@@ -696,7 +610,7 @@ const AVAIL_OPTIONS = [
 
 function extraImgRow(url = '') {
   return `<div class="extra-row">
-    <input type="text" class="extra-img-input" placeholder="https://... o subí un archivo" value="${esc(url)}">
+    <input type="text" class="extra-img-input" placeholder="Pegá un link o subí un archivo" value="${esc(url)}">
     <input type="file" class="extra-file-input" accept="image/*" hidden>
     <button type="button" class="icon-btn extra-upload-btn" onclick="triggerExtraUpload(this)">&#8682; Subir</button>
     <button type="button" class="icon-btn danger" onclick="this.closest('.extra-row').remove()" aria-label="Quitar">✕</button>
@@ -704,7 +618,7 @@ function extraImgRow(url = '') {
 }
 function extraVidRow(url = '') {
   return `<div class="extra-row">
-    <input type="text" class="extra-vid-input" placeholder="https://youtube.com/watch?v=... o subí un archivo" value="${esc(url)}">
+    <input type="text" class="extra-vid-input" placeholder="Link de YouTube o subí un archivo" value="${esc(url)}">
     <input type="file" class="extra-file-input" accept="video/*,image/*" hidden>
     <button type="button" class="icon-btn extra-upload-btn" onclick="triggerExtraUpload(this)">&#8682; Subir</button>
     <button type="button" class="icon-btn danger" onclick="this.closest('.extra-row').remove()" aria-label="Quitar">✕</button>
@@ -771,66 +685,72 @@ function productForm(p) {
   const vidRows = extraVids.length ? extraVids.map(extraVidRow).join('') : '';
 
   return `
-    ${fieldText('name','Nombre del producto', p?.name || '')}
-    ${fieldChecks('cats','Categorías', catOptions(), selCats, 'Podés elegir más de una.')}
-    ${fieldChecks('subcats','Subcategorías', subCheckOptions(), selSubs, 'Se muestran las de las categorías elegidas.')}
-    ${imageField(p?.img || '')}
-    <div class="field">
-      <span>Imágenes adicionales (galería)</span>
-      <div class="check-hint">Fotos extra que aparecen en la galería del producto, además de la imagen principal.</div>
-      <div id="extra-imgs" class="extra-list">${imgRows}</div>
-      <button type="button" id="add-extra-img-btn" class="btn-ghost extra-add-btn">+ Agregar imagen</button>
-    </div>
-    <div class="field">
-      <span>Videos</span>
-      <div class="check-hint">URLs de YouTube u otros videos. Se muestran en la página del producto.</div>
-      <div id="extra-vids" class="extra-list">${vidRows}</div>
-      <button type="button" id="add-extra-vid-btn" class="btn-ghost extra-add-btn">+ Agregar video</button>
-    </div>
-    ${fieldText('short','Descripción corta', p?.short || '')}
-    ${fieldArea('descr','Descripción completa', p?.descr || '')}
-    <div class="field">
-      <span>Productos recomendados</span>
-      <div class="check-hint">Se muestran abajo en la página del producto. Si no elegís ninguno, se muestran los de la misma categoría.</div>
-      <div class="check-group" id="related-group">${relatedBoxes}</div>
-    </div>
-    <label class="check-row"><input type="checkbox" name="active" ${(!p || p.active) ? 'checked' : ''}> <span>Visible en el sitio</span></label>
-    <label class="check-row"><input type="checkbox" name="featured" id="feat-cb" ${isFeatured ? 'checked' : ''}> <span>Destacado en el hero (inicio)</span></label>
-    <label class="field feat-sort-row" id="feat-sort-row" style="${isFeatured ? '' : 'display:none'}">
-      <span>Orden en el hero (menor = primero)</span>
-      <input type="number" name="featured_sort" value="${p?.featured_sort || 0}" min="0" style="max-width:100px">
-    </label>
-    ${fieldSelect('availability', 'Disponibilidad', AVAIL_OPTIONS, p?.availability || 'available')}
-    <div class="field">
-      <span>ETIQUETA DEL PRODUCTO</span>
-      <div class="check-hint">
-        Un cartelito de color que aparece sobre la foto del producto.
-        Ejemplos: <b>EN OFERTA</b>, <b>NUEVO</b>, <b>LIQUIDACIÓN</b>.
-        Podés escribir el texto y elegir el color. Activá el interruptor para que se vea en el sitio;
-        desactivalo para ocultarlo sin borrar el texto.
+    <div class="f-2">
+      ${imageField(p?.img || '')}
+      <div>
+        ${fieldText('name','Nombre', p?.name || '')}
+        ${fieldText('short','Descripción corta', p?.short || '')}
+        ${fieldSelect('availability', 'Disponibilidad', AVAIL_OPTIONS, p?.availability || 'available')}
       </div>
-      <label class="check-row" style="margin-bottom:10px">
-        <input type="checkbox" name="badge_enabled" id="badge-enabled-cb" ${p?.badge_enabled ? 'checked' : ''}>
-        <strong>Mostrar etiqueta en el sitio</strong>
+    </div>
+    <div class="f-sec">
+      <h4>¿Dónde va?</h4>
+      ${fieldChecks('cats','Categorías', catOptions(), selCats, 'Podés elegir más de una.')}
+      ${fieldChecks('subcats','Subcategorías', subCheckOptions(), selSubs)}
+    </div>
+    <div class="f-sec">
+      <h4>¿Cómo se muestra?</h4>
+      <label class="check-row"><input type="checkbox" name="active" ${(!p || p.active) ? 'checked' : ''}> <span>Visible en el sitio<small>Apagalo para esconderlo sin borrarlo.</small></span></label>
+      <label class="check-row"><input type="checkbox" name="featured" id="feat-cb" ${isFeatured ? 'checked' : ''}> <span>Destacado<small>Aparece arriba de todo en la página de inicio.</small></span></label>
+      <label class="field feat-sort-row" id="feat-sort-row" style="${isFeatured ? '' : 'display:none'}">
+        <span>¿En qué lugar? (1 es el primero)</span>
+        <input type="number" name="featured_sort" value="${p?.featured_sort || 0}" min="0" style="max-width:110px">
       </label>
-      <div id="badge-fields" style="${p?.badge_enabled ? '' : 'display:none'}">
-        ${fieldText('badge', 'Texto de la etiqueta (ej: EN OFERTA, NUEVO, LIQUIDACIÓN)', p?.badge || '')}
-        ${fieldSelect('badge_color', 'Color de la etiqueta', BADGE_COLOR_OPTIONS, p?.badge_color || 'green')}
+      <label class="check-row"><input type="checkbox" name="badge_enabled" id="badge-enabled-cb" ${p?.badge_enabled ? 'checked' : ''}> <span>Cartelito de color<small>Va sobre la foto. Por ejemplo: EN OFERTA o NUEVO.</small></span></label>
+      <div id="badge-fields" class="f-par" style="${p?.badge_enabled ? '' : 'display:none'}">
+        ${fieldText('badge', 'Qué dice el cartelito', p?.badge || '')}
+        ${fieldSelect('badge_color', 'Color', BADGE_COLOR_OPTIONS, p?.badge_color || 'green')}
       </div>
-    </div>`;
+    </div>
+    <div class="f-sec">${fieldArea('descr','Descripción completa', p?.descr || '')}</div>
+    <details class="f-sec"${extraImgs.length || extraVids.length ? ' open' : ''}>
+      <summary>Más fotos y videos <small>${extraImgs.length + extraVids.length || ''}</small></summary>
+      <div class="field">
+        <span>Más fotos</span>
+        <div id="extra-imgs" class="extra-list">${imgRows}</div>
+        <button type="button" id="add-extra-img-btn" class="btn-ghost extra-add-btn">+ Agregar foto</button>
+      </div>
+      <div class="field">
+        <span>Videos</span>
+        <div class="check-hint">Pegá el link de YouTube o subí el archivo.</div>
+        <div id="extra-vids" class="extra-list">${vidRows}</div>
+        <button type="button" id="add-extra-vid-btn" class="btn-ghost extra-add-btn">+ Agregar video</button>
+      </div>
+    </details>
+    <details class="f-sec">
+      <summary>Productos recomendados <small>${relatedIds.size || ''}</small></summary>
+      <div class="field">
+        <div class="check-hint">Salen abajo, en la página del producto. Si no elegís ninguno, se muestran otros de la misma categoría.</div>
+        <input type="search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto para recomendar" oninput="filtrarChks(this)">
+        <div class="check-group" id="related-group">${relatedBoxes}</div>
+      </div>
+    </details>`;
+}
+function filtrarChks(inp) {
+  const q = inp.value.trim().toLowerCase();
+  inp.closest('.field').querySelectorAll('.chk').forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q) && !l.querySelector('input').checked; });
 }
 
 // Campo de imagen: zona para arrastrar/soltar (o clic) que muestra la miniatura
 // de la imagen actual + URL manual de respaldo.
 function imageField(val) {
-  return `<div class="field"><span>Imagen</span>
-    <div class="check-hint">Arrastrá un archivo, hacé clic para elegirlo, o pegá una URL abajo.</div>
+  return `<div class="field"><span>Foto</span>
     <div class="dropzone${val ? ' has-img' : ''}" id="img-drop" tabindex="0" role="button" aria-label="Subir imagen">
       <img class="dz-thumb" alt="" ${val ? `src="${esc(val)}"` : 'style="display:none"'}>
-      <div class="dz-inner"><span class="dz-icon">&#8682;</span><span class="dz-text">Soltá la imagen acá o hacé clic</span></div>
+      <div class="dz-inner"><span class="dz-icon">&#8682;</span><span class="dz-text">Tocá para elegir una foto o arrastrala acá</span></div>
     </div>
     <input type="file" id="img-file" accept="image/*" hidden>
-    <input type="text" name="img" value="${esc(val)}" placeholder="https://... o subí un archivo" style="margin-top:8px">
+    <input type="text" name="img" value="${esc(val)}" placeholder="o pegá un link" aria-label="Link de la foto">
   </div>`;
 }
 
@@ -929,7 +849,7 @@ async function handleImageFile(file) {
   if (txt) txt.textContent = 'Subiendo...';
   const url = await uploadImage(file);
   dz?.classList.remove('uploading');
-  if (txt) txt.textContent = 'Soltá la imagen acá o hacé clic';
+  if (txt) txt.textContent = 'Tocá para elegir una foto o arrastrala acá';
   if (url) {
     $('modal-form').elements['img'].value = url;
     refreshThumb();
@@ -1107,7 +1027,7 @@ function catForm(c, isNew) {
 
   return `
     ${fieldText('label','Nombre de la categoría', c?.label || '')}
-    ${fieldText('sort','Orden en el catálogo (menor = primero)', String(c?.sort ?? ''), 'number')}
+    ${fieldText('sort','¿En qué lugar sale? (el número más chico va primero)', String(c?.sort ?? ''), 'number')}
     <div class="field"><span>Ícono</span>
       <div class="check-hint">Tocá uno para elegirlo.</div>
       <div class="icon-picker">${choices}</div>
@@ -1281,7 +1201,7 @@ function subcatForm(s, isNew) {
   return `
     ${fieldSelect('cat','¿A qué categoría pertenece?', catOptions(), s?.cat || state.cats[0]?.key || '')}
     ${fieldText('label','Nombre de la subcategoría', s?.label || '')}
-    ${fieldText('sort','Orden en el catálogo (menor = primero)', String(s?.sort ?? ''), 'number')}
+    ${fieldText('sort','¿En qué lugar sale? (el número más chico va primero)', String(s?.sort ?? ''), 'number')}
     ${productsPicker}`;
 }
 function newSubcat() {
@@ -1349,6 +1269,9 @@ function updateBannerPreview() {
   prev.style.display = txt ? '' : 'none';
   const span = prev.querySelector('.bp-text');
   if (span) span.textContent = txt;
+  const on = $('banner-active').checked;
+  $('banner-web').classList.toggle('apagado', !on);
+  $('banner-como').textContent = on && txt ? 'Así se ve' : 'Ahora no se muestra';
 }
 
 async function saveBanner() {
@@ -1416,9 +1339,9 @@ function updateBotNote() {
   if (!_statsBotCount && !_statsShowBots) { note.style.display = 'none'; return; }
   note.style.display = '';
   if (_statsShowBots) {
-    note.innerHTML = `🤖 Mostrando bots/datacenters. <button class="linklike" onclick="toggleStatsBots()">Ocultar bots</button>`;
+    note.innerHTML = `También se cuentan robots de buscadores. <button class="linklike" onclick="toggleStatsBots()">No contarlos</button>`;
   } else {
-    note.innerHTML = `🤖 Se ocultaron <strong>${_statsBotCount}</strong> visita${_statsBotCount === 1 ? '' : 's'} de bots/datacenters (crawlers de buscadores, monitoreo, etc.). <button class="linklike" onclick="toggleStatsBots()">Ver de todos modos</button>`;
+    note.innerHTML = `No se cuentan ${_statsBotCount} visita${_statsBotCount === 1 ? '' : 's'} de robots de buscadores. <button class="linklike" onclick="toggleStatsBots()">Contarlas</button>`;
   }
 }
 function toggleStatsBots() { _statsShowBots = !_statsShowBots; renderStats(); }
@@ -1608,14 +1531,14 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const cK = K(cur, sessions), pK = K(prev, prevSessions);
 
   const kpis = [
-    { label: 'Visitantes únicos', v: cK.visitors, p: pK.visitors, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Sesiones', v: cK.sessions, p: pK.sessions, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Vistas de producto', v: cK.productViews, p: pK.productViews, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Consultas WhatsApp', v: cK.wa, p: pK.wa, fmt: n => n.toLocaleString('es-AR'), hot: true },
-    { label: 'Tasa de conversión', v: cK.conv, p: pK.conv, fmt: pct, isPct: true },
+    { label: 'Consultas por WhatsApp', v: cK.wa, p: pK.wa, fmt: n => n.toLocaleString('es-AR'), hot: true },
+    { label: 'Personas', sub: 'entraron a la web', v: cK.visitors, p: pK.visitors, fmt: n => n.toLocaleString('es-AR') },
+    { label: 'Productos abiertos', v: cK.productViews, p: pK.productViews, fmt: n => n.toLocaleString('es-AR') },
+    { label: 'Visitas que consultan', v: cK.conv, p: pK.conv, fmt: pct, isPct: true },
+    { label: 'Visitas', sub: 'una persona puede entrar varias veces', v: cK.sessions, p: pK.sessions, fmt: n => n.toLocaleString('es-AR') },
     { label: 'Búsquedas', v: cK.searches, p: pK.searches, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Duración media', v: cK.dur, p: pK.dur, fmt: fmtDur, isPct: false, raw: true },
-    { label: 'Rebote', v: cK.bounce, p: pK.bounce, fmt: pct, isPct: true, invert: true },
+    { label: 'Se quedan', sub: 'en promedio', v: cK.dur, p: pK.dur, fmt: fmtDur, isPct: false, raw: true },
+    { label: 'Se van enseguida', sub: 'sin mirar ningún producto', v: cK.bounce, p: pK.bounce, fmt: pct, isPct: true, invert: true },
   ];
   $('stats-kpis').innerHTML = kpis.map(k => {
     let delta = '';
@@ -1634,7 +1557,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
       }
     }
     return `<div class="kpi${k.hot ? ' kpi-hot' : ''}">
-      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-label">${k.label}</div>${k.sub ? `<div class="kpi-sub">${k.sub}</div>` : ''}
       <div class="kpi-val">${k.fmt(k.v)}</div>
       ${delta}
     </div>`;
@@ -1648,15 +1571,15 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const viewed = sessions.filter(s => s.events.some(e => e.type === 'product_view')).length;
   const converted = convSessions(sessions);
   const funnel = [
-    { label: 'Sesiones', v: sessions.length },
-    { label: 'Exploraron (buscó/filtró/vio)', v: engaged },
+    { label: 'Entraron', v: sessions.length },
+    { label: 'Miraron el catálogo', v: engaged },
     { label: 'Abrieron un producto', v: viewed },
     { label: 'Consultaron por WhatsApp', v: converted },
   ];
   const fTop = funnel[0].v || 1;
   $('stats-funnel').innerHTML = funnel.map((f, i) => {
     const w = Math.max((f.v / fTop) * 100, 1.5);
-    const rate = i === 0 ? '' : (funnel[i - 1].v ? ` · ${((f.v / funnel[i - 1].v) * 100).toFixed(0)}% del paso anterior` : '');
+    const rate = i === 0 ? '' : (funnel[i - 1].v ? ` · ${((f.v / funnel[i - 1].v) * 100).toFixed(0)}% de los del paso anterior` : '');
     return `<div class="funnel-row">
       <div class="funnel-top"><span>${f.label}</span><strong>${f.v.toLocaleString('es-AR')}</strong></div>
       <div class="funnel-track"><div class="funnel-fill" style="width:0" data-w="${w}"></div></div>
@@ -1677,10 +1600,10 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const viewedSet = new Set(Object.keys(viewsByProd).map(Number));
   const never = state.products.filter(p => !viewedSet.has(Number(p.id)));
   $('stats-never').innerHTML = never.length
-    ? `<div class="never-count">${never.length} de ${state.products.length} productos sin una sola vista</div>` +
+    ? `<div class="never-count">${never.length} de ${state.products.length} productos</div>` +
       never.slice(0, 40).map(p => `<div class="mini-row"><img src="${esc(p.img)}" onerror="this.style.visibility='hidden'"><span>${esc(p.name)}</span></div>`).join('') +
       (never.length > 40 ? `<div class="stats-more">+${never.length - 40} más</div>` : '')
-    : `<div class="empty">🎉 Todos los productos recibieron al menos una vista.</div>`;
+    : `<div class="empty">Todos los productos se abrieron al menos una vez.</div>`;
 
   // ---- CTR (impresiones vs vistas) ----
   const imprByProd = groupCount(cur.filter(e => e.type === 'product_impression' && e.product_id), e => e.product_id);
@@ -1700,7 +1623,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
           <div class="rank-val">${(r.ctr * 100).toFixed(0)}%<span class="rank-val-sub">${r.v}/${r.impr}</span></div>
         </div>`;
       }).join('')
-    : '<div class="empty">Faltan impresiones para calcular efectividad. Se acumulan a medida que los visitantes ven el catálogo.</div>';
+    : '<div class="empty">Todavía no hay datos suficientes. Se juntan solos a medida que la gente ve el catálogo.</div>';
   animateFills('stats-ctr');
 
   // ---- Búsquedas (contadas por VISITANTE único, colapsando el tipeo progresivo) ----
@@ -1733,7 +1656,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const vtxt = v => v + (v === 1 ? ' visitante' : ' visitantes');
   renderSearchRank('stats-searches', queries.slice(0, 15).map(o => ({ norm: o.norm, label: '“' + o.q + '”', value: o.visitors.size, valTxt: vtxt(o.visitors.size) })), '#8E44AD', 'Nadie usó el buscador todavía.');
   const empties = queries.filter(o => o.minResults === 0).sort((a, b) => b.visitors.size - a.visitors.size);
-  renderSearchRank('stats-searches-empty', empties.slice(0, 15).map(o => ({ norm: o.norm, label: '“' + o.q + '”', value: o.visitors.size, valTxt: vtxt(o.visitors.size) })), '#E74C3C', 'Todas las búsquedas tuvieron resultados 👌');
+  renderSearchRank('stats-searches-empty', empties.slice(0, 15).map(o => ({ norm: o.norm, label: '“' + o.q + '”', value: o.visitors.size, valTxt: vtxt(o.visitors.size) })), '#E74C3C', 'Todos encontraron lo que buscaban.');
 
   // ---- Doughnuts: categorías, fuentes, dispositivos, nuevos/recurrentes ----
   const catFilters = groupCount(cur.filter(e => e.type === 'filter_category' && e.meta && e.meta.cat && e.meta.cat !== 'all'), e => e.meta.cat);
@@ -1747,7 +1670,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
 
   let nuevos = 0, recurrentes = 0;
   sessions.forEach(s => { if (s.meta.new_visitor === true) nuevos++; else if (s.meta.new_visitor === false) recurrentes++; });
-  doughnut('chart-newret', [['Nuevos', nuevos], ['Recurrentes', recurrentes]], ['#F47B20', '#0f0f0f']);
+  doughnut('chart-newret', [['Primera vez', nuevos], ['Ya habían entrado', recurrentes]], ['#F47B20', '#16181c']);
 
   // ---- Navegadores / SO ----
   const brBySession = groupCount(sessions.filter(s => s.meta.browser), s => s.meta.browser);
@@ -1769,10 +1692,10 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const avgScroll = scrolls.length ? scrolls.reduce((a, e) => a + Number(e.meta.scroll), 0) / scrolls.length : 0;
   const ppS = sessions.length ? cK.pageviews / sessions.length : 0;
   $('stats-engagement').innerHTML = [
-    { label: 'Duración media de sesión', v: fmtDur(cK.dur) },
-    { label: 'Páginas por sesión', v: ppS.toFixed(1) },
-    { label: 'Tiempo medio en página', v: fmtDur(avgSecs) },
-    { label: 'Scroll promedio', v: avgScroll.toFixed(0) + '%' },
+    { label: 'Tiempo en la web', v: fmtDur(cK.dur) },
+    { label: 'Páginas que miran', v: ppS.toFixed(1) },
+    { label: 'Tiempo en cada página', v: fmtDur(avgSecs) },
+    { label: 'Cuánto bajan en la página', v: avgScroll.toFixed(0) + '%' },
   ].map(r => `<div class="eng-row"><span>${r.label}</span><strong>${r.v}</strong></div>`).join('');
 
   // ---- Geografía ----
@@ -1955,7 +1878,7 @@ function renderTimeline(cur, ctx) {
   const mk = (label, data, color) => ({ label, data, borderColor: color, backgroundColor: color + '22', fill: true, tension: 0.35, borderWidth: 2, pointRadius: nBuckets > 45 ? 0 : 3, pointHoverRadius: 5 });
   statsCharts.timeline = new Chart(cv, {
     type: 'line',
-    data: { labels, datasets: [ mk('Sesiones', ses, '#F47B20'), mk('Vistas de producto', pv, '#2E86DE'), mk('Consultas WhatsApp', wa, '#27AE60') ] },
+    data: { labels, datasets: [ mk('Visitas', ses, '#F47B20'), mk('Productos abiertos', pv, '#2E86DE'), mk('Consultas por WhatsApp', wa, '#27AE60') ] },
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
       plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
       scales: { y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eee' } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 12, font: { size: 10 } } } } },
@@ -2198,16 +2121,16 @@ async function renderMailStats() {
     const waDirect = real.filter(c => c.meta && c.meta.action === 'whatsapp').length;
 
     const kpis = [
-      ['Clicks desde mail', real.length],
-      ['Empresas distintas', Object.keys(leads).length],
+      ['Veces que entraron', real.length],
+      ['Empresas', Object.keys(leads).length],
       ['Productos vistos', pv],
       ['Consultas por WhatsApp', wa, true],
-      ['WhatsApp directo del mail', waDirect],
-      ['Conversión a consulta', realSids.size ? Math.round(waSids.size / realSids.size * 100) + '%' : '—'],
+      ['Tocaron WhatsApp en el mail', waDirect],
+      ['Entradas que consultaron', realSids.size ? Math.round(waSids.size / realSids.size * 100) + '%' : '—'],
     ];
     $('mail-kpis').innerHTML = kpis.map(([l, v, hot]) =>
       `<div class="kpi${hot && v ? ' kpi-hot' : ''}"><div class="kpi-label">${esc(l)}</div><div class="kpi-val">${esc(typeof v === 'number' ? v.toLocaleString('es-AR') : v)}</div></div>`).join('')
-      + (bots ? `<div class="check-hint" style="grid-column:1/-1">🤖 Se ignoraron ${bots} click${bots === 1 ? '' : 's'} de escáneres de seguridad de mail (datacenters).</div>` : '');
+      + (bots ? `<div class="check-hint" style="grid-column:1/-1">No se cuentan ${bots} entrada${bots === 1 ? '' : 's'} automática${bots === 1 ? '' : 's'} de los antivirus de mail.</div>` : '');
 
     const pmap = Object.fromEntries(state.products.map(p => [String(p.id), p]));
     renderRank('mail-leads', Object.entries(leads).sort((a, b) => b[1] - a[1]).slice(0, 25)
@@ -2260,6 +2183,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
     t.classList.add('active');
     $('tab-' + t.dataset.tab).classList.add('active');
+    window.scrollTo(0, 0); t.scrollIntoView({ block: 'nearest', inline: 'center' });
     if (t.dataset.tab === 'destacados') renderFeatured();
     if (t.dataset.tab === 'catalogo')   renderCatalogPicker();
     if (t.dataset.tab === 'orden')      renderOrder();
@@ -2299,6 +2223,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('product-search').addEventListener('input', e => { state.psearch = e.target.value; renderProducts(); });
+  $('product-cat')?.addEventListener('change', e => { state.pcat = e.target.value; renderProducts(); });
+  $('product-pills')?.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { state.pfiltro = b.dataset.f; renderProducts(); } });
+  $('stats-partes')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-parte]'); if (!b) return;
+    $('stats-partes').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('#stats-body > [data-parte]').forEach(x => { x.hidden = x.dataset.parte !== b.dataset.parte; });
+  });
   $('product-sort')?.addEventListener('change', e => { state.psort = e.target.value; renderProducts(); });
   $('cat-search')?.addEventListener('input', e => { state.catsearch = e.target.value; renderCats(); });
   $('subcat-search')?.addEventListener('input', e => { state.scsearch = e.target.value; renderSubcats(); });
@@ -2312,6 +2243,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('save-order-btn')?.addEventListener('click', saveOrder);
   initOrderDnD();
   $('banner-text')?.addEventListener('input', updateBannerPreview);
+  $('banner-active')?.addEventListener('change', updateBannerPreview);
   $('save-banner-btn')?.addEventListener('click', saveBanner);
   $('new-product-btn').addEventListener('click', newProduct);
   $('import-products-btn').addEventListener('click', importProducts);

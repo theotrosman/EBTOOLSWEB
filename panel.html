@@ -7,7 +7,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=22">
+  <link rel="stylesheet" href="css/panel.css?v=24">
 </head>
 <body>
 
@@ -15,8 +15,8 @@
 <div id="login-view" class="login-wrap">
   <form id="login-form" class="login-card" autocomplete="off">
     <img src="assets/logo.png" alt="EBTOOLS" class="login-logo">
-    <div class="login-title">Acceso restringido</div>
-    <div class="login-sub">Backoffice · solo personal autorizado</div>
+    <div class="login-title">Panel de EBTOOLS</div>
+    <div class="login-sub">Entrá con tu usuario y contraseña</div>
     <label class="field">
       <span>Usuario</span>
       <input type="text" id="login-user" required autocomplete="username" spellcheck="false">
@@ -30,30 +30,36 @@
   </form>
 </div>
 
-<!-- ===== ADMIN ===== -->
+<!-- ===== PANEL ===== -->
 <div id="admin-view" class="admin" style="display:none">
-  <header class="admin-top">
-    <img src="assets/logo.png" alt="EBTOOLS" class="admin-logo">
-    <span class="admin-badge">Backoffice</span>
-    <div class="admin-top-spacer"></div>
-    <span id="admin-user" class="admin-user"></span>
-    <button id="logout-btn" class="btn-ghost">Salir</button>
-  </header>
-
-  <nav class="admin-tabs">
-    <button class="tab active" data-tab="productos">Productos</button>
-    <button class="tab" data-tab="categorias">Categorías</button>
-    <button class="tab" data-tab="subcategorias">Subcategorías</button>
-    <button class="tab" data-tab="destacados">Destacados</button>
-    <button class="tab" data-tab="catalogo">Catálogo</button>
-    <button class="tab" data-tab="orden">Orden</button>
-    <button class="tab" data-tab="estadisticas">📊 Estadísticas</button>
-    <button class="tab" data-tab="mail">📧 Mail</button>
-    <button class="tab" data-tab="prospeccion">🎯 Prospección</button>
-    <button class="tab" data-tab="banner">Banner</button>
-  </nav>
+  <div class="admin-shell">
+    <aside class="admin-side">
+      <img src="assets/logo.png" alt="EBTOOLS" class="admin-logo">
+      <nav class="admin-tabs" aria-label="Secciones del panel">
+        <div class="tab-g"><span>Tus productos</span>
+          <button class="tab active" data-tab="productos"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg>Productos</button>
+          <button class="tab" data-tab="categorias"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Categorías</button>
+          <button class="tab" data-tab="subcategorias"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Subcategorías</button>
+        </div>
+        <div class="tab-g"><span>Cómo se ve la web</span>
+          <button class="tab" data-tab="destacados"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2 2 9.3l6.9-1z"/></svg>Destacados</button>
+          <button class="tab" data-tab="catalogo"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>Catálogo</button>
+          <button class="tab" data-tab="orden"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/></svg>Orden</button>
+          <button class="tab" data-tab="banner"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-6v14L3 13zM11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>Banner</button>
+        </div>
+        <div class="tab-g"><span>Resultados</span>
+          <button class="tab" data-tab="estadisticas"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>Estadísticas</button>
+          <button class="tab" data-tab="mail"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>Mail</button>
+        </div>
+        <div class="tab-g"><span>Clientes nuevos</span>
+          <button class="tab" data-tab="prospeccion"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Prospección</button>
+        </div>
+      </nav>
+      <div class="admin-pie"><span id="admin-user" class="admin-user"></span><button id="logout-btn" class="btn-ghost">Salir</button></div>
+    </aside>
 
   <main class="admin-main">
+
     <section id="tab-productos" class="tab-panel active">
       <div class="panel-head">
         <h2>Productos</h2>
@@ -63,306 +69,154 @@
         </div>
       </div>
       <div class="filter-bar">
-        <input type="text" id="product-search" class="admin-search" placeholder="Buscar producto...">
-        <label class="filter-bar-select">
-          <span>Ordenar por</span>
-          <select id="product-sort">
-            <option value="recent">Editados recientemente</option>
-            <option value="name">Nombre (A → Z)</option>
-            <option value="sort">Orden manual del catálogo</option>
-            <option value="new">Más nuevos primero</option>
-          </select>
-        </label>
+        <input type="search" id="product-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto">
+        <label class="filter-bar-select"><span>Categoría</span><select id="product-cat"><option value="">Todas</option></select></label>
+        <label class="filter-bar-select"><span>Ordenar</span><select id="product-sort"><option value="recent">Últimos editados</option><option value="name">Nombre (A a Z)</option><option value="sort">Como en el catálogo</option><option value="new">Más nuevos</option></select></label>
       </div>
-      <div id="products-table" class="data-table"></div>
+      <div class="pills" id="product-pills"></div>
+      <div id="products-table"></div>
     </section>
 
     <section id="tab-categorias" class="tab-panel">
       <div class="panel-head">
-        <h2>Categorías</h2>
+        <div><h2>Categorías</h2><p>Los grupos grandes del catálogo.</p></div>
         <button class="btn-primary" id="new-cat-btn">+ Nueva categoría</button>
       </div>
-      <div class="filter-bar">
-        <input type="text" id="cat-search" class="admin-search" placeholder="Buscar categoría o producto...">
-      </div>
-      <div id="cats-table" class="data-table"></div>
+      <div class="filter-bar"><input type="search" id="cat-search" class="admin-search" placeholder="Buscar categoría o producto" aria-label="Buscar categoría o producto"></div>
+      <div id="cats-table"></div>
     </section>
 
     <section id="tab-subcategorias" class="tab-panel">
       <div class="panel-head">
-        <h2>Subcategorías</h2>
+        <div><h2>Subcategorías</h2><p>Van adentro de cada categoría.</p></div>
         <button class="btn-primary" id="new-subcat-btn">+ Nueva subcategoría</button>
       </div>
       <div class="filter-bar">
-        <input type="text" id="subcat-search" class="admin-search" placeholder="Buscar subcategoría o producto...">
-        <label class="filter-bar-select">
-          <span>Categoría</span>
-          <select id="subcat-cat-filter">
-            <option value="">Todas</option>
-          </select>
-        </label>
+        <input type="search" id="subcat-search" class="admin-search" placeholder="Buscar subcategoría o producto" aria-label="Buscar subcategoría o producto">
+        <label class="filter-bar-select"><span>Categoría</span><select id="subcat-cat-filter"><option value="">Todas</option></select></label>
       </div>
-      <div id="subcats-table" class="data-table"></div>
+      <div id="subcats-table"></div>
     </section>
 
     <section id="tab-destacados" class="tab-panel">
-      <div class="panel-head">
-        <h2>Destacados en el inicio</h2>
+      <div class="panel-head fija">
+        <div><h2>Destacados</h2><p>Los productos que van pasando arriba de todo en la página de inicio.</p></div>
         <button class="btn-primary" id="save-featured-btn">Guardar cambios</button>
       </div>
-      <p class="check-hint" style="margin-bottom:14px">
-        Elegí qué productos aparecen en el <strong>carrusel</strong> que rota arriba de todo en la página de inicio.<br>
-        Tildá <strong>"En el hero"</strong> para activarlo y escribí el <strong>número de orden</strong> en que aparecerá (1 = primero).
-      </p>
-      <input type="text" id="featured-search" class="admin-search" placeholder="Buscar producto...">
-      <div id="featured-table" class="data-table"></div>
+      <div id="featured-on"></div>
+      <h3 class="sec-t">Agregar otro</h3>
+      <div class="filter-bar"><input type="search" id="featured-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
+      <div id="featured-table"></div>
     </section>
 
     <section id="tab-catalogo" class="tab-panel">
-      <div class="panel-head">
-        <h2>Primeros en el catálogo</h2>
+      <div class="panel-head fija">
+        <div><h2>Primeros del catálogo</h2><p>Lo primero que se ve al abrir el catálogo, antes de tocar “Ver más”.</p></div>
         <button class="btn-primary" id="save-catalog-btn">Guardar cambios</button>
       </div>
-      <p class="check-hint" style="margin-bottom:14px">
-        Elegí qué productos aparecen <strong>al abrir el catálogo</strong>, antes de que el visitante toque "Ver más".<br>
-        Tildá <strong>"Primero en catálogo"</strong> y escribí el <strong>número de orden</strong> (1 = primero).
-      </p>
-      <input type="text" id="catalog-search" class="admin-search" placeholder="Buscar producto...">
-      <div id="catalog-table" class="data-table"></div>
+      <div id="catalog-on"></div>
+      <h3 class="sec-t">Agregar otro</h3>
+      <div class="filter-bar"><input type="search" id="catalog-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
+      <div id="catalog-table"></div>
     </section>
 
     <section id="tab-orden" class="tab-panel">
-      <div class="panel-head">
-        <h2>Orden de los productos</h2>
+      <div class="panel-head fija">
+        <div><h2>Orden de los productos</h2><p>Arrastralos para acomodarlos, o usá las flechas.</p></div>
         <button class="btn-primary" id="save-order-btn">Guardar cambios</button>
       </div>
-      <p class="check-hint" style="margin-bottom:14px">
-        Elegí en qué <strong>orden</strong> aparecen los productos, según el contexto.<br>
-        <strong>Arrastrá</strong> cada producto (desde el ⋮⋮ de la izquierda) para acomodarlo y agrupar
-        los parecidos: todas las navajas juntas, las tijeras juntas, etc. El número indica la posición.
-        Podés ordenar el catálogo <strong>general</strong>, o dentro de una
-        <strong>categoría</strong> o <strong>subcategoría</strong> puntual. Al terminar, tocá Guardar cambios.
-      </p>
       <div class="filter-bar">
-        <label class="filter-bar-select">
-          <span>Contexto</span>
-          <select id="order-context"></select>
-        </label>
-        <input type="text" id="order-search" class="admin-search" placeholder="Buscar producto...">
+        <label class="filter-bar-select"><span>Ordenar</span><select id="order-context"></select></label>
+        <input type="search" id="order-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto">
       </div>
-      <div id="order-table" class="data-table"></div>
+      <div id="order-table"></div>
     </section>
 
     <section id="tab-estadisticas" class="tab-panel">
       <div class="panel-head">
-        <h2>Estadísticas del sitio</h2>
+        <div><h2>Estadísticas</h2><p id="stats-subhead">Los porcentajes comparan con el período anterior.</p></div>
         <div class="panel-head-actions">
-          <div class="heat-range-pills" id="stats-range">
-            <button class="heat-pill" data-days="1">Hoy</button>
-            <button class="heat-pill active" data-days="7">7 días</button>
-            <button class="heat-pill" data-days="30">30 días</button>
-            <button class="heat-pill" data-days="90">90 días</button>
-            <button class="heat-pill" data-days="">Siempre</button>
-          </div>
-          <button class="btn-ghost" id="stats-refresh" title="Actualizar">↻ Actualizar</button>
+          <div class="heat-range-pills" id="stats-range"><button class="heat-pill" data-days="1">Hoy</button><button class="heat-pill active" data-days="7">7 días</button><button class="heat-pill" data-days="30">30 días</button><button class="heat-pill" data-days="90">90 días</button><button class="heat-pill" data-days="">Siempre</button></div>
+          <button class="btn-ghost" id="stats-refresh">Actualizar</button>
         </div>
       </div>
-      <p class="check-hint" id="stats-subhead" style="margin-bottom:18px">
-        Todo lo que hacen los visitantes, en vivo y sin datos personales. Los números comparan
-        contra el <strong>período anterior</strong> de igual duración.
-      </p>
-
+      <div class="partes" id="stats-partes" role="tablist"><button type="button" role="tab" data-parte="resumen" class="on">Resumen</button><button type="button" role="tab" data-parte="productos">Productos</button><button type="button" role="tab" data-parte="personas">Personas</button><button type="button" role="tab" data-parte="recorridos">Recorridos</button></div>
       <div id="stats-loading" class="empty" style="display:none">Cargando estadísticas…</div>
       <div id="stats-error" class="stats-setup" style="display:none"></div>
-
       <div id="stats-body" style="display:none">
-        <!-- KPIs -->
-        <div class="stats-kpis" id="stats-kpis"></div>
-
-        <!-- Timeline -->
-        <div class="stats-card stats-card-wide">
-          <div class="stats-card-head">
-            <h3>Actividad por día</h3>
-            <div class="stats-legend" id="tl-legend"></div>
-          </div>
-          <div class="stats-chart-box"><canvas id="chart-timeline"></canvas></div>
-        </div>
-
-        <!-- Funnel + Conversion -->
-        <div class="stats-grid-2">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Embudo de conversión</h3></div>
-            <div id="stats-funnel" class="stats-funnel"></div>
-          </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>WhatsApp por producto</h3><span class="stats-sub">consultas iniciadas</span></div>
-            <div id="stats-wa-products" class="stats-rank"></div>
+        <div data-parte="resumen">
+          <div class="stats-kpis" id="stats-kpis"></div>
+          <div class="stats-card"><div class="stats-card-head"><h3>Actividad por día</h3><div class="stats-legend" id="tl-legend"></div></div><div class="stats-chart-box"><canvas id="chart-timeline"></canvas></div></div>
+          <div class="stats-grid-2">
+            <div class="stats-card"><div class="stats-card-head"><h3>De la visita a la consulta</h3><span class="stats-sub">cuántos llegan a cada paso</span></div><div id="stats-funnel" class="stats-funnel"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Productos más consultados</h3><span class="stats-sub">por WhatsApp</span></div><div id="stats-wa-products" class="stats-rank"></div></div>
           </div>
         </div>
-
-        <!-- Products: top viewed / never viewed / CTR -->
-        <div class="stats-grid-2">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Productos más vistos</h3></div>
-            <div id="stats-top-products" class="stats-rank"></div>
+        <div data-parte="productos" hidden>
+          <div class="stats-grid-2">
+            <div class="stats-card"><div class="stats-card-head"><h3>Los más vistos</h3></div><div id="stats-top-products" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Nadie los abrió</h3><span class="stats-sub">en este período</span></div><div id="stats-never" class="stats-rank stats-rank-muted"></div></div>
           </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Productos nunca vistos</h3><span class="stats-sub">en este período</span></div>
-            <div id="stats-never" class="stats-rank stats-rank-muted"></div>
+          <div class="stats-grid-2">
+            <div class="stats-card" id="card-searches" data-hideable><div class="stats-card-head"><h3>Qué buscan</h3><span class="stats-sub">en el buscador de la web</span><button type="button" class="stats-hide" onclick="toggleStatsCard('card-searches')">Ocultar</button></div><div class="stats-card-body"><div id="stats-searches" class="stats-rank"></div></div></div>
+            <div class="stats-card" id="card-searches-empty" data-hideable><div class="stats-card-head"><h3>Buscaron y no encontraron</h3><span class="stats-sub">ideas para cargar</span><button type="button" class="stats-hide" onclick="toggleStatsCard('card-searches-empty')">Ocultar</button></div><div class="stats-card-body"><div id="stats-searches-empty" class="stats-rank stats-rank-warn"></div></div></div>
           </div>
-        </div>
-
-        <div class="stats-card stats-card-wide">
-          <div class="stats-card-head"><h3>Efectividad por producto (CTR)</h3><span class="stats-sub">se mostró vs. se abrió</span></div>
-          <div id="stats-ctr" class="stats-rank"></div>
-        </div>
-
-        <!-- Searches -->
-        <div class="stats-grid-2">
-          <div class="stats-card" id="card-searches" data-hideable>
-            <div class="stats-card-head"><h3>Búsquedas más frecuentes</h3><span class="stats-sub">por visitante</span>
-              <button type="button" class="stats-hide" onclick="toggleStatsCard('card-searches')">Ocultar</button></div>
-            <div class="stats-card-body"><div id="stats-searches" class="stats-rank"></div></div>
-          </div>
-          <div class="stats-card" id="card-searches-empty" data-hideable>
-            <div class="stats-card-head"><h3>Búsquedas sin resultados</h3><span class="stats-sub">oportunidades de catálogo</span>
-              <button type="button" class="stats-hide" onclick="toggleStatsCard('card-searches-empty')">Ocultar</button></div>
-            <div class="stats-card-body"><div id="stats-searches-empty" class="stats-rank stats-rank-warn"></div></div>
+          <div class="stats-grid-2">
+            <div class="stats-card"><div class="stats-card-head"><h3>¿Los abren cuando los ven?</h3><span class="stats-sub">de cada 100 que lo vieron, cuántos entraron</span></div><div id="stats-ctr" class="stats-rank libre"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Categorías que más eligen</h3></div><div class="stats-chart-box sm"><canvas id="chart-cats"></canvas></div></div>
           </div>
         </div>
-
-        <!-- Categories + Sources + Devices -->
-        <div class="stats-grid-3">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Categorías filtradas</h3></div>
-            <div class="stats-chart-box sm"><canvas id="chart-cats"></canvas></div>
+        <div data-parte="personas" hidden>
+          <div class="stats-grid-3">
+            <div class="stats-card"><div class="stats-card-head"><h3>De dónde llegan</h3></div><div class="stats-chart-box sm"><canvas id="chart-sources"></canvas></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Con qué entran</h3></div><div class="stats-chart-box sm"><canvas id="chart-devices"></canvas></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>¿Ya habían entrado?</h3></div><div class="stats-chart-box sm"><canvas id="chart-newret"></canvas></div></div>
           </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Fuentes de tráfico</h3></div>
-            <div class="stats-chart-box sm"><canvas id="chart-sources"></canvas></div>
+          <div class="stats-card"><div class="stats-card-head"><h3>Cuándo entran</h3><span class="stats-sub">más naranja, más visitas</span></div><div id="stats-hours" class="stats-hours"></div></div>
+          <div class="stats-grid-3">
+            <div class="stats-card"><div class="stats-card-head"><h3>Provincias</h3></div><div id="stats-regions" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Ciudades</h3></div><div id="stats-cities" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Países</h3></div><div id="stats-countries" class="stats-rank"></div></div>
           </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Dispositivos</h3></div>
-            <div class="stats-chart-box sm"><canvas id="chart-devices"></canvas></div>
+          <details class="stats-mas"><summary>Ver datos técnicos</summary>
+          <div class="stats-grid-3">
+            <div class="stats-card"><div class="stats-card-head"><h3>Navegadores</h3></div><div id="stats-browsers" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Sistema operativo</h3></div><div id="stats-os" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Compañía de internet</h3></div><div id="stats-isp" class="stats-rank"></div></div>
           </div>
+          <div class="stats-card"><div class="stats-card-head"><h3>Direcciones IP</h3><span class="stats-sub">visitas de cada una</span></div><div id="stats-ips" class="stats-ips"></div></div>
+          </details>
         </div>
-
-        <!-- Nuevos vs recurrentes + Navegadores/SO -->
-        <div class="stats-grid-3">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Visitantes</h3></div>
-            <div class="stats-chart-box sm"><canvas id="chart-newret"></canvas></div>
+        <div data-parte="recorridos" hidden>
+          <div class="stats-card"><div class="stats-card-head"><h3>Qué hizo cada visitante</h3><span class="stats-sub">tocá una visita para ver el paso a paso</span></div><div id="stats-sessions" class="stats-sessions"></div></div>
+          <div class="stats-grid-2">
+            <div class="stats-card"><div class="stats-card-head"><h3>Páginas más vistas</h3></div><div id="stats-pages" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Cuánto se quedan</h3><span class="stats-sub">promedio por visita</span></div><div id="stats-engagement" class="stats-rank"></div></div>
           </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Navegadores</h3></div>
-            <div id="stats-browsers" class="stats-rank"></div>
-          </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Sistema operativo</h3></div>
-            <div id="stats-os" class="stats-rank"></div>
-          </div>
-        </div>
-
-        <!-- Hora x día heatmap -->
-        <div class="stats-card stats-card-wide">
-          <div class="stats-card-head"><h3>¿Cuándo entran?</h3><span class="stats-sub">sesiones por día y hora</span></div>
-          <div id="stats-hours" class="stats-hours"></div>
-        </div>
-
-        <!-- Geografía -->
-        <div class="stats-grid-3">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>🌎 Países</h3></div>
-            <div id="stats-countries" class="stats-rank"></div>
-          </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Provincias / Regiones</h3></div>
-            <div id="stats-regions" class="stats-rank"></div>
-          </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Ciudades</h3></div>
-            <div id="stats-cities" class="stats-rank"></div>
-          </div>
-        </div>
-        <div class="stats-grid-2">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Operadores / ISP</h3><span class="stats-sub">proveedor de internet</span></div>
-            <div id="stats-isp" class="stats-rank"></div>
-          </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Direcciones IP</h3><span class="stats-sub">visitas por IP</span></div>
-            <div id="stats-ips" class="stats-ips"></div>
-          </div>
-        </div>
-
-        <!-- Páginas + scroll -->
-        <div class="stats-grid-2">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Páginas más vistas</h3></div>
-            <div id="stats-pages" class="stats-rank"></div>
-          </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Enganche</h3><span class="stats-sub">promedios de la sesión</span></div>
-            <div id="stats-engagement" class="stats-rank"></div>
-          </div>
-        </div>
-
-        <!-- Session explorer: el recorrido -->
-        <div class="stats-card stats-card-wide">
-          <div class="stats-card-head">
-            <h3>Recorridos de visitantes</h3>
-            <span class="stats-sub">últimas sesiones — tocá una para ver el paso a paso</span>
-          </div>
-          <div id="stats-sessions" class="stats-sessions"></div>
         </div>
       </div>
     </section>
 
     <section id="tab-mail" class="tab-panel">
       <div class="panel-head">
-        <h2>Visitas desde los mails</h2>
+        <div><h2>Visitas desde los mails</h2><p>Empresas que entraron a la web tocando un link de los mails de Prospección.</p></div>
         <div class="panel-head-actions">
-          <div class="heat-range-pills" id="mail-range">
-            <button class="heat-pill" data-days="1">Hoy</button>
-            <button class="heat-pill" data-days="7">7 días</button>
-            <button class="heat-pill active" data-days="30">30 días</button>
-            <button class="heat-pill" data-days="90">90 días</button>
-            <button class="heat-pill" data-days="">Siempre</button>
-          </div>
-          <button class="btn-ghost" id="mail-refresh" title="Actualizar">↻ Actualizar</button>
+          <div class="heat-range-pills" id="mail-range"><button class="heat-pill" data-days="1">Hoy</button><button class="heat-pill" data-days="7">7 días</button><button class="heat-pill active" data-days="30">30 días</button><button class="heat-pill" data-days="90">90 días</button><button class="heat-pill" data-days="">Siempre</button></div>
+          <button class="btn-ghost" id="mail-refresh">Actualizar</button>
         </div>
       </div>
-      <p class="check-hint" style="margin-bottom:18px">
-        Cuenta solo a quienes entraron desde un link de los mails de prospección
-        (links normales del sitio con <code>?m=empresa</code>). El resto de las visitas no se mezcla acá.
-      </p>
       <div id="mail-loading" class="empty" style="display:none">Cargando…</div>
       <div id="mail-body" style="display:none">
         <div class="stats-kpis" id="mail-kpis"></div>
         <div class="stats-grid-2">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Empresas que entraron</h3><span class="stats-sub">clicks</span></div>
-            <div id="mail-leads" class="stats-rank"></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Empresas que entraron</h3><span class="stats-sub">cuántas veces</span></div><div id="mail-leads" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Productos que tocaron</h3><span class="stats-sub">desde el mail</span></div><div id="mail-products" class="stats-rank"></div></div>
           </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>Productos recomendados clickeados</h3><span class="stats-sub">clicks desde el mail</span></div>
-            <div id="mail-products" class="stats-rank"></div>
-          </div>
-        </div>
         <div class="stats-grid-2">
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>💬 Consultaron por WhatsApp</h3><span class="stats-sub">por empresa</span></div>
-            <div id="mail-wa-leads" class="stats-rank"></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Consultaron por WhatsApp</h3><span class="stats-sub">por empresa</span></div><div id="mail-wa-leads" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Productos consultados</h3><span class="stats-sub">desde el mail</span></div><div id="mail-wa-products" class="stats-rank"></div></div>
           </div>
-          <div class="stats-card">
-            <div class="stats-card-head"><h3>💬 Productos consultados</h3><span class="stats-sub">desde el mail</span></div>
-            <div id="mail-wa-products" class="stats-rank"></div>
-          </div>
-        </div>
-        <div class="stats-card stats-card-wide">
-          <div class="stats-card-head"><h3>Últimos clicks</h3><span class="stats-sub">y qué hicieron después en el sitio</span></div>
-          <div id="mail-recent" class="data-table"></div>
-        </div>
+        <div class="stats-card"><div class="stats-card-head"><h3>Últimas visitas</h3><span class="stats-sub">y qué hicieron después</span></div><div id="mail-recent"></div></div>
       </div>
     </section>
 
@@ -372,34 +226,27 @@
 
     <section id="tab-banner" class="tab-panel">
       <div class="panel-head">
-        <h2>Banner del sitio</h2>
+        <div><h2>Banner</h2><p>El aviso que va arriba de todo en la web. Sirve para promociones, novedades o días cerrados.</p></div>
         <button class="btn-primary" id="save-banner-btn">Guardar banner</button>
       </div>
-      <p class="check-hint" style="margin-bottom:20px">
-        Aparece arriba de todo en el sitio, antes de la barra de navegación.
-        Ideal para avisos de promociones, novedades o cierres temporales.
-        Desactivalo para ocultarlo sin borrar el texto.
-      </p>
-      <div class="banner-form">
-        <label class="field">
-          <span>Texto del banner</span>
-          <input type="text" id="banner-text" placeholder="Ej: Envíos gratis en compras mayores a $50.000. ¡Aprovechá!">
-        </label>
-        <label class="check-row" style="margin-top:4px">
-          <input type="checkbox" id="banner-active">
-          <strong>Mostrar banner en el sitio</strong>
-        </label>
-      </div>
-      <div style="margin-top:24px">
-        <div class="check-hint" style="margin-bottom:10px;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Vista previa</div>
-        <div class="banner-preview" id="banner-preview" style="display:none">
-          <span class="bp-text"></span>
-          <span class="bp-close">×</span>
+      <div class="banner-dos">
+        <div class="caja">
+          <label class="field"><span>Texto</span><input type="text" id="banner-text" placeholder="Ej: Envíos gratis en compras mayores a $50.000"></label>
+          <label class="check-row"><input type="checkbox" id="banner-active"><strong>Mostrar banner en el sitio<small>Apagalo para sacarlo sin perder el texto.</small></strong></label>
+        </div>
+        <div class="caja">
+          <h3 id="banner-como">Así se ve</h3>
+          <div class="web-mini" id="banner-web">
+            <div class="banner-preview" id="banner-preview" style="display:none"><span class="bp-text"></span><span class="bp-close">×</span></div>
+            <div class="web-mini-n"><img src="assets/logo.png" alt=""><i></i><i></i><i></i></div>
+            <div class="web-mini-c"></div>
+          </div>
         </div>
       </div>
     </section>
 
   </main>
+  </div>
 </div>
 
 <!-- ===== MODAL FORM ===== -->
@@ -421,8 +268,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="js/config.js?v=20"></script>
-<script src="js/panel.js?v=21"></script>
+<script src="js/panel.js?v=22"></script>
 <script src="js/prospector-gate.js?v=4"></script>
-<script src="js/guia.js?v=1"></script>
+<script src="js/guia.js?v=2"></script>
 </body>
 </html>

@@ -74,6 +74,29 @@ def anotar(lead, tipo, quien, ref, at=None, asunto="", texto="", nota=None, **da
     return dict(ev, id=row["id"])
 
 
+def anotar_varios(leads_, tipo, quien, clave, nota):
+    """El mismo hecho para muchas empresas, con una lectura y una escritura. La cadena de cada una queda igual que con anotar()."""
+    ult = {}
+    for r in store.select("pr_reports", [("kind", "in", ["ev:%s" % l["id"] for l in leads_])], order="id", limit=5000):
+        e = _abrir(r)
+        ult.setdefault(r["kind"], []).append(e)
+    filas, ahora = [], store.now_iso()
+    for l in leads_:
+        antes = ult.get("ev:%s" % l["id"]) or []
+        ref = "%s:%s" % (clave, l["id"])
+        if any(e["hecho"].get("ref") == ref for e in antes):
+            continue
+        a = l.get("analysis") or {}
+        hecho = {"lead_id": l["id"], "empresa": l["name"], "at": ahora, "tipo": tipo, "quien": quien, "ref": ref, "asunto": "", "texto": "",
+                 "datos": {"provincia": l.get("province"), "ciudad": l.get("city"), "rubro": a.get("rubro") or l.get("types"), "puntaje": l.get("score")}}
+        ev = {"hecho": hecho, "previa": antes[-1]["huella"] if antes else "", "nota": {"texto": nota, "ia": False}}
+        ev["huella"] = _huella(hecho, ev["previa"])
+        filas.append({"kind": "ev:%s" % l["id"], "content": _cerrar(ev), "created_at": ahora})
+    if filas:
+        store.db().insert("pr_reports", filas)
+    return len(filas)
+
+
 def intentar(*a, **k):
     """Anotar nunca puede frenar un envío: si falla, queda avisado y completar() lo agrega después."""
     try:

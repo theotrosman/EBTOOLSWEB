@@ -15,7 +15,9 @@ INTENCION = (
     (re.compile(r"^llam(adas?|e|amos)$"), ("llamada",)),
     (re.compile(r"^interes(ad[oa]s?|a|an)?$"), ("interesa",)),
 )
-VACIAS = set("el la los las un una unos unas de del que q a al y e o u en con por para se le les lo me nos te todos todas quien quienes cuales cliente clientes mando mande mandado".split())
+VACIAS = set("el la los las un una unos unas de del que q a al y e o u en con por para se le les lo me nos te todos todas quien quienes cuales cliente clientes mando mande mandado me te nos mi mis tu tus su sus ya no si hay "
+             "cuanto cuantos cuanta cuantas que cual como donde cuando porque son es fue fueron estan esta tengo tenes tiene tienen mostrame decime buscame dame lista empresa empresas contacto contactos tarjeta tarjetas "
+             "hoy ayer alguien alguno alguna algun primero puedo hago hacer".split())
 
 
 def _plano(t):

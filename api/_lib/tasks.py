@@ -233,6 +233,15 @@ def set_paused(on):
     store.set_kv("cola_pausada", bool(on))
 
 
+def _una_vez():
+    """Arreglos de datos que se hacen una sola vez, después de publicar un cambio."""
+    try:
+        from . import router
+        router.agenda_vieja()
+    except Exception as e:
+        store.log("Pasar Mi agenda a clientes: %s" % str(e)[:150], "error")
+
+
 def _campania(s):
     """Respuestas y campaña. Van antes que las búsquedas: si el tiempo se acaba, que lo que falte sea buscar y no mandar."""
     t0 = time.time()
@@ -268,6 +277,8 @@ def tick(budget_s=40, cron=False):
     s = store.get_settings()
     # tareas trabadas (una función que murió a mitad de camino) vuelven a la cola
     store.update("pr_tasks", [("status", "eq", "procesando"), ("claimed_at", "lt", store.ago_iso(minutes=5))], {"status": "pendiente"})
+    if cron:
+        _una_vez()
     camp = _campania(s) if cron else {}
     done = errors = 0
     failed = set()  # si una tarea falla, no la reintentamos en esta misma pasada (que avancen las demás)

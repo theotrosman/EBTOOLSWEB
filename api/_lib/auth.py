@@ -11,9 +11,9 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import store
-from .config import (CRON_SECRET, PANEL_PIN, PIN_IP_MAX_TRIES, PIN_MAX_TRIES, PIN_WINDOW_H,
-                     SESSION_HOURS, SESSION_SECRET, SUPABASE_SERVICE_KEY)
+from . import http, store
+from .config import (CRON_SECRET, PANEL_ADMIN, PANEL_PIN, PIN_IP_MAX_TRIES, PIN_MAX_TRIES, PIN_WINDOW_H,
+                     SESSION_HOURS, SESSION_SECRET, SUPABASE_PUBLIC_KEY, SUPABASE_SERVICE_KEY, SUPABASE_URL)
 
 
 def _secret():
@@ -41,6 +41,27 @@ def check_token(token):
         return data.get("exp", 0) > time.time()
     except Exception:
         return False
+
+
+_panel = {}
+
+
+def del_panel(token):
+    """¿Es alguien que inició sesión en el panel? Lo confirma Supabase, y además tiene que ser una de las cuentas del panel."""
+    if not token or not PANEL_ADMIN or not SUPABASE_URL or len(token) > 5000:
+        return False
+    k = hashlib.sha256(token.encode()).hexdigest()
+    if _panel.get(k, 0) > time.time():
+        return True
+    try:
+        r = http.get(SUPABASE_URL + "/auth/v1/user", headers={"apikey": SUPABASE_PUBLIC_KEY, "Authorization": "Bearer " + token}, timeout=8)
+        ok = r.status == 200 and str(r.json().get("email") or "").lower() in PANEL_ADMIN
+    except Exception:
+        return False
+    if ok:
+        _panel.clear() if len(_panel) > 50 else None
+        _panel[k] = time.time() + 600
+    return ok
 
 
 def is_cron(headers):

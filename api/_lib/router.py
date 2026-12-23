@@ -8,7 +8,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import ai, auth, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
+from . import ai, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
 from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -799,17 +799,38 @@ def _col_where(col, b, s):
     return w
 
 
-ETAPAS = {"nueva": ["nuevo", "enriquecido", "analizado", "borrador"], "escrita": ["contactado"], "respondio": ["respondio"], "cliente": ["compro"]}
+ETAPAS = {"nueva": ["nuevo", "enriquecido", "analizado", "borrador"], "escrita": ["contactado", "baja"], "respondio": ["respondio"], "cliente": ["compro"]}
 
 
-def _ids_de(w):
+def _ids_de(w, filas=False):
     out = []
     while len(out) < 5000:
-        rows = store.select("pr_leads", w, order="id", desc=True, limit=1000, offset=len(out), cols="id")
-        out += [r["id"] for r in rows]
+        rows = store.select("pr_leads", w, order="id", desc=True, limit=1000, offset=len(out), cols="id,name,score,updated_at,contacted_at,agenda")
+        out += rows
         if len(rows) < 1000:
             break
-    return out
+    return out if filas else [r["id"] for r in out]
+
+
+def _de_etapa(etapa, b, s):
+    """Las de un color, sin las descartadas. Nuevas: las mejores primero. Clientes: por nombre. El resto: lo más reciente arriba."""
+    if etapa == "nueva":
+        rows = [r for w in _nuevas(b, s) for r in _ids_de(w, True)]
+    else:
+        rows = [r for r in _ids_de([("status", "in", ETAPAS[etapa]), ("source", "neq", "Simulador")], True) if r.get("agenda") != "no"]
+    orden = b.get("orden") or {"nueva": "puntaje", "cliente": "nombre"}.get(etapa, "")
+    if orden == "nombre":
+        rows.sort(key=lambda r: leads.slugify(r["name"], 80))
+    elif orden == "puntaje":
+        rows.sort(key=lambda r: -(r.get("score") or 0))
+    else:
+        rows.sort(key=lambda r: r.get("contacted_at") or r.get("updated_at") or "", reverse=True)
+    return [r["id"] for r in rows]
+
+
+def _contar_etapa(e):
+    w = [("status", "in", ETAPAS[e]), ("source", "neq", "Simulador")]
+    return store.count("pr_leads", w) - store.count("pr_leads", w + [("agenda", "eq", "no")])  # aparte: "distinto de no" deja afuera a las que no tienen nada
 
 
 def _nuevas(b, s):
@@ -827,8 +848,7 @@ def _en_toda_la_agenda(b, s):
         por = {i: x for i, x in hallados if x}
         ids = [i for i, _ in hallados if ids is None or i in set(ids)]
     if b.get("etapa") in ETAPAS:
-        base = dict(b, q="", carpeta="")
-        et = [i for w in _nuevas(base, s) for i in _ids_de(w)] if b["etapa"] == "nueva" else _ids_de([("status", "in", ETAPAS[b["etapa"]]), ("source", "neq", "Simulador")])
+        et = _de_etapa(b["etapa"], dict(b, q="", carpeta=""), s)
         ids = et if ids is None else [i for i in ids if i in set(et)]
     return ids, por
 
@@ -873,7 +893,7 @@ def _tablero(col, rows, page, per, total, b, s, por, w=None, todas=False):
     _con_contactos(rows)
     base = dict(b, q="", etapa="", carpeta="")
     n = store.parallel(**{"c_" + c: (lambda c=c: store.count("pr_leads", _col_where(c, base, s))) for c in COLUMNS},
-                       **{"e_" + e: (lambda e=e: store.count("pr_leads", [("status", "in", ETAPAS[e]), ("source", "neq", "Simulador")])) for e in ("escrita", "respondio", "cliente")},
+                       **{"e_" + e: (lambda e=e: _contar_etapa(e)) for e in ("escrita", "respondio", "cliente")},
                        e_nueva=lambda: sum(store.count("pr_leads", x) for x in _nuevas(base, s)))
     return {"columna": col, "todas": todas, "items": rows, "page": page, "per": per, "total": store.count("pr_leads", w) if total is None else total,
             "totales": {c: n["c_" + c] for c in COLUMNS}, "etapas": {e: n["e_" + e] for e in ETAPAS}, "carpetas": carpetas.todas(),
@@ -916,6 +936,8 @@ def a_lead_add(b, s):
                                  "city": (b.get("city") or "").strip(), "province": (b.get("province") or "").strip(),
                                  "address": (b.get("address") or "").strip(), "rubro_fuente": (b.get("rubro") or "").strip()})
     store.update_id("pr_leads", lead["id"], {"agenda": "si", "notes": (b.get("notes") or "").strip() or lead.get("notes")})
+    if b.get("ya_compro") and lead.get("status") != "compro":
+        ya_eran_clientes([lead["id"]])
     if b.get("analizar", True):
         tasks.enqueue("analyze", {"lead_id": lead["id"]})
     return {"lead": lead, "nueva": is_new, "pendientes": tasks.pending_count()}
@@ -929,9 +951,43 @@ def a_contacts_import(b, s):
     if len(rows) > 40:
         raise ApiError(400, "Mandá hasta 40 contactos por tanda.")
     try:
-        return _save_contacts(rows, b.get("analizar"))
+        return _guardar_contactos(rows, b)
     except RuntimeError:  # otra carga guardó alguno en el medio: al reintentar ya figura como existente
-        return _save_contacts(rows, b.get("analizar"))
+        return _guardar_contactos(rows, b)
+
+
+def _guardar_contactos(rows, b):
+    out = _save_contacts(rows, b.get("analizar"))
+    if b.get("ya_compro"):
+        ya_eran_clientes([r["id"] for r in store.select("pr_leads", [("agenda", "eq", "si"), ("source", "eq", "Celular"), ("status", "in", ETAPAS["nueva"])], limit=1000, cols="id")])
+    return out
+
+
+YA_CLIENTE = "Ya era cliente tuyo de antes."
+
+
+def ya_eran_clientes(ids):
+    """Pasa empresas a cliente sin una venta puntual. Cada una lleva su renglón en el registro, escrito de a tandas para que entre en un pedido."""
+    n = 0
+    for i in range(0, len(ids), 100):
+        filas = store.select("pr_leads", [("id", "in", ids[i:i + 100]), ("status", "in", ETAPAS["nueva"] + ["contactado", "respondio"])], limit=100)
+        if filas:
+            registro.anotar_varios(filas, "compra", "vos", "ya-cliente", nota=YA_CLIENTE)
+            store.update("pr_leads", [("id", "in", [f["id"] for f in filas])], {"status": "compro", "agenda": "contactado"})
+            n += len(filas)
+    return n
+
+
+def agenda_vieja():
+    """Una sola vez: "Mi agenda" eran los que ya habían comprado, así que pasan a cliente (negro). Se guarda la lista por si hay que volver atrás."""
+    if store.get_kv("agenda_a_clientes"):
+        return 0
+    ids = [r["id"] for r in store.select("pr_leads", [("agenda", "eq", "si"), ("source", "neq", "Simulador"), ("status", "in", ETAPAS["nueva"])], limit=1000, cols="id")]
+    store.set_kv("agenda_a_clientes", {"at": store.now_iso(), "ids": ids})
+    n = ya_eran_clientes(ids)
+    if n:
+        store.log("Pasé a clientes a los %s que tenías en Mi agenda" % n)
+    return n
 
 
 def _save_contacts(rows, analizar):
@@ -1003,6 +1059,14 @@ def handle(method, query, body, headers, ip):
                 return 401, {"error": "cron no autorizado"}
             return 200, tasks.tick(budget_s=45, cron=True)
         tok = headers.get("authorization", "")[7:] if headers.get("authorization", "").startswith("Bearer ") else ""
+        if a == "preguntar":  # se puede preguntar desde todo el panel; los datos de clientes, solo con el PIN
+            con_pin = auth.check_token(tok)
+            if not con_pin and not auth.del_panel(headers.get("x-panel", "")):
+                return 401, {"error": "Volvé a entrar al panel para preguntar."}
+            try:
+                return 200, ayuda.responder(body, store.get_settings(), con_pin)
+            except ValueError as e:
+                return 400, {"error": str(e)}
         if not auth.check_token(tok):
             return 401, {"error": "Sesión vencida. Ingresá el PIN de nuevo.", "need_pin": True}
         fn = ACTIONS.get(a)

@@ -188,27 +188,26 @@ const S = {
 };
 const prodById = id => S.products.find(p => String(p.id) === String(id));
 
-const NAV = [
-  ['inicio', 'Inicio'], ['whatsapp', 'WhatsApp'], ['agenda', 'Agenda de clientes'], ['buscar', 'Buscar'], ['empresas', 'Empresas'], ['competencia', 'Competencia'],
-  ['mails', 'Mails'], ['registro', 'Registro'], ['simulador', 'Simulador'], ['estadisticas', 'Estadísticas'], ['ajustes', 'Ajustes'],
-];
+// Lo de todos los días a la vista; el resto, en "Más".
+const NAV = [['inicio', 'Inicio'], ['agenda', 'Agenda'], ['whatsapp', 'WhatsApp'], ['mails', 'Mails'], ['buscar', 'Buscar']];
+const NAV_MAS = [['empresas', 'Todas las empresas'], ['competencia', 'Competencia'], ['registro', 'Registro'], ['estadisticas', 'Estadísticas'], ['simulador', 'Simulador'], ['ajustes', 'Ajustes']];
 
 root.innerHTML = `
 <div class="pr">
   <header class="pr-top">
-    <div>
-      <div class="pr-brand">Prospección</div>
-      <div class="pr-muted sm">Buscá clientes por rubro, analizalos con IA, mirá la competencia y contactalos.</div>
-    </div>
-    <div class="pr-top-right"><button class="pr-botchip" id="pr-botchip" hidden></button><div class="pr-keys" id="pr-keys"></div><button class="pr-btn ghost sm" id="pr-logout">Salir de prospección</button></div>
+    <nav class="pr-nav" id="pr-nav">${NAV.map(([k, l]) => `<button data-v="${k}">${l}<span class="pr-nav-n" data-n="${k}"></span></button>`).join('')}
+      <details class="pr-menu" id="pr-mas"><summary><span id="pr-mas-t">Más</span></summary><div class="pr-menu-p">${NAV_MAS.map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}<hr><button id="pr-logout">Salir de Prospección</button></div></details></nav>
+    <div class="pr-queue" id="pr-queue" hidden><i class="pr-spin"></i><span id="pr-queue-txt"></span><button class="pr-wa-x" id="pr-queue-stop">Pausar</button><div class="pr-load-bar sm"><i id="pr-queue-bar"></i></div></div>
+    <div class="pr-keys" id="pr-keys"></div>
   </header>
-  <nav class="pr-nav" id="pr-nav">${NAV.map(([k, l]) => `<button data-v="${k}">${l}<span class="pr-nav-n" data-n="${k}"></span></button>`).join('')}</nav>
-  <div class="pr-queue" id="pr-queue" hidden><div class="pr-spin"></div><div class="pr-queue-m"><span id="pr-queue-txt">Procesando…</span><div class="pr-load-bar sm"><i id="pr-queue-bar"></i></div></div><button class="pr-btn ghost sm" id="pr-queue-stop">Pausar</button></div>
   <main id="pr-view" class="pr-view"></main>
   <div id="pr-toasts" class="pr-toasts"></div>
   <div class="pr-topbar" id="pr-topbar" hidden><i></i></div>
   <div class="pr-work" id="pr-work" hidden><i class="pr-spin"></i><div><b id="pr-work-l" role="status"></b><small id="pr-work-s"></small></div></div>
 </div>`;
+// los menús se cierran al elegir, al tocar afuera o con Escape
+document.addEventListener('click', e => $$('details.pr-menu[open]').forEach(m => { if (!m.contains(e.target) || (e.target.closest && e.target.closest('.pr-menu-p button'))) m.removeAttribute('open'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.pr-menu[open]').forEach(m => { m.removeAttribute('open'); m.querySelector('summary').focus(); }); });
 $('.pr').addEventListener('click', e => { W.btn = e.target.closest('.pr-btn'); W.t = performance.now(); }, true);
 $('#pr-logout').addEventListener('click', () => logout(false));
 $('#pr-nav').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
@@ -216,6 +215,8 @@ $('#pr-nav').addEventListener('click', e => { const b = e.target.closest('button
 function go(v) {
   S.view = v;
   $$('#pr-nav button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  const mas = NAV_MAS.find(x => x[0] === v);
+  $('#pr-mas-t').textContent = mas ? mas[1] : 'Más'; $('#pr-mas').classList.toggle('active', !!mas);
   $('#pr-view').innerHTML = v === 'agenda' ? `<div class="pr-bcards">${skel('cards')}</div>` : skel(['empresas', 'mails', 'competencia'].includes(v) ? 'rows' : 'blocks');
   rerender(v);
 }
@@ -237,9 +238,9 @@ function guiar(v) {
     ],
     agenda: [
       { t: 'Tocá una tarjeta para darla vuelta: atrás está lo último que pasó y qué conviene hacer.', ver: '.pr-bcard [data-flip]' },
-      { t: 'Para guardar una tarjeta en una carpeta, arrastrala hasta ahí. O tocá "Guardar en carpeta", abajo de la tarjeta.', ver: '#ag-cps' },
+      { t: 'Para guardar una tarjeta en una carpeta, arrastrala hasta ahí. O dala vuelta y tocá Carpeta.', ver: '#ag-rail [data-cp-nueva]' },
       { t: 'El buscador también lee las notas. Probá escribir: compró embutidora.', ver: '#ag-q' },
-      { t: 'Cuando vendas algo, abrí la tarjeta y tocá Me compró. Se pone negra y queda anotado qué se llevó.', ver: '.pr-ley [data-etapa=cliente]' },
+      { t: 'Cuando vendas algo, abrí la tarjeta y tocá Me compró. Se pone negra y queda anotado qué se llevó.', ver: '#ag-rail [data-etapa=cliente]' },
     ],
     buscar: [
       { t: 'Yo busco solo todos los días. Usá esta pantalla si querés un tipo de cliente en especial.' },
@@ -267,6 +268,7 @@ function guiar(v) {
   };
   document.dispatchEvent(new CustomEvent('guia', { detail: { vista: 'pr-' + v, consejos: (X[v] || []).filter(Boolean) } }));
 }
+document.addEventListener('guia-abrir', e => { if (root.isConnected) openLead(e.detail); });  // el bot nombró a alguien y lo tocaron
 /** Vuelve a dibujar una sección, solo si es la que está en pantalla. */
 function rerender(v) {
   if (S.view !== v) return;
@@ -282,14 +284,10 @@ async function refreshStatus() {
   const nav = S.nav;
   S.status = await api('status', {}, true);
   const k = S.status.keys;
-  const chip = (ok, label, tip) => `<span class="pr-key ${ok ? 'ok' : 'no'}" title="${esc(tip)}">${ok ? '●' : '○'} ${label}</span>`;
-  $('#pr-keys').innerHTML = chip(k.groq, 'IA Groq', k.groq ? 'Conectada' : 'Falta GROQ_API_KEY') +
-    chip(k.google, 'Google Maps', k.google ? 'Conectado' + (S.status.busquedas_gratis != null ? `: quedan ${fmtN(S.status.busquedas_gratis)} búsquedas gratis` : '') : 'Falta SERPER_API_KEY (OpenStreetMap igual funciona)') +
-    (S.status.features.mail ? chip(k.smtp, 'Mail', k.smtp ? 'Conectado: ' + S.status.smtp_user : 'Sin conectar') : '') +
-    chip(k.supabase, k.supabase ? 'Supabase' : 'Base local', k.supabase ? 'Datos en Supabase' : 'Modo prueba: datos en esta compu');
+  // si todo anda, no hace falta decirlo: solo aparece lo que falta
+  $('#pr-keys').innerHTML = [!k.groq && 'Falta conectar la IA', S.status.features.mail && !k.smtp && 'Falta conectar el mail'].filter(Boolean).map(t => `<button class="pr-key no" data-go2="ajustes">${t}</button>`).join('');
   const n = (key, v) => { const el = $(`[data-n="${key}"]`); if (el) el.textContent = v ? v : ''; };
-  n('mails', S.status.emails.borrador + S.status.emails.aprobado);
-  n('competencia', S.status.tipos.competidor);
+  n('mails', botAprueba(S.status) ? 0 : S.status.emails.borrador);  // solo si te esperan a vos
   n('whatsapp', S.status.whatsapp);
   if (!Q.running) { if (S.status.pausada && S.status.pendientes) drawPaused(S.status.pendientes); else if (S.status.pendientes) runQueue(); }
   await still(nav);
@@ -317,20 +315,20 @@ async function runQueue() {
   btn.disabled = false; btn.textContent = 'Pausar';
   const pct = v => { $('#pr-queue-bar').style.width = Math.max(4, v) + '%'; };
   let done = 0;
-  $('#pr-queue-txt').textContent = 'Buscando y analizando empresas…'; pct(0);
+  $('#pr-queue-txt').textContent = 'Analizando empresas'; pct(0);
   while (!Q.stop) {
     let r;
     try { r = await call('tick', { budget: 8 }); } catch (e) { $('#pr-queue-txt').textContent = 'Error: ' + e.message; await new Promise(x => setTimeout(x, 4000)); break; }
     done += r.hechas || 0;
     if (['empresas', 'inicio', 'buscar', 'agenda'].includes(S.view) && r.hechas) softRefresh();
     if (r.pausada) { drawPaused(r.pendientes); break; }
-    if (!Q.pausing) $('#pr-queue-txt').textContent = r.ia_descansa ? 'La IA llegó a su límite: sigue sola en unos minutos' : r.pendientes ? `Buscando y analizando empresas: ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : (done ? '¡Listo! Terminó de buscar y analizar' : 'No queda nada pendiente');
+    if (!Q.pausing) $('#pr-queue-txt').textContent = r.ia_descansa ? 'La IA sigue sola en unos minutos' : r.pendientes ? `Analizando ${fmtN(done)} de ${fmtN(done + r.pendientes)}` : 'Listo';
     pct(r.pendientes ? done / (done + r.pendientes) * 100 : 100); bar.classList.toggle('ok', !r.pendientes);
     if (!r.pendientes) break;
     if (!r.hechas && !Q.stop) await new Promise(x => setTimeout(x, r.ia_descansa ? 60000 : 3000));  // nada avanzó (cupo de IA u otra pestaña trabajando): no insistir sin parar
   }
   Q.running = false;
-  setTimeout(() => { if (!Q.running && !Q.paused) bar.hidden = true; }, 2500);
+  setTimeout(() => { if (!Q.running && !Q.paused) bar.hidden = true; }, 1000);
   refreshStatus().catch(() => {});
 }
 $('#pr-queue-stop').addEventListener('click', async e => {
@@ -344,7 +342,7 @@ $('#pr-queue-stop').addEventListener('click', async e => {
   finally { Q.pausing = false; }
 });
 let softTimer = null;
-function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (S.view === 'empresas') renderLeads(); else if (S.view === 'inicio') rerender('inicio'); else if (S.view === 'agenda') loadBoard(); }, 600); }
+function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(() => { if (S.view === 'empresas') renderLeads(); else if (S.view === 'inicio') rerender('inicio'); else if (S.view === 'agenda') loadBoard(false, true); }, 600); }
 
 // ================================================================ VISTAS
 const VIEWS = {};
@@ -357,7 +355,7 @@ VIEWS.inicio = async () => {
   const total = Object.values(c).reduce((a, b) => a + b, 0);
   $('#pr-view').innerHTML = `
     ${st.features.mail ? heroHTML() : ''}
-    <div class="pr-kpis">
+    ${st.features.mail ? '' : `<div class="pr-kpis">
       ${kpi('Empresas encontradas', total, `${fmtN(c.nuevo + c.enriquecido)} sin analizar`, 'empresas')}
       ${kpi('Clientes potenciales', t.cliente, 'según la IA', 'empresas')}
       ${kpi('Competidores', t.competidor, 'detectados', 'competencia')}
@@ -365,32 +363,13 @@ VIEWS.inicio = async () => {
         : kpi('Mails para revisar', e.borrador, `${fmtN(e.aprobado)} aprobados`, 'mails')}
       ${kpi('Enviados hoy', st.enviados_hoy, `${fmtN(e.enviado)} en total`, 'estadisticas')}
       ${kpi('Respondieron', c.respondio, `${fmtN(c.baja)} pidieron baja`, 'estadisticas')}
-    </div>
-    <div>
-      <div class="pr-card">
-        <h3>Cómo se usa</h3>
-        <ol class="pr-steps">
-          <li><b>Buscar:</b> escribís qué tipo de cliente querés (ej. "mayoristas de insumos para frigoríficos") y la IA arma las búsquedas en Google Maps / OpenStreetMap. También podés importar planillas de Claves, BDAR, Index o Nuevos Negocios.</li>
-          <li><b>Empresas:</b> la IA lee la web de cada una, la clasifica (cliente / competidor), le pone puntaje y elige qué productos de EBTOOLS le sirven.</li>
-          <li><b>Mails:</b> generás los mails personalizados (con fotos, links y botón de WhatsApp), los revisás y los aprobás.</li>
-          <li><b>Estadísticas:</b> ves quién abrió los links, qué productos miró y quién consultó por WhatsApp.</li>
-        </ol>
-        <div class="pr-row"><button class="pr-btn" data-go="buscar">Empezar una búsqueda</button><button class="pr-btn ghost" data-go="simulador">Probar la IA en el simulador</button></div>
-      </div>
-    </div>
-    <div class="pr-card"><h3>Catálogo conectado</h3><p class="pr-p">${fmtN(st.productos)} productos leídos directo de la base de EBTOOLS (los mismos de la web, siempre actualizados).</p></div>`;
+    </div>`}`;
   if (st.features.mail) { if (CAMP.d) drawHero(); else loadCamp(); }
   loadWA();
   $$('#pr-view [data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
 };
 
-// ---------------------------------------------------------------- Agenda de clientes (tarjetero)
-const COLS = [
-  ['sugeridos', 'Sugeridos', 'La IA los eligió para vos', '#F47B20'],
-  ['agenda', 'Mi agenda', 'Los que guardaste', '#2E86DE'],
-  ['contactado', 'Contactados', 'Ya les escribiste o llamaste', '#27AE60'],
-  ['descartado', 'Descartados', 'No van', '#9a9a9a'],
-];
+// ---------------------------------------------------------------- Agenda
 const PALETTE = ['#F47B20', '#2E86DE', '#27AE60', '#8E44AD', '#E74C3C', '#16A085', '#D35400', '#2C3E50', '#C0392B', '#1ABC9C'];
 const hashColor = t => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
 const initials = n => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(w => w.length > 2 || /^\d/.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
@@ -439,7 +418,7 @@ function tildesHTML(l) {
   const c = l.contactos || {}, t = (cls, txt, x, ico) => `<span class="pr-td ${cls}" title="${txt}: ${fmtDate(x.at)}${x.n > 1 ? `, ${x.n} veces` : ''}">${ico || ''}${txt} <time>${cuandoFue(x.at)}</time></span>`;
   const xs = Object.entries(CANALES).filter(([k]) => c[k]).map(([k, txt]) => t('ok', txt, c[k], TILDE));
   if (c.respuesta) xs.push(t('ellos', 'Respondió', c.respuesta));
-  if (c.compra) xs.push(t('compra', 'Compró', c.compra, TILDE));
+  if (c.compra && c.compra.que) xs.push(t('compra', 'Compró', c.compra, TILDE));
   if (c.web) xs.push(t('', 'Entró a la web', c.web));
   if (c.rebote) xs.push(t('mal', 'El mail rebotó', c.rebote));
   if (c.baja) xs.push(t('mal', 'Pidió la baja', c.baja));
@@ -457,7 +436,7 @@ const notasHTML = l => `<div class="pr-notas" data-notas="${l.id}">
 /** Después de cualquier cambio: que la lista de WhatsApp, la Agenda, la ficha y los contadores digan lo mismo. */
 function sincronizar(id, contactos, status) {
   const l = findLead(id);
-  if (l) { l.contactos = contactos; if (status) l.status = status; if (S.view === 'agenda') { if (AG.data) loadTotales(); drawBoard(); } }
+  if (l) { l.contactos = contactos; if (status) l.status = status; if (S.view === 'agenda') { drawBoard(); if (AG.data) loadTotales(); } }
   $$(`[data-ficha="${id}"]`).forEach(el => el.dispatchEvent(new CustomEvent('cambio')));
   loadWA(); refreshStatus().catch(() => {});
 }
@@ -486,7 +465,7 @@ function elegirCarpeta(l) {
       const r = await api('carpeta_meter', Object.assign({ id: l.id }, b), true);
       AG.cps = r.carpetas; l.carpeta = r.carpeta; const o = findLead(l.id); if (o) o.carpeta = r.carpeta;
       m.close(); toast(r.carpeta ? `Guardada en ${r.carpetas.find(c => c.id === r.carpeta).nombre}` : 'Sacada de la carpeta');
-      if (S.view === 'agenda') { drawCarpetas(); AG.carpeta ? loadBoard() : drawBoard(); }
+      if (S.view === 'agenda') { drawRail(); AG.carpeta ? loadBoard() : drawBoard(); }
       $$(`[data-cp-de="${l.id}"]`).forEach(x => { x.outerHTML = carpetaChip(l); });
     } catch (_) { el.disabled = false; }
   };
@@ -507,33 +486,35 @@ function nombrarCarpeta(c) {
     ${c || !sug.length ? '' : `<p class="pr-muted sm">O tocá una de estas:</p><div class="pr-row wrap">${sug.map(n => `<button class="pr-btn ghost sm" data-s="${n}">${n}</button>`).join('')}</div>`}`);
   const ok = async n => {
     if (!n.trim()) return $('#cp-n', m.el).focus();
-    try { const r = await api('carpeta_guardar', { id: c && c.id, nombre: n }); AG.cps = r.carpetas; m.close(); toast(c ? 'Nombre cambiado' : 'Carpeta creada. Ahora arrastrale tarjetas'); drawCarpetas(); drawModo(); } catch (_) { /* api ya avisó */ }
+    try { const r = await api('carpeta_guardar', { id: c && c.id, nombre: n }); AG.cps = r.carpetas; m.close(); toast(c ? 'Nombre cambiado' : 'Carpeta creada. Ahora arrastrale tarjetas'); drawRail(); drawModo(); } catch (_) { /* api ya avisó */ }
   };
   $('#cp-f', m.el).addEventListener('submit', e => { e.preventDefault(); ok($('#cp-n', m.el).value); });
   $$('[data-s]', m.el).forEach(b => b.addEventListener('click', () => ok(b.dataset.s)));
   $('#cp-n', m.el).focus();
 }
-function drawCarpetas() {
-  const el = $('#ag-cps'); if (!el) return;
-  el.innerHTML = AG.cps.map(c => `<button class="pr-cp${AG.carpeta === c.id ? ' on' : ''}" data-cp="${c.id}" style="--cc:${c.color}"><b>${esc(c.nombre)}</b><span>${plural(c.n, 'tarjeta')}</span></button>`).join('')
-    + `<button class="pr-cp nueva" data-cp-nueva><b>+ Carpeta nueva</b><span>${AG.cps.length ? 'Para ordenar tus tarjetas' : 'Juntá tarjetas, como en un cajón'}</span></button>`;
+/** Qué estás viendo: un color, una carpeta o las descartadas. Una cosa por vez. */
+function verAgenda(v, sinCargar) {
+  AG.etapa = v.etapa || ''; AG.carpeta = v.carpeta || ''; AG.col = v.col || 'sugeridos'; AG.f.q = ''; AG.page = 1; AG.open = null; AG.vuelta.clear();
+  if ($('#ag-q')) $('#ag-q').value = '';
+  if (!sinCargar) { drawRail(); drawModo(); loadBoard(true); }
 }
-/** Cuando no estás viendo una pestaña sino una carpeta, un color o una búsqueda: qué es y cómo se vuelve. */
+/** La columna de la derecha: explica los colores, muestra las carpetas y es también el menú. */
+function drawRail() {
+  const el = $('#ag-rail'), d = AG.data || {}, n = d.etapas || {}, q = AG.f.q.trim(); if (!el) return;
+  const it = (attr, cls, ico, t, sub, num, on) => `<button class="pr-ri ${cls}${on && !q ? ' on' : ''}" ${attr} aria-pressed="${!!(on && !q)}">${ico}<span><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span><em>${num == null ? '' : fmtN(num)}</em></button>`;
+  el.innerHTML = `<h3>Qué significa cada color</h3>
+    ${Object.entries(ETAPAS).map(([k, [t, , sub]]) => it(`data-etapa="${k}"`, 'et-' + k, '<i class="pr-ri-c"></i>', t, sub, n[k], AG.etapa === k)).join('')}
+    <h3>Carpetas</h3>
+    ${AG.cps.map(c => it(`data-cp="${c.id}" style="--cc:${c.color}"`, 'cp', FOLDER, esc(c.nombre), '', c.n, AG.carpeta === c.id)).join('')}
+    <button class="pr-ri mas" data-cp-nueva><i>+</i><span><b>Carpeta nueva</b>${AG.cps.length ? '' : '<small>Para agrupar las tarjetas que quieras</small>'}</span></button>
+    ${it('data-col="descartado"', 'desc', '', 'Descartadas', '', (d.totales || {}).descartado, !AG.etapa && !AG.carpeta && AG.col === 'descartado')}`;
+}
 function drawModo() {
-  const el = $('#ag-modo'), d = AG.data; if (!el) return;
-  const c = AG.cps.find(x => x.id === AG.carpeta), q = AG.f.q.trim(), en = !!(c || q || AG.etapa);
-  $$('.pr-ag-tab', $('#ag-tabs')).forEach(t => t.classList.toggle('active', !en && t.dataset.col === AG.col));
-  $$('.pr-ley-i').forEach(b => b.setAttribute('aria-pressed', b.dataset.etapa === AG.etapa));
-  if ($('#ag-ej')) $('#ag-ej').hidden = !!q;
-  el.innerHTML = !en ? '' : `<div class="pr-modo" ${c ? `style="--cc:${c.color}"` : ''}>${c ? FOLDER : ''}<div><b>${c ? esc(c.nombre) : AG.etapa ? ETAPAS[AG.etapa][0] + 's: ' + ETAPAS[AG.etapa][3] : `Buscaste “${esc(q)}”`}</b>
-      <span>${d ? plural(d.total, 'tarjeta') : ''}${(c || AG.etapa) && q ? ` con “${esc(q)}”` : ''}${c ? '' : ', en toda la agenda'}</span></div>
-    <span class="pr-row wrap" style="margin:0 0 0 auto">${c ? '<button class="pr-btn ghost sm" data-cp-nombre>Cambiar nombre</button><button class="pr-btn ghost sm" data-cp-borrar>Borrar carpeta</button>' : ''}<button class="pr-btn sm" data-modo-fin>Ver todas</button></span></div>`;
+  const el = $('#ag-modo'), d = AG.data, c = AG.cps.find(x => x.id === AG.carpeta), q = AG.f.q.trim(); if (!el) return;
+  el.innerHTML = `<h2>${q ? `Resultados de “${esc(q)}”` : c ? esc(c.nombre) : AG.etapa ? ETAPAS[AG.etapa][0] : 'Descartadas'}</h2>${d ? `<span>${plural(d.total, 'tarjeta')}</span>` : ''}
+    ${c && !q ? '<details class="pr-menu"><summary>Opciones</summary><div class="pr-menu-p"><button data-cp-nombre>Cambiar nombre</button><button data-cp-borrar>Borrar carpeta</button></div></details>' : ''}`;
 }
-function drawConteos(d) {
-  for (const [k] of COLS) { const n = $(`[data-cn="${k}"]`); if (n) n.textContent = fmtN(d.totales[k]); }
-  for (const k in ETAPAS) { const n = $(`[data-en="${k}"]`); if (n) n.textContent = fmtN((d.etapas || {})[k]); }
-}
-async function loadTotales() { try { const d = await api('board', { columna: AG.col, per: 6 }, true); if (AG.data) { Object.assign(AG.data, { totales: d.totales, etapas: d.etapas }); drawConteos(d); } } catch (_) { /* se corrige al recargar */ } }
+async function loadTotales() { try { const d = await api('board', { columna: AG.col, per: 6 }, true); if (AG.data) { Object.assign(AG.data, { totales: d.totales, etapas: d.etapas }); drawRail(); } } catch (_) { /* se corrige al recargar */ } }
 document.addEventListener('click', async e => {
   if (!e.target.closest || !root.contains(e.target)) return;
   const cp = e.target.closest('[data-compro]'), cde = e.target.closest('[data-cp-de]'), an = e.target.closest('[data-anular]');
@@ -569,10 +550,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ma
 
 /** En qué punto está cada contacto. El color de la tarjeta sale de acá y de ningún otro lado. */
 const ETAPAS = {
-  nueva: ['Verde', 'Nueva', 'Todavía nadie le escribió.', 'nuevas'],
-  escrita: ['Plateada', 'Ya le escribimos', 'Falta que conteste.', 'ya les escribimos'],
-  respondio: ['Dorada', 'Respondió', 'Contestó. Ahora seguís vos.', 'respondieron'],
-  cliente: ['Negra', 'Cliente', 'Ya te compró.', 'clientes'],
+  nueva: ['Nuevas', 'Nueva', 'Nadie les escribió'],
+  escrita: ['Ya les escribimos', 'Ya le escribimos', 'Falta que contesten'],
+  respondio: ['Respondieron', 'Respondió', 'Te toca seguir a vos'],
+  cliente: ['Clientes', 'Cliente', 'Ya te compraron'],
 };
 const etapaDe = l => l.status === 'compro' ? 'cliente' : l.status === 'respondio' ? 'respondio' : ['contactado', 'baja'].includes(l.status) ? 'escrita' : 'nueva';
 /** Lo próximo que hay que hacer: lo que dejaste anotado o, si no, lo que corresponde a su etapa. */
@@ -597,24 +578,25 @@ function cardHTML(l, open) {
   const a = l.analysis || {}, c = contactLinks(l), et = etapaDe(l), k = l.contactos || {}, u = k.ultimo;
   const btn = (i, href, label, cls) => href ? `<a class="pr-cbtn ${cls || ''}" href="${esc(href)}" target="_blank" rel="noopener" title="${label}">${ICON[i]}<span>${label}</span></a>` : '';
   const foto = l.foto ? `<img src="${esc(l.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
-  const que = k.compra ? ['Compró', k.compra.que] : l.ofrecer ? ['Ofrecerle', l.ofrecer.name] : l.source === 'Celular' ? ['Contacto', 'De tu celular'] : null;
+  const que = k.compra && k.compra.que ? ['Compró', k.compra.que] : l.ofrecer ? ['Ofrecerle', l.ofrecer.name] : null, deAntes = u && u.tipo === 'compra' && !(k.compra || {}).que;
+  const pie = tildesHTML(l) + (l.carpeta && !AG.carpeta ? carpetaChip(l) : '');
   return `<article class="pr-bcard et-${et}${l.destacado ? ' star' : ''}${open ? ' open' : ''}" draggable="true" data-id="${l.id}">
     <div class="pr-cc-w${AG.vuelta.has(String(l.id)) ? ' vuelta' : ''}" data-flip="${l.id}" role="button" tabindex="0" aria-label="${esc(l.name)}. ${ETAPAS[et][1]}. Dar vuelta la tarjeta"><div class="pr-cc-g">
       <div class="pr-cc f">
         <div class="pr-cc-top"><div class="pr-cc-id"><div class="pr-cc-name">${esc(l.name)}</div><div class="pr-cc-rubro">${esc([a.rubro || l.types, l.city || l.province].filter(Boolean).join(' · '))}</div></div>
-          <span class="pr-cc-right">${l.score != null ? `<span class="pr-cc-score" title="Puntaje: qué tan buen cliente parece">${l.score}</span>` : ''}
+          <span class="pr-cc-right">${l.score != null && et !== 'cliente' ? `<span class="pr-cc-score" title="Puntaje: qué tan buen cliente parece">${l.score}</span>` : ''}
             <button class="pr-star" data-star="${l.id}" title="${l.destacado ? 'Quitar de destacadas' : 'Destacar'}" aria-pressed="${!!l.destacado}">${ICON.star}</button></span></div>
         <div class="pr-cc-mid">${l.ofrecer && l.ofrecer.img ? `<span class="pr-cc-prod"><img src="${esc(l.ofrecer.img)}" alt="" loading="lazy"></span>` : `<span class="pr-cc-photo" style="background:${hashColor(l.name)}"><b>${esc(initials(l.name))}</b>${foto}</span>`}
           ${que ? `<span class="pr-cc-of"><small>${que[0]}</small>${esc(que[1])}</span>` : ''}</div>
         <div class="pr-cc-phone">${l.phone ? `<a href="${esc(c.tel)}">${esc(l.phone)}</a>` : '<span class="pr-cc-none">sin teléfono</span>'}</div>
-        <div class="pr-cc-foot"><span class="pr-cc-line">${ICON.mail}${l.email ? `<a href="${esc(c.mail)}">${esc(l.email)}</a>` : '<span class="pr-cc-none">sin mail</span>'}</span><span class="pr-cc-et">${ETAPAS[et][1]}</span></div>
+        ${l.email || !AG.etapa ? `<div class="pr-cc-foot">${l.email ? `<span class="pr-cc-line">${ICON.mail}<a href="${esc(c.mail)}">${esc(l.email)}</a></span>` : '<span></span>'}${AG.etapa ? '' : `<span class="pr-cc-et">${ETAPAS[et][1]}</span>`}</div>` : ''}
       </div>
       <div class="pr-cc b"><i class="pr-cc-banda"></i><div class="pr-cc-bc">
-        <div class="pr-cc-firma">${u ? `<small>${cuandoFue(u.at)} · ${(HECHO[u.tipo] || [''])[0]}</small>${esc(sinCompro(u.texto))}` : `<small>Todavía sin contacto</small>${esc(a.nota || a.por_que || 'Tocá "Ver todo" para agregarle una nota.')}`}</div>
+        <div class="pr-cc-firma">${deAntes ? '<small>Cliente de antes</small>Todavía no anotaste qué te compró.' : u ? `<small>${cuandoFue(u.at)} · ${(HECHO[u.tipo] || [''])[0]}</small>${esc(sinCompro(u.texto))}` : `<small>Todavía sin contacto</small>${esc(a.nota || a.por_que || 'Tocá "Ver todo" para agregarle una nota.')}`}</div>
         <div class="pr-cc-sig"><b>Qué sigue:</b> ${esc(sigueDe(l))}</div>
-        <div class="pr-cc-bt">${c.wa ? `<a class="pr-cbtn wa" data-wa-dorso href="${esc(c.wa)}" target="_blank" rel="noopener">${ICON.wa}<span>WhatsApp</span></a>` : ''}<button class="pr-cbtn" data-toggle="${l.id}">${open ? 'Cerrar' : 'Ver todo'}</button></div></div></div>
+        <div class="pr-cc-bt">${c.wa ? `<a class="pr-cbtn wa" data-wa-dorso href="${esc(c.wa)}" target="_blank" rel="noopener">${ICON.wa}<span>WhatsApp</span></a>` : ''}<button class="pr-cbtn" data-cp-de="${l.id}">Carpeta</button><button class="pr-cbtn" data-toggle="${l.id}">${open ? 'Cerrar' : 'Ver todo'}</button></div></div></div>
     </div></div>
-    ${open ? '' : `${l.coincide ? `<p class="pr-coin"><b>${l.coincide.tipo === 'fija' ? 'Nota fija' : `${(HECHO[l.coincide.tipo] || [''])[0]} · ${cuandoFue(l.coincide.at)}`}</b> ${esc(sinCompro(l.coincide.texto))}</p>` : ''}<div class="pr-bcard-pie">${tildesHTML(l)}${carpetaChip(l)}</div>`}
+    ${open ? '' : `${l.coincide ? `<p class="pr-coin"><b>${l.coincide.tipo === 'fija' ? 'Nota fija' : `${(HECHO[l.coincide.tipo] || [''])[0]} · ${cuandoFue(l.coincide.at)}`}</b> ${esc(sinCompro(l.coincide.texto))}</p>` : ''}${pie ? `<div class="pr-bcard-pie">${pie}</div>` : ''}`}
     ${open ? `<div class="pr-bcard-more"><div class="pr-row between" style="margin:0 0 12px"><div class="pr-bcard-pie">${tildesHTML(l)}${carpetaChip(l)}</div><button class="pr-btn ghost sm" data-toggle="${l.id}">Cerrar</button></div>
       <div class="pr-bcard-actions">${btn('wa', c.wa, 'WhatsApp', 'wa')}${c.wa ? tildeWA(l.id, (l.contactos || {}).whatsapp) : ''}${btn('tel', c.tel, 'Llamar')}${l.email ? `<button class="pr-cbtn" data-mailai="${l.id}">${ICON.mail}<span>Mail con IA</span></button>` : ''}${btn('maps', c.maps, 'Maps')}${btn('web', c.web, 'Web')}<button class="pr-cbtn compro" data-compro="${l.id}">${TILDE}<span>Me compró</span></button></div>
       <div class="pr-bcard-grid">
@@ -632,84 +614,76 @@ function cardHTML(l, open) {
       ${notasHTML(l)}
       <div class="pr-row wrap">
         <button class="pr-btn ghost sm" data-anotar="${l.id}">Anotar una llamada o visita</button>
-        <span class="pr-muted sm" style="margin-left:auto">Mover a:</span>
-        ${COLS.filter(([k]) => k !== AG.col).map(([k, label]) => `<button class="pr-btn ghost sm" data-move="${k}" data-mid="${l.id}">${label}</button>`).join('')}
         <button class="pr-btn ghost sm" data-full="${l.id}">Ficha completa</button>
+        <button class="pr-wa-x" style="margin-left:auto" data-move="${l.agenda === 'no' ? (et === 'nueva' ? 'sugeridos' : 'contactado') : 'descartado'}" data-mid="${l.id}">${l.agenda === 'no' ? 'Recuperar' : 'Descartar'}</button>
       </div>
     </div>` : ''}
   </article>`;
 }
 
 const AG = { f: { q: '', province: '', rubro: '', producto: '', min_score: '', con_mail: false, con_tel: false, destacadas: false, orden: '' },
-  col: 'sugeridos', page: 1, data: null, open: null, etapa: '', carpeta: '', cps: [], vuelta: new Set() };
+  col: 'sugeridos', page: 1, data: null, open: null, etapa: 'nueva', carpeta: '', cps: [], vuelta: new Set() };
 
 VIEWS.agenda = async () => {
   const st = S.status || await refreshStatus();
   await loadProducts();
   const f = AG.f;
-  const more = f.rubro || f.producto || f.min_score || f.con_mail || f.con_tel || f.orden;
-  $('#pr-view').innerHTML = `
-    <div class="pr-ag-head">
-      <div><h2>Agenda de clientes</h2><div class="pr-muted sm" id="ag-sub">Tocá una tarjeta para darla vuelta. Para guardarla, arrastrala a una carpeta.</div></div>
-      <div class="pr-row wrap" style="margin:0"><button class="pr-btn ghost sm" id="ag-harvest">Buscar sugeridos ahora</button><button class="pr-btn ghost sm" id="ag-phone">Traer del celular</button><button class="pr-btn sm" id="ag-add">+ Agregar cliente</button></div>
+  const activos = () => ['province', 'rubro', 'producto', 'min_score', 'orden', 'con_mail', 'con_tel', 'destacadas'].filter(k => f[k]).length;
+  $('#pr-view').innerHTML = `<div class="pr-ag"><div class="pr-ag-main">
+    <div class="pr-ag-bar">
+      <input class="pr-in" id="ag-q" type="search" aria-label="Buscar en la agenda" placeholder="Buscar un nombre, una ciudad o una nota. Ej.: compró embutidora" value="${esc(f.q)}">
+      <button class="pr-btn ghost" id="ag-more-btn" aria-expanded="false">Filtros<span id="ag-fn"></span></button>
+      <details class="pr-menu"><summary class="pr-btn">Agregar</summary><div class="pr-menu-p"><button id="ag-add">Escribir los datos</button><button id="ag-phone">Traer del celular</button><button id="ag-harvest">Que el bot busque más</button></div></details>
     </div>
-    <div class="pr-ag-tabs" id="ag-tabs">${COLS.map(([k, label, sub, col]) => `
-      <button class="pr-ag-tab${AG.col === k ? ' active' : ''}" data-col="${k}" style="--cc:${col}"><b>${label}</b><span class="pr-ag-tab-n" data-cn="${k}">…</span><small>${sub}</small></button>`).join('')}</div>
-    <div class="pr-cps" id="ag-cps" aria-label="Carpetas"></div>
-    <div class="pr-ag-filters">
-      <input class="pr-in" id="ag-q" type="search" placeholder="Buscar un nombre, una ciudad o algo que anotaste…" value="${esc(f.q)}">
-      <select class="pr-in" id="ag-prov"><option value="">Todas las provincias</option>${st.provincias.map(p => `<option ${f.province === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
-      <label class="pr-check"><input type="checkbox" id="ag-star" ${f.destacadas ? 'checked' : ''}> ★ Destacadas</label>
-      <button class="pr-btn ghost sm" id="ag-more-btn">${more ? 'Menos filtros' : 'Más filtros'}</button>
-      <div class="pr-ag-more" id="ag-more" ${more ? '' : 'hidden'}>
-        <input class="pr-in" id="ag-rubro" placeholder="Rubro (ej. frigorífico)" value="${esc(f.rubro)}">
-        <select class="pr-in" id="ag-prod"><option value="">Cualquier producto sugerido</option>${S.products.map(p => `<option value="${p.id}" ${String(f.producto) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-        <select class="pr-in" id="ag-score"><option value="">Cualquier puntaje</option>${[60, 70, 80, 90].map(n => `<option value="${n}" ${String(f.min_score) === String(n) ? 'selected' : ''}>${n}+</option>`).join('')}</select>
-        <select class="pr-in" id="ag-orden"><option value="">Orden: recomendado</option><option value="puntaje" ${f.orden === 'puntaje' ? 'selected' : ''}>Mayor puntaje</option><option value="nombre" ${f.orden === 'nombre' ? 'selected' : ''}>Nombre A-Z</option></select>
-        <label class="pr-check"><input type="checkbox" id="ag-mail" ${f.con_mail ? 'checked' : ''}> Con mail</label>
-        <label class="pr-check"><input type="checkbox" id="ag-tel" ${f.con_tel ? 'checked' : ''}> Con teléfono</label>
-      </div>
-      <div class="pr-ag-ej" id="ag-ej" ${f.q ? 'hidden' : ''}>Por ejemplo: ${['compró embutidora', 'respondieron', 'interesados'].map(x => `<button data-ej="${x}">${x}</button>`).join('')}</div>
+    <div class="pr-ag-more" id="ag-more" hidden>
+      <select class="pr-in" id="ag-prov" aria-label="Provincia"><option value="">Todas las provincias</option>${st.provincias.map(p => `<option ${f.province === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+      <input class="pr-in" id="ag-rubro" aria-label="Rubro" placeholder="Rubro (ej.: frigorífico)" value="${esc(f.rubro)}">
+      <select class="pr-in" id="ag-prod" aria-label="Producto"><option value="">Cualquier producto</option>${S.products.map(p => `<option value="${p.id}" ${String(f.producto) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <select class="pr-in" id="ag-score" aria-label="Puntaje"><option value="">Cualquier puntaje</option>${[60, 70, 80, 90].map(n => `<option value="${n}" ${String(f.min_score) === String(n) ? 'selected' : ''}>${n} o más</option>`).join('')}</select>
+      <select class="pr-in" id="ag-orden" aria-label="Orden"><option value="">Orden recomendado</option><option value="puntaje" ${f.orden === 'puntaje' ? 'selected' : ''}>Mejor puntaje primero</option><option value="nombre" ${f.orden === 'nombre' ? 'selected' : ''}>Por nombre</option></select>
+      <label class="pr-check"><input type="checkbox" id="ag-mail" ${f.con_mail ? 'checked' : ''}> Con mail</label>
+      <label class="pr-check"><input type="checkbox" id="ag-tel" ${f.con_tel ? 'checked' : ''}> Con teléfono</label>
+      <label class="pr-check"><input type="checkbox" id="ag-star" ${f.destacadas ? 'checked' : ''}> Destacadas</label>
+      <button class="pr-wa-x" id="ag-limpiar">Sacar filtros</button>
     </div>
-    <div id="ag-modo"></div>
-    <div class="pr-ag-body">
-      <div><div class="pr-bcards" id="ag-cards">${skel('cards')}</div><div class="pr-pager" id="ag-pager"></div></div>
-      <aside class="pr-ley"><h3>Qué significa cada color</h3>
-        <div class="pr-ley-g">${Object.entries(ETAPAS).map(([k, [col, t, d]]) => `<button class="pr-ley-i et-${k}" data-etapa="${k}" aria-pressed="false"><i class="pr-ley-c"></i><span><b>${col}: ${t.toLowerCase()}</b>${d}</span><em data-en="${k}"></em></button>`).join('')}</div>
-        <p>Tocá un color para ver solo esas.</p>
-        <p><b>El número de la esquina</b> es el puntaje: cuanto más alto, más chances de que te compre.</p></aside>
-    </div>`;
+    <div class="pr-modo" id="ag-modo"></div>
+    <div class="pr-bcards" id="ag-cards">${skel('cards')}</div><div class="pr-pager" id="ag-pager"></div></div>
+    <aside class="pr-rail" id="ag-rail"></aside></div>`;
   let qt;
-  const reload = (delay) => { clearTimeout(qt); AG.page = 1; qt = setTimeout(() => loadBoard(), delay || 0); };
-  $('#ag-q').addEventListener('input', e => { f.q = e.target.value; AG.open = null; reload(350); });
-  $('#ag-ej').addEventListener('click', e => { const b = e.target.closest('[data-ej]'); if (b) { f.q = $('#ag-q').value = b.dataset.ej; reload(); } });
-  $$('.pr-ley-i').forEach(b => b.addEventListener('click', () => { AG.etapa = AG.etapa === b.dataset.etapa ? '' : b.dataset.etapa; AG.carpeta = ''; AG.page = 1; AG.open = null; drawModo(); loadBoard(true); }));
-  $('#ag-cps').addEventListener('click', e => { const c = e.target.closest('[data-cp]'); if (e.target.closest('[data-cp-nueva]')) return nombrarCarpeta(); if (c) { AG.carpeta = AG.carpeta === c.dataset.cp ? '' : c.dataset.cp; AG.etapa = ''; AG.page = 1; AG.open = null; drawCarpetas(); loadBoard(true); } });
-  $('#ag-modo').addEventListener('click', async e => {
-    const c = AG.cps.find(x => x.id === AG.carpeta);
-    if (e.target.closest('[data-modo-fin]')) { AG.carpeta = AG.etapa = f.q = $('#ag-q').value = ''; AG.page = 1; AG.open = null; return loadBoard(true); }
-    if (e.target.closest('[data-cp-nombre]')) return nombrarCarpeta(c);
-    if (e.target.closest('[data-cp-borrar]') && await confirmBox('Borrar carpeta', `Se borra la carpeta <b>${esc(c.nombre)}</b>. Las tarjetas <b>no se borran</b>: quedan en la agenda.`, 'Borrar carpeta', true)) { const r = await api('carpeta_borrar', { id: c.id }); AG.cps = r.carpetas; AG.carpeta = ''; loadBoard(true); }
-  });
+  const cuenta = () => { const n = activos(); $('#ag-fn').textContent = n ? ` (${n})` : ''; };
+  const reload = (delay) => { clearTimeout(qt); cuenta(); AG.page = 1; AG.open = null; qt = setTimeout(() => loadBoard(), delay || 0); };
+  cuenta(); drawRail(); drawModo();
+  $('#ag-q').addEventListener('input', e => { f.q = e.target.value; reload(350); });
   $('#ag-rubro').addEventListener('input', e => { f.rubro = e.target.value; reload(300); });
   [['#ag-prov', 'province'], ['#ag-prod', 'producto'], ['#ag-score', 'min_score'], ['#ag-orden', 'orden']].forEach(([sel, k]) => $(sel).addEventListener('change', e => { f[k] = e.target.value; reload(); }));
   [['#ag-mail', 'con_mail'], ['#ag-tel', 'con_tel'], ['#ag-star', 'destacadas']].forEach(([sel, k]) => $(sel).addEventListener('change', e => { f[k] = e.target.checked; reload(); }));
-  $('#ag-more-btn').addEventListener('click', e => { const m = $('#ag-more'); m.hidden = !m.hidden; e.target.textContent = m.hidden ? 'Más filtros' : 'Menos filtros'; });
+  $('#ag-more-btn').addEventListener('click', e => { const m = $('#ag-more'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', !m.hidden); });
+  $('#ag-limpiar').addEventListener('click', () => { Object.assign(f, { province: '', rubro: '', producto: '', min_score: '', orden: '', con_mail: false, con_tel: false, destacadas: false }); $$('#ag-more select, #ag-more input').forEach(x => { x.type === 'checkbox' ? x.checked = false : x.value = ''; }); reload(); });
   $('#ag-add').addEventListener('click', () => addClientModal(st));
   $('#ag-phone').addEventListener('click', phoneContacts);
-  $('#ag-harvest').addEventListener('click', async e => {
-    e.target.disabled = true;
-    try { const r = await api('harvest_now'); toast(r.busquedas ? `Buscando ${r.busquedas} tandas nuevas (${r.vuelta})` : r.motivo); if (r.busquedas) runQueue(); } finally { e.target.disabled = false; }
+  $('#ag-harvest').addEventListener('click', async () => { const r = await api('harvest_now'); toast(r.busquedas ? 'Salí a buscar. Las nuevas aparecen acá en un ratito' : r.motivo); if (r.busquedas) runQueue(); });
+  $('#ag-rail').addEventListener('click', e => {
+    const b = e.target.closest('.pr-ri'); if (!b) return;
+    if (b.dataset.cpNueva != null) return nombrarCarpeta();
+    verAgenda(b.dataset.cp ? { carpeta: b.dataset.cp } : b.dataset.etapa ? { etapa: b.dataset.etapa } : { col: b.dataset.col });
+  });
+  $('#ag-modo').addEventListener('click', async e => {
+    const c = AG.cps.find(x => x.id === AG.carpeta);
+    if (e.target.closest('[data-cp-nombre]')) return nombrarCarpeta(c);
+    if (e.target.closest('[data-cp-borrar]') && await confirmBox('Borrar carpeta', `Se borra la carpeta <b>${esc(c.nombre)}</b>. Las tarjetas <b>no se borran</b>: quedan en la agenda.`, 'Borrar carpeta', true)) { const r = await api('carpeta_borrar', { id: c.id }); AG.cps = r.carpetas; verAgenda({ etapa: 'nueva' }); }
   });
   bindBoard();
   await loadBoard();
 };
 
-async function loadBoard(fresh) {
-  const seq = AG.seq = (AG.seq || 0) + 1, box = $('#ag-cards');
-  if (box) { if (fresh) box.innerHTML = skel('cards'); else box.classList.add('dim'); }
+/** callado: se actualizó algo por atrás. No se nota, y si estás usando una tarjeta no se toca. */
+async function loadBoard(fresh, callado) {
+  const box = $('#ag-cards');
+  if (callado && (AG.open || AG.arrastra || AG.vuelta.size || (box && box.contains(document.activeElement)))) return loadTotales();
+  const seq = AG.seq = (AG.seq || 0) + 1;
+  if (box && !callado) { if (fresh) box.innerHTML = skel('cards'); else box.classList.add('dim'); }
   let d;
-  try { d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 12, etapa: AG.etapa, carpeta: AG.carpeta }, AG.f), true); }
+  try { d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 12, etapa: AG.f.q.trim() ? '' : AG.etapa, carpeta: AG.f.q.trim() ? '' : AG.carpeta }, AG.f), true); }
   catch (e) {
     if (seq !== AG.seq || !$('#ag-cards')) return;
     $('#ag-cards').classList.remove('dim');
@@ -720,21 +694,20 @@ async function loadBoard(fresh) {
   if (seq !== AG.seq) return;  // llegó tarde: ya se pidió otra página o pestaña
   if ($('#ag-cards')) $('#ag-cards').classList.remove('dim');
   AG.data = d; AG.cps = d.carpetas || AG.cps;
-  const h = AG.data.recoleccion, sub = $('#ag-sub');
-  if (sub) sub.textContent = `Tocá una tarjeta para darla vuelta · arrastrala a una carpeta para guardarla · recolección automática ${h.activo ? 'prendida' : 'apagada'}${AG.data.ultima_recoleccion ? ' (última hace ' + ago(AG.data.ultima_recoleccion) + ')' : ''}`;
   drawBoard();
 }
 
 function drawBoard() {
   const d = AG.data, el = $('#ag-cards');
   if (!d || !el) return;
-  drawConteos(d); drawCarpetas(); drawModo();
+  drawRail(); drawModo();
   el.innerHTML = d.items.length ? d.items.map(l => cardHTML(l, String(AG.open) === String(l.id))).join('')
-    : `<div class="pr-empty">${AG.carpeta && !AG.f.q ? 'Esta carpeta está vacía. Tocá "Ver todas" y arrastrá tarjetas hasta la carpeta, o tocá "Guardar en carpeta" debajo de cualquiera.' : AG.f.q ? `No hay nada con “${esc(AG.f.q)}”. Probá con una sola palabra: un nombre, una ciudad o un producto.` : AG.etapa ? 'Todavía no hay tarjetas de este color.' : AG.col === 'sugeridos' ? 'Sin sugeridos con estos filtros. La recolección automática los va sumando cada 2 h, o tocá "Buscar sugeridos ahora".' : 'No hay tarjetas acá todavía.'}</div>`;
+    : `<div class="pr-empty">${AG.f.q.trim() ? 'No encontré nada con eso. Probá con una sola palabra: un nombre, una ciudad o un producto.' : AG.carpeta ? 'Está vacía. Elegí un color a la derecha y arrastrá tarjetas hasta esta carpeta.'
+      : { nueva: 'No quedan nuevas. El bot sigue buscando y las va sumando acá.', escrita: 'Todavía no le escribimos a nadie.', respondio: 'Cuando alguien conteste, aparece acá.', cliente: 'Cuando vendas algo, abrí la tarjeta y tocá "Me compró".' }[AG.etapa] || 'No descartaste ninguna.'}</div>`;
   $('#ag-pager').innerHTML = pagerHTML(d.page, d.total, d.per, 'tarjeta');
   $$('#ag-pager [data-pg]').forEach(b => b.addEventListener('click', () => {
     AG.page = Number(b.dataset.pg); AG.open = null; loadBoard(true);
-    $('#ag-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#ag-modo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   if (AG.open) pintarHistorial($('#pr-view'));
 }
@@ -742,33 +715,26 @@ function drawBoard() {
 const findLead = id => (AG.data ? AG.data.items.find(l => String(l.id) === String(id)) : null);
 
 async function moveCard(id, to) {
-  const lead = findLead(id);
-  if (!lead || (!AG.data.todas && to === AG.col)) return;
-  if (AG.data.todas) { try { await api('agenda_set', { id, columna: to }); toast(`${lead.name} → ${COLS.find(c => c[0] === to)[1]}`); } catch (_) { /* api ya avisó */ } return loadBoard(); }
-  AG.data.items = AG.data.items.filter(l => l !== lead);
-  AG.data.total--; AG.data.totales[AG.col]--; AG.data.totales[to]++;
-  if (String(AG.open) === String(id)) AG.open = null;
-  drawBoard();
-  try { await api('agenda_set', { id, columna: to }); toast(`${lead.name} → ${COLS.find(c => c[0] === to)[1]}`); }
-  catch (_) { loadBoard(); }
+  const lead = findLead(id); if (!lead) return;
+  AG.open = null;
+  try { await api('agenda_set', { id, columna: to }); toast(to === 'descartado' ? `${lead.name} quedó en Descartadas` : `${lead.name} volvió a la agenda`); } catch (_) { /* api ya avisó */ }
+  loadBoard();
 }
 
 function bindBoard() {
-  const tabs = $('#ag-tabs'), cards = $('#ag-cards'), cps = $('#ag-cps');
-  let dragId = null;
-  cps.addEventListener('dragover', e => { const t = e.target.closest('.pr-cp'); if (!t || !dragId) return; e.preventDefault(); $$('.over', cps).forEach(x => x !== t && x.classList.remove('over')); t.classList.add('over'); });
-  cps.addEventListener('dragleave', e => { const t = e.target.closest('.pr-cp'); t && !t.contains(e.relatedTarget) && t.classList.remove('over'); });
-  cps.addEventListener('drop', async e => {
-    const t = e.target.closest('.pr-cp'), l = findLead(dragId); if (!t || !l) return; e.preventDefault(); dragId = null;
+  const cards = $('#ag-cards'), rail = $('#ag-rail'), destino = e => e.target.closest('[data-cp],[data-cp-nueva],[data-col],[data-etapa=cliente]'), limpiar = () => $$('.over', rail).forEach(x => x.classList.remove('over'));
+  rail.addEventListener('dragover', e => { const t = destino(e); if (!t || !AG.arrastra) return; e.preventDefault(); if (!t.classList.contains('over')) { limpiar(); t.classList.add('over'); } });
+  rail.addEventListener('dragleave', e => { const t = destino(e); t && !t.contains(e.relatedTarget) && t.classList.remove('over'); });
+  rail.addEventListener('drop', async e => {
+    const t = destino(e), l = findLead(AG.arrastra); if (!t || !l) return;
+    e.preventDefault(); limpiar();
+    if (t.dataset.etapa) return comproModal(l);
+    if (t.dataset.col) return moveCard(l.id, t.dataset.col);
     if (!t.dataset.cp) return elegirCarpeta(l);
-    try { const r = await api('carpeta_meter', { id: l.id, carpeta: t.dataset.cp }, true); AG.cps = r.carpetas; l.carpeta = r.carpeta; toast(`${l.name} guardada en ${r.carpetas.find(c => c.id === r.carpeta).nombre}`); AG.carpeta ? loadBoard() : (drawCarpetas(), drawBoard()); } catch (_) { /* api ya avisó */ }
+    try { const r = await api('carpeta_meter', { id: l.id, carpeta: t.dataset.cp }, true); AG.cps = r.carpetas; l.carpeta = r.carpeta; toast(`${l.name} guardada en ${r.carpetas.find(c => c.id === r.carpeta).nombre}`); AG.carpeta ? loadBoard() : drawBoard(); } catch (_) { /* api ya avisó */ }
   });
-  tabs.addEventListener('click', e => { const t = e.target.closest('[data-col]'); if (!t) return; AG.col = t.dataset.col; AG.etapa = AG.carpeta = AG.f.q = $('#ag-q').value = ''; AG.page = 1; AG.open = null; $$('.pr-ag-tab', tabs).forEach(x => x.classList.toggle('active', x === t)); loadBoard(true); });
-  cards.addEventListener('dragstart', e => { const c = e.target.closest('.pr-bcard'); if (!c) return; dragId = c.dataset.id; c.classList.add('dragging'); tabs.classList.add('dropping'); cps.classList.add('dropping'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
-  cards.addEventListener('dragend', e => { const c = e.target.closest('.pr-bcard'); c && c.classList.remove('dragging'); tabs.classList.remove('dropping'); cps.classList.remove('dropping'); $$('.over', cps).forEach(x => x.classList.remove('over')); $$('.over', tabs).forEach(x => x.classList.remove('over')); });
-  tabs.addEventListener('dragover', e => { const t = e.target.closest('[data-col]'); if (!t || !dragId || t.dataset.col === AG.col) return; e.preventDefault(); $$('.over', tabs).forEach(x => x !== t && x.classList.remove('over')); t.classList.add('over'); });
-  tabs.addEventListener('dragleave', e => { const t = e.target.closest('[data-col]'); t && !t.contains(e.relatedTarget) && t.classList.remove('over'); });
-  tabs.addEventListener('drop', e => { const t = e.target.closest('[data-col]'); if (!t || !dragId) return; e.preventDefault(); t.classList.remove('over'); const id = dragId; dragId = null; moveCard(id, t.dataset.col); });
+  cards.addEventListener('dragstart', e => { const c = e.target.closest('.pr-bcard'); if (!c) return; AG.arrastra = c.dataset.id; c.classList.add('dragging'); rail.classList.add('dropping'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.id); });
+  cards.addEventListener('dragend', e => { const c = e.target.closest('.pr-bcard'); c && c.classList.remove('dragging'); rail.classList.remove('dropping'); limpiar(); AG.arrastra = null; });
   cards.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.flip) { e.preventDefault(); e.target.click(); } });
   cards.addEventListener('click', async e => {
     const star = e.target.closest('[data-star]');
@@ -817,14 +783,15 @@ function addClientModal(st) {
       <label class="pr-label">Dirección<input class="pr-in" id="ac-addr"></label>
     </div>
     <label class="pr-label">Notas<textarea class="pr-in" id="ac-notes" rows="3"></textarea></label>
-    <label class="pr-check"><input type="checkbox" id="ac-ai" checked> Que la IA lo analice y le sugiera productos</label>
-    <div class="pr-row end"><button class="pr-btn ghost" id="ac-cancel">Cancelar</button><button class="pr-btn" id="ac-ok">Agregar a mi agenda</button></div>`);
+    <label class="pr-check"><input type="checkbox" id="ac-ya" checked> Ya me compró</label>
+    <label class="pr-check"><input type="checkbox" id="ac-ai"> Que la IA lo analice y le sugiera productos</label>
+    <div class="pr-row end"><button class="pr-btn ghost" id="ac-cancel">Cancelar</button><button class="pr-btn" id="ac-ok">Agregar</button></div>`);
   $('#ac-cancel', m.el).addEventListener('click', m.close);
   $('#ac-ok', m.el).addEventListener('click', async () => {
     const v = id => $(id, m.el).value.trim();
     const r = await api('lead_add', { name: v('#ac-name'), rubro: v('#ac-rubro'), phone: v('#ac-phone'), email: v('#ac-email'), website: v('#ac-web'),
-      city: v('#ac-city'), province: v('#ac-prov'), address: v('#ac-addr'), notes: v('#ac-notes'), analizar: $('#ac-ai', m.el).checked });
-    m.close(); toast(r.nueva ? 'Cliente agregado a tu agenda' : 'Ya existía: lo pasé a tu agenda');
+      city: v('#ac-city'), province: v('#ac-prov'), address: v('#ac-addr'), notes: v('#ac-notes'), analizar: $('#ac-ai', m.el).checked, ya_compro: $('#ac-ya', m.el).checked });
+    m.close(); toast(r.nueva ? 'Agregado' : 'Ya lo tenías: actualicé sus datos');
     if (r.pendientes) runQueue();
     loadBoard();
   });
@@ -891,10 +858,11 @@ function previewContacts(raw) {
   const m = modal('Elegí a quién sumar', `
     <div class="pr-row" style="margin-top:0"><input class="pr-in" id="pc-q" placeholder="Buscar…"><button class="pr-btn ghost sm" id="pc-all">Todos</button><button class="pr-btn ghost sm" id="pc-none">Ninguno</button></div>
     <div class="pr-pclist" id="pc-list">${list.map((c, i) => `<label class="pr-pc"><input type="checkbox" data-i="${i}" checked><span><b>${esc(c.name || 'Sin nombre')}</b><small>${esc([c.tels[0], c.emails[0]].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+    <label class="pr-check"><input type="checkbox" id="pc-ya" checked> Ya me compraron</label>
     <label class="pr-check"><input type="checkbox" id="pc-ai"> Que la IA los analice y sugiera productos (le manda los nombres a Groq)</label>
     <div class="pr-row end"><button class="pr-btn ghost" id="pc-cancel">Cancelar</button><button class="pr-btn" id="pc-ok"></button></div>`);
   const boxes = [...m.el.querySelectorAll('[data-i]')], ok = $('#pc-ok', m.el);
-  const count = () => { const n = boxes.filter(b => b.checked).length; ok.textContent = `Sumar ${fmtN(n)} a mi agenda`; ok.disabled = !n; };
+  const count = () => { const n = boxes.filter(b => b.checked).length; ok.textContent = `Sumar ${fmtN(n)}`; ok.disabled = !n; };
   const setAll = v => { boxes.forEach(b => { if (!b.closest('.pr-pc').hidden) b.checked = v; }); count(); };
   m.el.addEventListener('change', count); count();
   $('#pc-all', m.el).addEventListener('click', () => setAll(true));
@@ -905,20 +873,20 @@ function previewContacts(raw) {
   });
   $('#pc-cancel', m.el).addEventListener('click', m.close);
   ok.addEventListener('click', () => {
-    saveContacts(m, boxes.filter(b => b.checked).map(b => list[b.dataset.i]), $('#pc-ai', m.el).checked);
+    saveContacts(m, boxes.filter(b => b.checked).map(b => list[b.dataset.i]), $('#pc-ai', m.el).checked, $('#pc-ya', m.el).checked);
   });
 }
 
-function saveContacts(m, todo, analizar) {
+function saveContacts(m, todo, analizar, ya) {
   let nuevos = 0, existentes = 0, pend = 0;
   m.title('Sumando contactos');
   batchLoad(m, {
     items: todo, size: Math.max(5, Math.min(40, Math.ceil(todo.length / 12))),  // unas 12 tandas: la barra avanza seguido
     msg: 'Guardando en tu agenda. No cierres esta pantalla.', okLabel: 'Ver mi agenda',
     who: part => part.map(c => c.name || c.tels[0] || c.emails[0]).join(', '),
-    send: async part => { const r = await api('contacts_import', { contacts: part, analizar }, true); nuevos += r.nuevos; existentes += r.existentes; pend += r.pendientes; },
+    send: async part => { const r = await api('contacts_import', { contacts: part, analizar, ya_compro: ya }, true); nuevos += r.nuevos; existentes += r.existentes; pend += r.pendientes; },
     done: () => {
-      AG.col = 'agenda'; AG.page = 1; AG.open = null;
+      verAgenda({ etapa: 'cliente' }, true);
       rerender('agenda');
       if (pend) runQueue();
       return [nuevos && `${fmtN(nuevos)} ${nuevos === 1 ? 'contacto nuevo' : 'contactos nuevos'} en tu agenda`, existentes && `${fmtN(existentes)} ya ${existentes === 1 ? 'estaba' : 'estaban'}`].filter(Boolean).join(' · ')
@@ -2015,14 +1983,6 @@ function planHTML(p) {
     <div class="pr-plan-h">${hs.map(h => `<span style="left:${x(h * 60)}%">${h} h</span>`).join('')}</div></div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-go2]'); if (b && root.contains(b)) go(b.dataset.go2); });
-function drawBotChip() {
-  const c = CAMP.d, b = $('#pr-botchip'); if (!b) return;
-  b.hidden = !c; if (!c) return;
-  if (!b.firstChild) b.innerHTML = `<span class="pr-bot mini">${botSVG(true)}</span><span id="pr-botchip-t"></span>`;
-  b.dataset.e = c.estado;
-  $('#pr-botchip-t').textContent = (BOT ? BOT + ': ' : '') + (c.activo ? { trabaja: `Trabajando · ${fmtN(c.hoy)} hoy`, espera: 'Te espera a vos', descansa: `Descansando · ${fmtN(c.hoy)} hoy`, busca: 'Buscando empresas', trabado: 'Necesita algo' }[c.estado] : BOT ? 'Dormido' : 'Campaña apagada');
-  b.title = c.titulo;
-}
 async function campAction(a) {
   if (a === 'revisar') { S.mailsFilter = 'borrador'; return go('mails'); }
   if (a === 'buscar') return go('buscar');
@@ -2054,14 +2014,14 @@ async function loadCamp(run) {
       $$('.pr-bot').forEach(b => { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 2600); });
     }
   } catch (_) { /* se reintenta en el próximo minuto */ } finally { CAMP.busy = false; }
-  drawHero(); drawBotChip();
+  drawHero();
   if (S.view === 'ajustes' && $('#camp-steps')) drawSteps();
 }
 /** Mientras el panel está abierto, el bot da un paso por minuto (el servidor respeta horario, tope y pausas). */
 function campLoop() {
   clearInterval(CAMP.timer);
   CAMP.timer = setInterval(() => {
-    if (!root.isConnected || !$('#pr-botchip')) return clearInterval(CAMP.timer);
+    if (!root.isConnected || !$('#pr-nav')) return clearInterval(CAMP.timer);
     loadCamp(CAMP.d && CAMP.d.activo);
   }, 60000);
   loadCamp();
@@ -2200,4 +2160,4 @@ VIEWS.ajustes = async () => {
 
 // ---------------------------------------------------------------- arranque
 go('inicio');
-refreshStatus().then(st => { if (st.features.mail) { $('#pr-botchip').addEventListener('click', () => campAction('ajustes')); campLoop(); } }).catch(() => {});
+refreshStatus().then(st => { if (st.features.mail) campLoop(); }).catch(() => {});

@@ -80,6 +80,25 @@ TZ_OFFSET_H = -3  # Argentina
 BOT_NOMBRE = env("BOT_NOMBRE", "EBoti")  # cómo se llama el bot en el panel; vacío = "el bot". Nunca aparece en los mails
 
 
+# Quién puede preguntarle al bot desde el resto del panel (además de quien entró con el PIN): el mail con el que se inicia sesión en Supabase
+PANEL_ADMIN = [x.strip().lower() for x in env("PANEL_ADMIN", "usuarioebtools@ebtools.com.ar").split(",") if x.strip()]
+# Lo que el bot sabe del resto del panel (api/_lib/ayuda.py tiene lo de Prospección). [clave] = pestaña a la que puede llevar
+GUIA_PANEL = """PANEL DE EBTOOLS (lo de afuera de Prospección). El menú está a la izquierda (en el celular, arriba):
+[productos] Productos: el catálogo de la web, una tarjeta con foto por producto. Tocar la foto o Editar lo abre; el tachito lo borra y no se puede deshacer. Arriba se busca, se elige la categoría y el orden. Los botones naranjas (Sin foto, Sin categoría, Sin descripción) muestran lo que falta completar.
+- + Nuevo producto abre el formulario: lo obligatorio es el nombre y al menos una categoría. Además: foto (tocar para elegir o arrastrarla), descripción corta y completa, disponibilidad (Disponible, Sin stock, Bajo pedido), Visible en el sitio, Destacado, Cartelito de color (EN OFERTA, NUEVO), más fotos y videos, productos recomendados. Al final, Guardar.
+- Para sacar un producto de la web sin perderlo: Editar, apagar Visible en el sitio y Guardar.
+- Importar: cargar muchos juntos pegando una lista en formato JSON; es para alguien que sepa de eso.
+[categorias] Categorías: los grupos grandes del catálogo. + Nueva categoría. En Editar se cambia el nombre, el dibujo, el lugar en que sale y qué productos tiene.
+[subcategorias] Subcategorías: van adentro de una categoría. En Editar se eligen sus productos.
+[destacados] Destacados: los productos que van pasando arriba de todo en la página de inicio. Arriba están los elegidos, en orden; con las flechas se mueven y con Sacar se quitan. Abajo, + Agregar suma otro. Hay que tocar Guardar cambios.
+[catalogo] Catálogo: qué productos se ven primero al abrir el catálogo, antes de Ver más. Funciona igual que Destacados. Hay que tocar Guardar cambios.
+[orden] Orden: acomodar los productos arrastrándolos o con las flechas, en todo el catálogo o en una categoría. Hay que tocar Guardar cambios.
+[banner] Banner: el aviso de arriba de todo en la web. Se escribe el texto, se prende Mostrar banner en el sitio y se toca Guardar banner. Al lado se ve cómo queda. Para sacarlo se apaga y se guarda.
+[estadisticas] Estadísticas de la web, en cuatro partes: Resumen (consultas por WhatsApp, personas, visitas), Productos (los más vistos, los que nadie abrió, qué buscan y qué no encuentran), Personas (de dónde llegan, a qué hora, de qué provincia) y Recorridos (el paso a paso de cada visita). Arriba se elige el período. Una persona puede entrar varias veces: cada vez es una visita.
+[mail] Mail: empresas que entraron a la web desde un mail de Prospección, qué miraron y si consultaron.
+[prospeccion] Prospección: buscar clientes nuevos y escribirles. Se entra con PIN."""
+
+
 def con_nombre(text):
     """"El bot está dormido" -> "EBoti está dormido"."""
     if not BOT_NOMBRE:
