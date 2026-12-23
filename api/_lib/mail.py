@@ -131,7 +131,7 @@ def send_email(email_id, s, test_to=None):
         return {"ok": True, "test": True}
     if em["status"] == "enviado":
         raise RuntimeError("Ese mail ya se envió.")
-    if lead.get("do_not_contact") or lead.get("status") == "baja" or (lead.get("status") == "respondio" and em["kind"] == "seguimiento"):
+    if lead.get("do_not_contact") or lead.get("status") == "baja" or (lead.get("status") in ("respondio", "compro") and em["kind"] == "seguimiento"):
         store.update_id("pr_emails", em["id"], {"status": "cancelado", "error": "La empresa pidió no ser contactada o ya respondió."})
         raise RuntimeError("La empresa está marcada para no contactar (o ya respondió).")
     to = (em.get("to_addr") or lead.get("email") or "").strip()
@@ -319,7 +319,7 @@ def check_replies(days=10):
             registro.intentar(lead, "auto", "empresa", ref, nota="Contestó un mensaje automático.", **dato)
             continue
         baja = bool(PIDE_BAJA.search(body[:600]) or re.match(r"\W*(?:re:\s*)?baja\W*$", subj, re.I))
-        primera = lead["status"] not in ("respondio", "baja")
+        primera = lead["status"] not in ("respondio", "baja", "compro")
         if primera or (baja and lead["status"] != "baja"):
             store.update_id("pr_leads", lead_id, {"status": "baja" if baja else "respondio", "replied_at": lead.get("replied_at") or store.now_iso(),
                                                   "do_not_contact": True if baja else lead.get("do_not_contact")})
@@ -384,7 +384,7 @@ def campaign_state(s):
         aprobados=cnt("aprobado"), borradores=cnt("borrador"),
         ultimos=lambda: store.select("pr_emails", [("status", "eq", "enviado")], order="sent_at", desc=True, limit=3, cols="id,lead_id,to_addr,sent_at"),
         cron=lambda: store.get_kv("ultimo_cron"), ritmo=lambda: ritmo.hoy(s), freno=lambda: store.get_kv("campania_frenada"),
-        respondio=lambda: store.count("pr_leads", [("status", "eq", "respondio")]),
+        respondio=lambda: store.count("pr_leads", [("status", "in", ["respondio", "compro"])]),
         p_busco=lambda: sum(len(x.get("queries") or []) for x in store.select("pr_searches", [("created_at", "gte", store.today_start_iso())], limit=200, cols="queries")),
         p_hallo=lambda: store.count("pr_leads", [("created_at", "gte", store.today_start_iso()), ("source", "neq", "Celular"), ("source", "neq", "Simulador")]),
         p_resp=lambda: store.count("pr_leads", [("status", "eq", "respondio"), ("replied_at", "gte", store.today_start_iso())]), aprende=lambda: cerebro.resumen(s, ai.VARIANTES),
@@ -465,7 +465,7 @@ def _resolver_borrador(s):
         if not cerebro.es_objetivo(lead) or lead.get("tipo") != "cliente":
             continue
         cancelar = lambda why: store.update_id("pr_emails", d["id"], {"status": "cancelado", "error": why})
-        if lead.get("do_not_contact") or lead.get("status") in ("respondio", "baja", "descartado"):
+        if lead.get("do_not_contact") or lead.get("status") in ("respondio", "compro", "baja", "descartado"):
             cancelar("La empresa pidió no ser contactada, ya respondió o está descartada.")
             continue
         to = leads.mail_valido(lead)

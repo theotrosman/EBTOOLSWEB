@@ -41,7 +41,7 @@ class Dev(SimpleHTTPRequestHandler):
                     b'<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">'
                     b'<link rel="stylesheet" href="/css/panel.css"></head><body style="padding:24px;max-width:1280px;margin:0 auto">'
                     b'<div id="pr-root"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>'
-                    b'<script src="/js/prospector-gate.js"></script><script>PRGate.open()</script></body></html>')
+                    b'<script src="/js/guia.js"></script><script src="/js/prospector-gate.js"></script><script>PRGate.open()</script></body></html>')
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(html)))

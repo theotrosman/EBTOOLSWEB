@@ -19,7 +19,7 @@ from .config import TZ_OFFSET_H
 CONTACTO = ("mail", "seguimiento", "mano", "gmail", "whatsapp", "llamada", "visita")   # cuando les hablamos nosotros
 CANAL = {"mail": "Mail", "seguimiento": "Mail", "mano": "Mail", "gmail": "Mail", "whatsapp": "WhatsApp", "llamada": "Llamada", "visita": "Visita"}
 CON_IA = ("mail", "seguimiento", "mano", "gmail", "respuesta", "whatsapp", "llamada", "visita", "nota")
-GRUPOS = {"mails": ("mail", "seguimiento", "mano", "gmail"), "respuestas": ("respuesta", "auto", "baja"), "vos": ("whatsapp", "llamada", "visita", "nota", "abrio", "movida", "anulada"),
+GRUPOS = {"mails": ("mail", "seguimiento", "mano", "gmail"), "respuestas": ("respuesta", "auto", "baja"), "vos": ("whatsapp", "llamada", "visita", "nota", "compra", "abrio", "movida", "anulada"),
           "web": ("web",), "problemas": ("rebote", "baja")}
 INTERES = ("alto", "medio", "bajo", "ninguno")
 RESULTADOS = {"hable": "Hablé con ellos", "interesa": "Le interesa", "no_interesa": "No le interesa", "no_atendio": "No contestó", "despues": "Volver a llamar"}
@@ -109,7 +109,7 @@ def resumen(ids):
     """Para las tarjetas: por empresa y por canal, cuándo fue la última vez y cuántas van. {id: {"mail": {at, n, id}, "whatsapp": ...}}"""
     if not ids:
         return {}
-    grupo = dict({t: "mail" for t in GRUPOS["mails"]}, **{t: t for t in ("whatsapp", "llamada", "visita", "respuesta", "baja", "rebote", "web")})
+    grupo = dict({t: "mail" for t in GRUPOS["mails"]}, **{t: t for t in ("whatsapp", "llamada", "visita", "respuesta", "baja", "rebote", "web", "compra")})
     por, out = defaultdict(list), {}
     for e in map(_abrir, store.select("pr_reports", [("kind", "in", ["ev:%s" % i for i in ids])], order="id", limit=3000)):
         if e["hecho"]:
@@ -121,6 +121,12 @@ def resumen(ids):
             if k:
                 c = r.setdefault(k, {"n": 0})
                 c.update(n=c["n"] + 1, at=e["hecho"]["at"], id=e["id"], resultado=e["hecho"]["datos"].get("resultado"))
+                if k == "compra":
+                    c["que"] = e["hecho"]["texto"][:120]
+            if k or e["hecho"]["tipo"] == "nota":  # lo que se lee al dar vuelta la tarjeta
+                n = e["nota"] or {}
+                texto = e["hecho"]["texto"] if e["hecho"]["tipo"] == "nota" else n.get("texto") or e["hecho"]["asunto"] or e["hecho"]["texto"]
+                r["ultimo"] = {"tipo": e["hecho"]["tipo"], "at": e["hecho"]["at"], "texto": (texto or "")[:200], "sigue": n.get("proximo")}
     return out
 
 
@@ -287,7 +293,8 @@ def metricas(evs):
         pasos["contactadas"] += 1
         pasos["web"] += bool(t("web"))
         pasos["respondieron"] += bool(rinde)
-        pasos["interesadas"] += bool(interes)
+        pasos["interesadas"] += bool(interes or t("compra"))
+        pasos["compraron"] += bool(t("compra"))
         pasos["bajas"] += bool(t("baja"))
         pasos["rebotes"] += bool(t("rebote"))
         r1 = t("respuesta")
@@ -305,7 +312,7 @@ def metricas(evs):
                 c[1] += bool(rinde)
     demoras.sort()
     orden = {"dia": lambda x: DIAS.index(x["k"]), "hora": lambda x: int(x["k"].split()[0])}
-    return {"pasos": {k: pasos[k] for k in ("contactadas", "web", "respondieron", "interesadas", "bajas", "rebotes")},
+    return {"pasos": {k: pasos[k] for k in ("contactadas", "web", "respondieron", "interesadas", "compraron", "bajas", "rebotes")},
             "demora_h": round(demoras[len(demoras) // 2], 1) if demoras else None,
             "mensajes": sum(e["hecho"].get("tipo") in CONTACTO for e in evs),
             "cortes": {dim: sorted(({"k": k, "n": n, "ok": ok} for k, (n, ok) in vs.items()), key=orden.get(dim) or (lambda x: (-x["ok"] / x["n"], -x["n"])))[:12] for dim, vs in cortes.items()}}
@@ -324,7 +331,7 @@ def listar(dias=30, grupo="", q="", page=1, per=40):
 COLUMNAS = ["Fecha", "Hora", "Empresa", "Ciudad", "Provincia", "Rubro", "Puntaje", "Qué pasó", "Quién", "Canal", "Asunto", "Texto original", "Nota", "Interés", "Pidió", "Próximo paso", "Resultado",
             "Para / De", "Productos", "Forma de arrancar", "ID del mail en Gmail", "Renglón", "Huella", "Huella anterior"]
 NOMBRES = {"mail": "Mail", "seguimiento": "Segundo mail", "mano": "Mail escrito a mano", "gmail": "Mail desde Gmail", "respuesta": "Respondió", "auto": "Respuesta automática", "baja": "Pidió la baja",
-           "rebote": "El mail rebotó", "web": "Entró a la web", "whatsapp": "WhatsApp", "llamada": "Llamada", "visita": "Visita", "nota": "Nota", "abrio": "Se abrió el contacto",
+           "rebote": "El mail rebotó", "web": "Entró a la web", "whatsapp": "WhatsApp", "llamada": "Llamada", "visita": "Visita", "nota": "Nota", "compra": "Compró", "abrio": "Se abrió el contacto",
            "movida": "Movida en la Agenda", "anulada": "Destildado"}
 
 

@@ -7,7 +7,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import ai, auth, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
+from . import ai, auth, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
 from .config import BOT_NOMBRE, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -44,7 +44,7 @@ def _lead(id_):
 # =========================================================================== acciones
 def a_status(b, s):
     n = lambda table, *w: (lambda: store.count(table, list(w)))
-    sts = ("nuevo", "enriquecido", "analizado", "borrador", "contactado", "respondio", "baja", "descartado")
+    sts = ("nuevo", "enriquecido", "analizado", "borrador", "contactado", "respondio", "compro", "baja", "descartado")
     ems, tps = ("borrador", "aprobado", "enviado", "error"), ("cliente", "competidor", "descartar")
     r = store.parallel(
         **{"c_" + x: n("pr_leads", ("status", "eq", x)) for x in sts},
@@ -209,6 +209,7 @@ def a_lead(b, s):
     lead["productos"] = catalog.by_ids((lead.get("analysis") or {}).get("productos") or [])
     lead["token"] = leads.token(lead)
     lead["wa_texto"] = whatsapp.texto_para(lead, s)
+    lead["carpeta"] = carpetas.de(lead["id"])
     _con_contactos([lead])
     return {"lead": lead}
 
@@ -412,7 +413,7 @@ def a_registro_anotar(b, s):
         whatsapp.quitar(lead["id"])
     if canal != "nota":
         f = {"agenda": "contactado"} if lead.get("agenda") != "no" else {}
-        if lead.get("status") not in ("respondio", "baja"):
+        if lead.get("status") not in ("respondio", "baja", "compro"):
             f["status"] = "contactado" if res in (None, "no_atendio") else "respondio"
             f["contacted_at" if f["status"] == "contactado" else "replied_at"] = store.now_iso()
         if res != "no_atendio":  # ya lo contactaste vos: que no le caiga además un mail automático
@@ -436,17 +437,67 @@ def a_registro_anular(b, s):
     lead = _lead(b.get("id"))
     evs = registro.de_empresa(lead["id"])
     ev = next((e for e in registro.vigentes(evs) if e["id"] == _int(b.get("evento"))), None)
-    if not ev or ev["hecho"].get("quien") != "vos" or ev["hecho"]["tipo"] not in ("whatsapp", "llamada", "visita", "nota"):
+    if not ev or ev["hecho"].get("quien") != "vos" or ev["hecho"]["tipo"] not in ("whatsapp", "llamada", "visita", "nota", "compra"):
         raise ApiError(400, "Eso no se puede destildar.")
     registro.anotar(lead, "anulada", "vos", "anula:%s" % ev["id"], nota="Destildaste: %s." % registro.NOMBRES[ev["hecho"]["tipo"]].lower(), anula=ev["id"])
-    quedan = [e["hecho"]["tipo"] for e in registro.vigentes(registro.de_empresa(lead["id"]))]
-    if lead.get("status") in ("contactado", "respondio") and not any(t in registro.CONTACTO + ("respuesta",) for t in quedan):
+    evs = [e["hecho"] for e in registro.vigentes(registro.de_empresa(lead["id"]))]
+    quedan = [h["tipo"] for h in evs]
+    if lead.get("status") == "compro" and "compra" not in quedan and any(t in registro.CONTACTO + ("respuesta",) for t in quedan):  # vuelve a la etapa anterior
+        hablaron = "respuesta" in quedan or any(h["datos"].get("resultado") in ("hable", "interesa", "no_interesa", "despues") for h in evs)
+        lead = store.update_id("pr_leads", lead["id"], {"status": "respondio" if hablaron else "contactado"})
+    elif lead.get("status") in ("contactado", "respondio", "compro") and not any(t in registro.CONTACTO + ("respuesta", "compra") for t in quedan):
         f = {"status": "analizado" if lead.get("tipo") else "nuevo", "contacted_at": None, "replied_at": None}
         if lead.get("agenda") == "contactado":
             f["agenda"] = "si" if lead.get("source") in ("Celular", "Manual") else None
         lead = store.update_id("pr_leads", lead["id"], f)
         whatsapp.volver(lead)
     return a_registro({"lead_id": lead["id"]}, s)
+
+
+def a_compra(b, s):
+    """Te compró: la tarjeta pasa a cliente y queda anotado qué se llevó."""
+    lead = _lead(b.get("id"))
+    prods = catalog.by_ids(b.get("productos") or [])
+    que = ", ".join([ai.lindo(p)["nombre"] for p in prods] + [x for x in [" ".join(str(b.get("que") or "").split())[:300]] if x])
+    if not que:
+        raise ApiError(400, "Elegí o escribí qué te compró.")
+    registro.anotar(lead, "compra", "vos", "compra:%s:%s" % (store.now_iso(), secrets.token_hex(3)), texto=que, nota="Compró: %s." % que.rstrip("."), productos=[p["name"] for p in prods])
+    store.update_id("pr_leads", lead["id"], dict({"status": "compro"}, **({"agenda": "contactado"} if lead.get("agenda") != "no" else {})))
+    _frenar_mails(lead["id"], "Ya te compró")
+    whatsapp.quitar(lead["id"])
+    return a_registro({"lead_id": lead["id"]}, s)
+
+
+def _carpetas(f):
+    try:
+        f()
+    except ValueError as e:
+        raise ApiError(400, str(e))
+    return {"carpetas": carpetas.todas()}
+
+
+def a_carpetas(b, s):
+    return {"carpetas": carpetas.todas()}
+
+
+def a_carpeta_guardar(b, s):
+    out = {}
+    r = _carpetas(lambda: out.update(id=carpetas.guardar(b.get("nombre"), b.get("id"))))
+    return dict(r, **out)
+
+
+def a_carpeta_borrar(b, s):
+    return _carpetas(lambda: carpetas.borrar(str(b.get("id") or "")))
+
+
+def a_carpeta_meter(b, s):
+    """Guarda una tarjeta en una carpeta (o la saca, sin carpeta). Con nombre, crea la carpeta y la guarda en el mismo toque."""
+    lead, out = _lead(b.get("id")), {}
+
+    def f():
+        out["carpeta"] = carpetas.guardar(b["nombre"]) if b.get("nombre") else b.get("carpeta") or None
+        carpetas.meter(lead["id"], out["carpeta"])
+    return dict(_carpetas(f), **out)
 
 
 def a_whatsapp_lista(b, s):
@@ -720,7 +771,9 @@ COLUMNS = ("sugeridos", "agenda", "contactado", "descartado")
 
 
 def _col_where(col, b, s):
-    if col == "sugeridos":
+    if col == "todas":
+        w = [("score", "gte", _int(b["min_score"]))] if b.get("min_score") else []
+    elif col == "sugeridos":
         w = [("agenda", "is", None), ("tipo", "eq", "cliente"), ("score", "gte", max(_int(s["recoleccion"].get("agenda_score"), 60), _int(b.get("min_score")))),
              ("do_not_contact", "eq", False), ("status", "neq", "contactado")]
     else:
@@ -745,10 +798,56 @@ def _col_where(col, b, s):
     return w
 
 
+ETAPAS = {"nueva": ["nuevo", "enriquecido", "analizado", "borrador"], "escrita": ["contactado"], "respondio": ["respondio"], "cliente": ["compro"]}
+
+
+def _ids_de(w):
+    out = []
+    while len(out) < 5000:
+        rows = store.select("pr_leads", w, order="id", desc=True, limit=1000, offset=len(out), cols="id")
+        out += [r["id"] for r in rows]
+        if len(rows) < 1000:
+            break
+    return out
+
+
+def _nuevas(b, s):
+    """Las que nadie contactó: sugeridas y guardadas."""
+    return [_col_where(c, b, s) + [("status", "in", ETAPAS["nueva"])] for c in ("sugeridos", "agenda")]
+
+
+def _en_toda_la_agenda(b, s):
+    """Buscar, elegir un color o abrir una carpeta mira en todas las pestañas a la vez. Devuelve los ids en orden y por qué apareció cada uno."""
+    ids, por = None, {}
+    if b.get("carpeta"):
+        ids = sorted(carpetas.ids(b["carpeta"]), reverse=True)
+    if b.get("q"):
+        hallados = buscador.buscar(str(b["q"])[:120])
+        por = {i: x for i, x in hallados if x}
+        ids = [i for i, _ in hallados if ids is None or i in set(ids)]
+    if b.get("etapa") in ETAPAS:
+        base = dict(b, q="", carpeta="")
+        et = [i for w in _nuevas(base, s) for i in _ids_de(w)] if b["etapa"] == "nueva" else _ids_de([("status", "in", ETAPAS[b["etapa"]]), ("source", "neq", "Simulador")])
+        ids = et if ids is None else [i for i in ids if i in set(et)]
+    return ids, por
+
+
 def a_board(b, s):
     """Una columna por pantalla (paginada) + los totales de todas, para no cargar todo junto."""
     col = b.get("columna") if b.get("columna") in COLUMNS else "sugeridos"
     page, per = max(_int(b.get("page"), 1), 1), min(max(_int(b.get("per"), 12), 6), 48)
+    ids, por = _en_toda_la_agenda(b, s)
+    if ids is not None:
+        filtros = _col_where("todas", dict(b, q=""), s)
+        if len(filtros) > 1 and ids:  # además hay provincia, puntaje, etc.
+            pasan = set()
+            for i in range(0, len(ids), 200):
+                pasan.update(_ids_de(filtros + [("id", "in", ids[i:i + 200])]))
+            ids = [i for i in ids if i in pasan]
+        trozo = ids[(page - 1) * per:page * per]
+        filas = {r["id"]: r for r in store.select("pr_leads", [("id", "in", trozo)], cols=AGENDA_COLS)} if trozo else {}
+        rows, total = [filas[i] for i in trozo if i in filas], len(ids)
+        return _tablero(col, rows, page, per, total, b, s, por, todas=True)
     w = _col_where(col, b, s)
     order = "score" if col == "sugeridos" else "updated_at"
     if b.get("orden") == "puntaje":
@@ -756,14 +855,27 @@ def a_board(b, s):
     elif b.get("orden") == "nombre":
         order = "name"
     rows = store.select("pr_leads", w, order=order, desc=order != "name", limit=per, offset=(page - 1) * per, cols=AGENDA_COLS)
+    return _tablero(col, rows, page, per, None, b, s, {}, w=w)
+
+
+def _tablero(col, rows, page, per, total, b, s, por, w=None, todas=False):
+    lindos, cps = store.get_kv("productos_lindos") or {}, store.get_kv("carpetas_de") or {}
     for r in rows:
         ai.clean_analysis(r.get("analysis"))
         r["productos"] = catalog.by_ids((r.get("analysis") or {}).get("productos") or [])
         r["token"] = leads.token(r)
         r["wa_texto"] = whatsapp.texto_para(r, s)
+        f = (r.get("analysis") or {}).get("filtro") or {}
+        p = (catalog.by_ids([f["producto"]]) if f.get("producto") else r["productos"])[:1]
+        r["ofrecer"] = {"id": p[0]["id"], "name": ai.lindo(p[0], lindos)["nombre"], "img": p[0].get("img") or ""} if p else None
+        r["carpeta"], r["coincide"] = cps.get(str(r["id"])), por.get(r["id"])
     _con_contactos(rows)
-    return {"columna": col, "items": rows, "page": page, "per": per, "total": store.count("pr_leads", w),
-            "totales": {c: store.count("pr_leads", _col_where(c, b, s)) for c in COLUMNS},
+    base = dict(b, q="", etapa="", carpeta="")
+    n = store.parallel(**{"c_" + c: (lambda c=c: store.count("pr_leads", _col_where(c, base, s))) for c in COLUMNS},
+                       **{"e_" + e: (lambda e=e: store.count("pr_leads", [("status", "in", ETAPAS[e]), ("source", "neq", "Simulador")])) for e in ("escrita", "respondio", "cliente")},
+                       e_nueva=lambda: sum(store.count("pr_leads", x) for x in _nuevas(base, s)))
+    return {"columna": col, "todas": todas, "items": rows, "page": page, "per": per, "total": store.count("pr_leads", w) if total is None else total,
+            "totales": {c: n["c_" + c] for c in COLUMNS}, "etapas": {e: n["e_" + e] for e in ETAPAS}, "carpetas": carpetas.todas(),
             "ultima_recoleccion": store.get_kv("ultima_recoleccion"), "recoleccion": s["recoleccion"], "pendientes": tasks.pending_count()}
 
 
@@ -775,7 +887,7 @@ def a_agenda_set(b, s):
         if col not in COLUMNS:
             raise ApiError(400, "Columna inválida")
         fields["agenda"] = {"sugeridos": None, "agenda": "si", "contactado": "contactado", "descartado": "no"}[col]
-        if col == "contactado" and lead.get("status") not in ("contactado", "respondio", "baja"):
+        if col == "contactado" and lead.get("status") not in ("contactado", "respondio", "baja", "compro"):
             fields.update(status="contactado", contacted_at=store.now_iso())
     if "destacado" in b:
         fields["destacado"] = bool(b["destacado"])

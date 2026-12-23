@@ -14,7 +14,7 @@ const ago = iso => { if (!iso) return '—'; const s = (Date.now() - new Date(is
 
 const STATUS = {
   nuevo: ['Nuevo', 'gray'], enriquecido: ['Web leída', 'gray'], analizado: ['Analizado', 'blue'], borrador: ['Con borrador', 'violet'],
-  contactado: ['Contactado', 'orange'], respondio: ['Respondió', 'green'], baja: ['Pidió baja', 'red'], descartado: ['Descartado', 'gray'], prueba: ['Prueba', 'gray'],
+  contactado: ['Contactado', 'orange'], respondio: ['Respondió', 'green'], compro: ['Cliente: ya compró', 'green'], baja: ['Pidió baja', 'red'], descartado: ['Descartado', 'gray'], prueba: ['Prueba', 'gray'],
 };
 const TIPO = { cliente: ['Cliente potencial', 'green'], competidor: ['Competidor', 'red'], descartar: ['No sirve', 'gray'] };
 const ESTADO_MAIL = { borrador: ['Borrador', 'violet'], aprobado: ['Aprobado', 'blue'], enviado: ['Enviado', 'green'], error: ['Error', 'red'], cancelado: ['Cancelado', 'gray'], prueba: ['Prueba', 'gray'] };
@@ -219,11 +219,59 @@ function go(v) {
   $('#pr-view').innerHTML = v === 'agenda' ? `<div class="pr-bcards">${skel('cards')}</div>` : skel(['empresas', 'mails', 'competencia'].includes(v) ? 'rows' : 'blocks');
   rerender(v);
 }
+/** Lo que el bot aconseja en cada pantalla (lo muestra js/guia.js). Primero lo que conviene hacer ahora; después, cómo se usa. */
+function guiar(v) {
+  const st = S.status || {}, c = st.counts || {}, env = ((st.settings || {}).envio) || {}, wa = WA.d ? WA.d.lista.length : st.whatsapp || 0, gratis = st.busquedas_gratis;
+  const n = (x, s, p) => `${fmtN(x)} ${x === 1 ? s : p}`;
+  const X = {
+    inicio: [
+      c.respondio && { t: `${n(c.respondio, 'empresa respondió', 'empresas respondieron')}. Empezá el día por ahí: son las que más ganas tienen de comprar.`, ver: '[data-v=agenda]', tocar: 1, boton: 'Ir a la Agenda' },
+      wa && { t: `Hay ${n(wa, 'WhatsApp listo', 'WhatsApp listos')} para mandar. Ya los escribí, vos solo los mandás.`, ver: '[data-v=whatsapp]', tocar: 1, boton: 'Ver los WhatsApp' },
+      st.features && st.features.mail && !env.activo && { t: 'La campaña está apagada, así que no estoy mandando mails. Se prende desde acá.', ver: '[data-c=prender]' },
+      { t: 'Acá arriba te cuento qué estoy haciendo, y en el diario queda todo lo que hice hoy.', ver: '#camp-dia' },
+    ],
+    whatsapp: [
+      wa && { t: 'Tocá Abrir WhatsApp, leé el mensaje y mandalo. Después volvé y tildalo, así queda anotado.', ver: '#pr-wa a.wa' },
+      { t: 'Mandalos de a poco, no todos juntos. Si mandás muchos seguidos, WhatsApp puede bloquear el número.' },
+      WA.d && (WA.d.mandados || []).length && { t: 'Cuando alguien te conteste, tocá Contestó y contame qué te dijo.', ver: '[data-wa-resp]' },
+    ],
+    agenda: [
+      { t: 'Tocá una tarjeta para darla vuelta: atrás está lo último que pasó y qué conviene hacer.', ver: '.pr-bcard [data-flip]' },
+      { t: 'Para guardar una tarjeta en una carpeta, arrastrala hasta ahí. O tocá "Guardar en carpeta", abajo de la tarjeta.', ver: '#ag-cps' },
+      { t: 'El buscador también lee las notas. Probá escribir: compró embutidora.', ver: '#ag-q' },
+      { t: 'Cuando vendas algo, abrí la tarjeta y tocá Me compró. Se pone negra y queda anotado qué se llevó.', ver: '.pr-ley [data-etapa=cliente]' },
+    ],
+    buscar: [
+      { t: 'Yo busco solo todos los días. Usá esta pantalla si querés un tipo de cliente en especial.' },
+      gratis != null && { t: `Quedan ${n(gratis, 'búsqueda gratis', 'búsquedas gratis')}. Cuando se terminan no te cobran nada: sigo con otra fuente.` },
+    ],
+    empresas: [
+      { t: 'Acá están todas las que encontré, también las que no sirven. Las buenas las tenés más cómodas en la Agenda.', ver: '[data-v=agenda]', tocar: 1, boton: 'Ir a la Agenda' },
+      { t: 'Si marqué mal a una empresa, abrila y corregime con los botones del filtro. Lo tengo en cuenta para la próxima.', ver: '#pr-leads [data-open]' },
+    ],
+    competencia: [{ t: 'A estas no les escribo, porque venden lo mismo que vos. Te sirven para ver precios y dónde están.' }],
+    mails: [
+      env.modo === 'auto' && { t: 'Los mails los escribo, los reviso y los mando yo. Acá podés leerlos si te da curiosidad.' },
+      { t: 'Si un mail no te gusta, abrilo: lo podés cambiar o descartar antes de que salga.' },
+    ],
+    registro: [
+      { t: 'Acá queda todo lo que se habló con cada empresa, en orden. No se puede borrar, así siempre sabés qué pasó.' },
+      { t: 'Con el tiempo, estos números te muestran qué rubros y qué provincias contestan más.', ver: '#rg-cortes' },
+    ],
+    simulador: [{ t: 'Esto es para probar sin mandarle nada a nadie. Inventá una empresa y mirá qué mail le escribiría.' }],
+    estadisticas: [{ t: 'Mirá quiénes tocaron los links. Si alguien entró y no escribió, es buen momento para llamarlo.' }],
+    ajustes: [
+      { t: 'Casi todo ya viene elegido. Si algo no lo entendés, dejalo como está: así funciona bien.' },
+      env.exigencia && { t: 'Si te parece que les escribo a empresas que no van, subí qué tan exigente es el filtro.', ver: '#e-exi' },
+    ],
+  };
+  document.dispatchEvent(new CustomEvent('guia', { detail: { vista: 'pr-' + v, consejos: (X[v] || []).filter(Boolean) } }));
+}
 /** Vuelve a dibujar una sección, solo si es la que está en pantalla. */
 function rerender(v) {
   if (S.view !== v) return;
   const nav = ++S.nav;
-  return VIEWS[v]().catch(e => {
+  return VIEWS[v]().then(() => { if (nav === S.nav) guiar(v); }).catch(e => {
     if (nav !== S.nav) return;
     $('#pr-view').innerHTML = `<div class="pr-empty err">No se pudo cargar esta sección: ${esc(e.message)}<br><br><button class="pr-btn ghost sm">Reintentar</button></div>`;
     $('#pr-view button').addEventListener('click', () => go(v));
@@ -391,6 +439,7 @@ function tildesHTML(l) {
   const c = l.contactos || {}, t = (cls, txt, x, ico) => `<span class="pr-td ${cls}" title="${txt}: ${fmtDate(x.at)}${x.n > 1 ? `, ${x.n} veces` : ''}">${ico || ''}${txt} <time>${cuandoFue(x.at)}</time></span>`;
   const xs = Object.entries(CANALES).filter(([k]) => c[k]).map(([k, txt]) => t('ok', txt, c[k], TILDE));
   if (c.respuesta) xs.push(t('ellos', 'Respondió', c.respuesta));
+  if (c.compra) xs.push(t('compra', 'Compró', c.compra, TILDE));
   if (c.web) xs.push(t('', 'Entró a la web', c.web));
   if (c.rebote) xs.push(t('mal', 'El mail rebotó', c.rebote));
   if (c.baja) xs.push(t('mal', 'Pidió la baja', c.baja));
@@ -398,7 +447,7 @@ function tildesHTML(l) {
   return xs.length ? `<div class="pr-tds">${xs.join('')}</div>` : '';
 }
 /** El tilde de WhatsApp: lo marcás vos, porque WhatsApp no avisa si el mensaje salió. Se puede destildar. */
-const TD = { duda: {} };
+const TD = { duda: {}, l: {} };
 const tildeWA = (id, c) => `<button class="pr-tilde ${c ? 'on' : TD.duda[id] ? 'duda' : ''}" role="checkbox" aria-checked="${!!c}" data-tilde="${id}" data-ev="${c ? c.id : ''}"><i>${TILDE}</i><span>${c ? `Mandado ${cuandoFue(c.at)}` : TD.duda[id] ? '¿Lo mandaste? Tildalo' : 'Marcar como mandado'}</span></button>`;
 /** Notas de un contacto: lo que escribís vos y, abajo, todo lo que pasó (mails, WhatsApp, respuestas), que se anota solo. */
 const notasHTML = l => `<div class="pr-notas" data-notas="${l.id}">
@@ -412,9 +461,89 @@ function sincronizar(id, contactos, status) {
   $$(`[data-ficha="${id}"]`).forEach(el => el.dispatchEvent(new CustomEvent('cambio')));
   loadWA(); refreshStatus().catch(() => {});
 }
-async function loadTotales() { try { const d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 6 }, AG.f), true); if (AG.data) { AG.data.totales = d.totales; for (const [k] of COLS) { const n = $(`[data-cn="${k}"]`); if (n) n.textContent = fmtN(d.totales[k]); } } } catch (_) { /* se corrige al recargar */ } }
+const loadBoardSi = () => S.view === 'agenda' ? loadBoard() : null;
+/** Te compró: elegís qué, y la tarjeta pasa a negra. */
+function comproModal(l) {
+  if (!l) return;
+  const ps = [l.ofrecer, ...(l.productos || [])].filter((p, i, xs) => p && xs.findIndex(q => q && q.id === p.id) === i).slice(0, 4), si = new Set();
+  const m = modal(`¿Qué te compró ${l.name}?`, `
+    ${ps.length ? `<div class="pr-co-g">${ps.map(p => `<button class="pr-co" data-p="${p.id}" aria-pressed="false"><img src="${esc(p.img)}" alt=""><span>${esc(p.name)}</span></button>`).join('')}</div>` : ''}
+    <label class="pr-label">${ps.length ? 'O escribilo vos' : 'Escribí qué te compró'}<input class="pr-in" id="co-t" maxlength="200" placeholder="Ej.: 2 cajas de clips"></label>
+    <div class="pr-row end"><button class="pr-btn" id="co-ok">Guardar la venta</button></div>`);
+  $$('.pr-co', m.el).forEach(b => b.addEventListener('click', () => { const id = Number(b.dataset.p); si.has(id) ? si.delete(id) : si.add(id); b.setAttribute('aria-pressed', si.has(id)); }));
+  $('#co-ok', m.el).addEventListener('click', async e => {
+    const que = $('#co-t', m.el).value.trim(); if (!que && !si.size) return toast('Elegí o escribí qué te compró', 'err');
+    e.target.disabled = true;
+    try { const r = await api('compra', { id: l.id, productos: [...si], que }, true); m.close(); toast(`¡Venta anotada! ${l.name} ya es cliente`); l.contactos = r.contactos; l.status = 'compro'; sincronizar(l.id, r.contactos, 'compro'); } catch (_) { e.target.disabled = false; }
+  });
+}
+/** Una tarjeta, una carpeta. Se elige de un toque; si no existe, se crea ahí mismo. */
+function elegirCarpeta(l) {
+  if (!l) return;
+  const guardar = async (b, el) => {
+    el.disabled = true;
+    try {
+      const r = await api('carpeta_meter', Object.assign({ id: l.id }, b), true);
+      AG.cps = r.carpetas; l.carpeta = r.carpeta; const o = findLead(l.id); if (o) o.carpeta = r.carpeta;
+      m.close(); toast(r.carpeta ? `Guardada en ${r.carpetas.find(c => c.id === r.carpeta).nombre}` : 'Sacada de la carpeta');
+      if (S.view === 'agenda') { drawCarpetas(); AG.carpeta ? loadBoard() : drawBoard(); }
+      $$(`[data-cp-de="${l.id}"]`).forEach(x => { x.outerHTML = carpetaChip(l); });
+    } catch (_) { el.disabled = false; }
+  };
+  const m = modal(`Guardar ${l.name}`, `
+    ${AG.cps.length ? `<p class="pr-p">Tocá la carpeta:</p><div class="pr-cp-el">${AG.cps.map(c => `<button class="pr-cp-o${l.carpeta === c.id ? ' on' : ''}" data-id="${c.id}" style="--cc:${c.color}">${FOLDER}<span>${esc(c.nombre)}</span>${l.carpeta === c.id ? '<em>Está acá</em>' : ''}</button>`).join('')}</div>` : ''}
+    <p class="pr-p">${AG.cps.length ? 'O hacé una nueva:' : 'Todavía no tenés carpetas. Ponele un nombre a la primera:'}</p>
+    <form class="pr-nota-n" id="cp-f"><input class="pr-in" id="cp-n" maxlength="40" aria-label="Nombre de la carpeta nueva" placeholder="Ej.: Para llamar"><button class="pr-btn">Crear y guardar</button></form>
+    ${l.carpeta ? '<button class="pr-wa-x" id="cp-sacar">Sacarla de la carpeta</button>' : ''}`);
+  $$('.pr-cp-o', m.el).forEach(b => b.addEventListener('click', () => b.classList.contains('on') ? m.close() : guardar({ carpeta: b.dataset.id }, b)));
+  $('#cp-f', m.el).addEventListener('submit', e => { e.preventDefault(); const n = $('#cp-n', m.el).value.trim(); if (!n) return $('#cp-n', m.el).focus(); guardar({ nombre: n }, $('#cp-f button', m.el)); });
+  const x = $('#cp-sacar', m.el); x && x.addEventListener('click', () => guardar({ carpeta: null }, x));
+  if (!AG.cps.length) $('#cp-n', m.el).focus();
+}
+/** Crear una carpeta o cambiarle el nombre. */
+function nombrarCarpeta(c) {
+  const sug = ['Para llamar', 'Importantes', 'Me deben contestar'].filter(n => !AG.cps.some(x => x.nombre === n));
+  const m = modal(c ? 'Cambiar el nombre' : 'Carpeta nueva', `<form class="pr-nota-n" id="cp-f"><input class="pr-in" id="cp-n" maxlength="40" aria-label="Nombre de la carpeta" placeholder="¿Cómo se llama?" value="${esc(c ? c.nombre : '')}"><button class="pr-btn">${c ? 'Guardar' : 'Crear'}</button></form>
+    ${c || !sug.length ? '' : `<p class="pr-muted sm">O tocá una de estas:</p><div class="pr-row wrap">${sug.map(n => `<button class="pr-btn ghost sm" data-s="${n}">${n}</button>`).join('')}</div>`}`);
+  const ok = async n => {
+    if (!n.trim()) return $('#cp-n', m.el).focus();
+    try { const r = await api('carpeta_guardar', { id: c && c.id, nombre: n }); AG.cps = r.carpetas; m.close(); toast(c ? 'Nombre cambiado' : 'Carpeta creada. Ahora arrastrale tarjetas'); drawCarpetas(); drawModo(); } catch (_) { /* api ya avisó */ }
+  };
+  $('#cp-f', m.el).addEventListener('submit', e => { e.preventDefault(); ok($('#cp-n', m.el).value); });
+  $$('[data-s]', m.el).forEach(b => b.addEventListener('click', () => ok(b.dataset.s)));
+  $('#cp-n', m.el).focus();
+}
+function drawCarpetas() {
+  const el = $('#ag-cps'); if (!el) return;
+  el.innerHTML = AG.cps.map(c => `<button class="pr-cp${AG.carpeta === c.id ? ' on' : ''}" data-cp="${c.id}" style="--cc:${c.color}"><b>${esc(c.nombre)}</b><span>${plural(c.n, 'tarjeta')}</span></button>`).join('')
+    + `<button class="pr-cp nueva" data-cp-nueva><b>+ Carpeta nueva</b><span>${AG.cps.length ? 'Para ordenar tus tarjetas' : 'Juntá tarjetas, como en un cajón'}</span></button>`;
+}
+/** Cuando no estás viendo una pestaña sino una carpeta, un color o una búsqueda: qué es y cómo se vuelve. */
+function drawModo() {
+  const el = $('#ag-modo'), d = AG.data; if (!el) return;
+  const c = AG.cps.find(x => x.id === AG.carpeta), q = AG.f.q.trim(), en = !!(c || q || AG.etapa);
+  $$('.pr-ag-tab', $('#ag-tabs')).forEach(t => t.classList.toggle('active', !en && t.dataset.col === AG.col));
+  $$('.pr-ley-i').forEach(b => b.setAttribute('aria-pressed', b.dataset.etapa === AG.etapa));
+  if ($('#ag-ej')) $('#ag-ej').hidden = !!q;
+  el.innerHTML = !en ? '' : `<div class="pr-modo" ${c ? `style="--cc:${c.color}"` : ''}>${c ? FOLDER : ''}<div><b>${c ? esc(c.nombre) : AG.etapa ? ETAPAS[AG.etapa][0] + 's: ' + ETAPAS[AG.etapa][3] : `Buscaste “${esc(q)}”`}</b>
+      <span>${d ? plural(d.total, 'tarjeta') : ''}${(c || AG.etapa) && q ? ` con “${esc(q)}”` : ''}${c ? '' : ', en toda la agenda'}</span></div>
+    <span class="pr-row wrap" style="margin:0 0 0 auto">${c ? '<button class="pr-btn ghost sm" data-cp-nombre>Cambiar nombre</button><button class="pr-btn ghost sm" data-cp-borrar>Borrar carpeta</button>' : ''}<button class="pr-btn sm" data-modo-fin>Ver todas</button></span></div>`;
+}
+function drawConteos(d) {
+  for (const [k] of COLS) { const n = $(`[data-cn="${k}"]`); if (n) n.textContent = fmtN(d.totales[k]); }
+  for (const k in ETAPAS) { const n = $(`[data-en="${k}"]`); if (n) n.textContent = fmtN((d.etapas || {})[k]); }
+}
+async function loadTotales() { try { const d = await api('board', { columna: AG.col, per: 6 }, true); if (AG.data) { Object.assign(AG.data, { totales: d.totales, etapas: d.etapas }); drawConteos(d); } } catch (_) { /* se corrige al recargar */ } }
 document.addEventListener('click', async e => {
   if (!e.target.closest || !root.contains(e.target)) return;
+  const cp = e.target.closest('[data-compro]'), cde = e.target.closest('[data-cp-de]'), an = e.target.closest('[data-anular]');
+  if (cp) { e.stopPropagation(); return comproModal(TD.l[cp.dataset.compro]); }
+  if (cde) { e.stopPropagation(); return elegirCarpeta(TD.l[cde.dataset.cpDe]); }
+  if (an) {
+    an.disabled = true;
+    try { const id = Number(an.dataset.de), r = await api('registro_anular', { id, evento: Number(an.dataset.anular) }, true); toast('Sacado'); await loadBoardSi(); sincronizar(id, r.contactos); pintarHistorial(); } catch (_) { an.disabled = false; }
+    return;
+  }
   const td = e.target.closest('[data-tilde]'), nt = e.target.closest('[data-nota-ok]'), fj = e.target.closest('[data-fija-ok]');
   if (td) {
     e.stopPropagation();
@@ -438,33 +567,56 @@ document.addEventListener('click', async e => {
 }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-nota-t]') && root.contains(e.target)) { e.preventDefault(); e.target.parentElement.querySelector('[data-nota-ok]').click(); } });
 
-const tierOf = sc => sc >= 80 ? 'gold' : sc >= 65 ? 'plat' : 'graph';
-const TIER_LABEL = { gold: 'Gold', plat: 'Platinum', graph: 'Graphite' };
-const CHIP = '<span class="pr-cc-chip" aria-hidden="true"><i></i><i></i><i></i></span>';
-const WAVE = '<svg class="pr-cc-wave" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 7a7 7 0 0 1 0 10M12 4a11 11 0 0 1 0 16M16 1.5a14 14 0 0 1 0 21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+/** En qué punto está cada contacto. El color de la tarjeta sale de acá y de ningún otro lado. */
+const ETAPAS = {
+  nueva: ['Verde', 'Nueva', 'Todavía nadie le escribió.', 'nuevas'],
+  escrita: ['Plateada', 'Ya le escribimos', 'Falta que conteste.', 'ya les escribimos'],
+  respondio: ['Dorada', 'Respondió', 'Contestó. Ahora seguís vos.', 'respondieron'],
+  cliente: ['Negra', 'Cliente', 'Ya te compró.', 'clientes'],
+};
+const etapaDe = l => l.status === 'compro' ? 'cliente' : l.status === 'respondio' ? 'respondio' : ['contactado', 'baja'].includes(l.status) ? 'escrita' : 'nueva';
+/** Lo próximo que hay que hacer: lo que dejaste anotado o, si no, lo que corresponde a su etapa. */
+function sigueDe(l) {
+  const c = l.contactos || {}, e = etapaDe(l);
+  if (c.baja) return 'No escribirle más';
+  if (c.ultimo && c.ultimo.sigue) return c.ultimo.sigue;
+  if (e === 'cliente') return 'Volver a ofrecerle algo más adelante';
+  if (e === 'respondio') return 'Contestarle';
+  if (e === 'escrita') return c.rebote && !c.whatsapp ? 'Buscarle otro mail' : 'Esperar que conteste';
+  if (l.status === 'borrador') return 'Su mail ya está escrito y sale solo';
+  if (l.email && l.source !== 'Celular') return 'El bot le va a escribir un mail';
+  return waNumber(l) ? 'Mandarle el WhatsApp' : l.phone ? 'Llamar por teléfono' : 'Conseguir un teléfono o un mail';
+}
+const sinCompro = t => { const x = String(t || '').replace(/^Compró: /, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+const FOLDER = '<svg class="pr-cp-i" viewBox="0 0 24 20" width="22" height="18" aria-hidden="true"><path d="M2 3a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
+const carpetaDe = l => (AG.cps || []).find(c => c.id === l.carpeta);
+const carpetaChip = l => { const c = carpetaDe(l); return `<button class="pr-cp-chip${c ? ' on' : ''}" data-cp-de="${l.id}" ${c ? `style="--cc:${c.color}"` : ''}>${FOLDER}<span>${c ? esc(c.nombre) : 'Guardar en carpeta'}</span></button>`; };
 
 function cardHTML(l, open) {
-  const a = l.analysis || {}, c = contactLinks(l);
-  const color = hashColor(a.rubro || l.types || l.name), tier = tierOf(l.score || 0);
-  const photo = l.foto ? `<img src="${esc(l.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
-  const btn = (k, href, label, cls) => href ? `<a class="pr-cbtn ${cls || ''}" href="${esc(href)}" target="_blank" rel="noopener" title="${label}">${ICON[k]}<span>${label}</span></a>` : '';
-  const zone = [l.city, l.province].filter(Boolean).join(', ');
-  return `<article class="pr-bcard tier-${tier}${l.destacado ? ' star' : ''}${open ? ' open' : ''}" draggable="true" data-id="${l.id}" style="--c:${color}">
-    <div class="pr-cc" data-toggle="${l.id}" role="button" tabindex="0" aria-expanded="${!!open}" aria-label="${esc(l.name)}">
-      <div class="pr-cc-top">
-        <span class="pr-cc-brand">${esc((S.status && S.status.settings.negocio.nombre) || 'EBTOOLS')}<small>${TIER_LABEL[tier]}</small></span>
-        <span class="pr-cc-right">${l.score != null ? `<span class="pr-cc-score"><small>Puntaje</small>${l.score}</span>` : ''}
-          <button class="pr-star" data-star="${l.id}" title="${l.destacado ? 'Quitar de destacadas' : 'Destacar'}" aria-pressed="${!!l.destacado}">${ICON.star}</button></span>
+  TD.l[l.id] = l;
+  const a = l.analysis || {}, c = contactLinks(l), et = etapaDe(l), k = l.contactos || {}, u = k.ultimo;
+  const btn = (i, href, label, cls) => href ? `<a class="pr-cbtn ${cls || ''}" href="${esc(href)}" target="_blank" rel="noopener" title="${label}">${ICON[i]}<span>${label}</span></a>` : '';
+  const foto = l.foto ? `<img src="${esc(l.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  const que = k.compra ? ['Compró', k.compra.que] : l.ofrecer ? ['Ofrecerle', l.ofrecer.name] : l.source === 'Celular' ? ['Contacto', 'De tu celular'] : null;
+  return `<article class="pr-bcard et-${et}${l.destacado ? ' star' : ''}${open ? ' open' : ''}" draggable="true" data-id="${l.id}">
+    <div class="pr-cc-w${AG.vuelta.has(String(l.id)) ? ' vuelta' : ''}" data-flip="${l.id}" role="button" tabindex="0" aria-label="${esc(l.name)}. ${ETAPAS[et][1]}. Dar vuelta la tarjeta"><div class="pr-cc-g">
+      <div class="pr-cc f">
+        <div class="pr-cc-top"><div class="pr-cc-id"><div class="pr-cc-name">${esc(l.name)}</div><div class="pr-cc-rubro">${esc([a.rubro || l.types, l.city || l.province].filter(Boolean).join(' · '))}</div></div>
+          <span class="pr-cc-right">${l.score != null ? `<span class="pr-cc-score" title="Puntaje: qué tan buen cliente parece">${l.score}</span>` : ''}
+            <button class="pr-star" data-star="${l.id}" title="${l.destacado ? 'Quitar de destacadas' : 'Destacar'}" aria-pressed="${!!l.destacado}">${ICON.star}</button></span></div>
+        <div class="pr-cc-mid">${l.ofrecer && l.ofrecer.img ? `<span class="pr-cc-prod"><img src="${esc(l.ofrecer.img)}" alt="" loading="lazy"></span>` : `<span class="pr-cc-photo" style="background:${hashColor(l.name)}"><b>${esc(initials(l.name))}</b>${foto}</span>`}
+          ${que ? `<span class="pr-cc-of"><small>${que[0]}</small>${esc(que[1])}</span>` : ''}</div>
+        <div class="pr-cc-phone">${l.phone ? `<a href="${esc(c.tel)}">${esc(l.phone)}</a>` : '<span class="pr-cc-none">sin teléfono</span>'}</div>
+        <div class="pr-cc-foot"><span class="pr-cc-line">${ICON.mail}${l.email ? `<a href="${esc(c.mail)}">${esc(l.email)}</a>` : '<span class="pr-cc-none">sin mail</span>'}</span><span class="pr-cc-et">${ETAPAS[et][1]}</span></div>
       </div>
-      <div class="pr-cc-mid">${CHIP}${WAVE}<span class="pr-cc-photo" style="background:${color}"><b>${esc(initials(l.name))}</b>${photo}</span></div>
-      <div class="pr-cc-phone">${l.phone ? `<a href="${esc(c.tel)}">${esc(l.phone)}</a>` : '<span class="pr-cc-none">SIN TELÉFONO</span>'}</div>
-      <div class="pr-cc-line">${ICON.mail}${l.email ? `<a href="${esc(c.mail)}">${esc(l.email)}</a>` : '<span class="pr-cc-none">sin mail</span>'}</div>
-      <div class="pr-cc-line">${ICON.maps}<span>${esc(zone || 'sin ubicación')}</span></div>
-      <div class="pr-cc-foot"><div class="pr-cc-name">${esc(l.name)}</div><div class="pr-cc-rubro">${esc(a.rubro || l.types || '')}</div></div>
-    </div>
-    ${open ? '' : tildesHTML(l)}
-    ${open ? `<div class="pr-bcard-more">${tildesHTML(l)}
-      <div class="pr-bcard-actions">${btn('wa', c.wa, 'WhatsApp', 'wa')}${c.wa ? tildeWA(l.id, (l.contactos || {}).whatsapp) : ''}${btn('tel', c.tel, 'Llamar')}${l.email ? `<button class="pr-cbtn" data-mailai="${l.id}">${ICON.mail}<span>Mail con IA</span></button>` : ''}${btn('maps', c.maps, 'Maps')}${btn('web', c.web, 'Web')}</div>
+      <div class="pr-cc b"><i class="pr-cc-banda"></i><div class="pr-cc-bc">
+        <div class="pr-cc-firma">${u ? `<small>${cuandoFue(u.at)} · ${(HECHO[u.tipo] || [''])[0]}</small>${esc(sinCompro(u.texto))}` : `<small>Todavía sin contacto</small>${esc(a.nota || a.por_que || 'Tocá "Ver todo" para agregarle una nota.')}`}</div>
+        <div class="pr-cc-sig"><b>Qué sigue:</b> ${esc(sigueDe(l))}</div>
+        <div class="pr-cc-bt">${c.wa ? `<a class="pr-cbtn wa" data-wa-dorso href="${esc(c.wa)}" target="_blank" rel="noopener">${ICON.wa}<span>WhatsApp</span></a>` : ''}<button class="pr-cbtn" data-toggle="${l.id}">${open ? 'Cerrar' : 'Ver todo'}</button></div></div></div>
+    </div></div>
+    ${open ? '' : `${l.coincide ? `<p class="pr-coin"><b>${l.coincide.tipo === 'fija' ? 'Nota fija' : `${(HECHO[l.coincide.tipo] || [''])[0]} · ${cuandoFue(l.coincide.at)}`}</b> ${esc(sinCompro(l.coincide.texto))}</p>` : ''}<div class="pr-bcard-pie">${tildesHTML(l)}${carpetaChip(l)}</div>`}
+    ${open ? `<div class="pr-bcard-more"><div class="pr-row between" style="margin:0 0 12px"><div class="pr-bcard-pie">${tildesHTML(l)}${carpetaChip(l)}</div><button class="pr-btn ghost sm" data-toggle="${l.id}">Cerrar</button></div>
+      <div class="pr-bcard-actions">${btn('wa', c.wa, 'WhatsApp', 'wa')}${c.wa ? tildeWA(l.id, (l.contactos || {}).whatsapp) : ''}${btn('tel', c.tel, 'Llamar')}${l.email ? `<button class="pr-cbtn" data-mailai="${l.id}">${ICON.mail}<span>Mail con IA</span></button>` : ''}${btn('maps', c.maps, 'Maps')}${btn('web', c.web, 'Web')}<button class="pr-cbtn compro" data-compro="${l.id}">${TILDE}<span>Me compró</span></button></div>
       <div class="pr-bcard-grid">
         <div>
           <div class="pr-ai-note"><span>Por qué lo eligió la IA</span>${esc(a.nota || a.por_que || 'Todavía no se analizó.')}</div>
@@ -489,7 +641,7 @@ function cardHTML(l, open) {
 }
 
 const AG = { f: { q: '', province: '', rubro: '', producto: '', min_score: '', con_mail: false, con_tel: false, destacadas: false, orden: '' },
-  col: 'sugeridos', page: 1, data: null, open: null };
+  col: 'sugeridos', page: 1, data: null, open: null, etapa: '', carpeta: '', cps: [], vuelta: new Set() };
 
 VIEWS.agenda = async () => {
   const st = S.status || await refreshStatus();
@@ -498,13 +650,14 @@ VIEWS.agenda = async () => {
   const more = f.rubro || f.producto || f.min_score || f.con_mail || f.con_tel || f.orden;
   $('#pr-view').innerHTML = `
     <div class="pr-ag-head">
-      <div><h2>Agenda de clientes</h2><div class="pr-muted sm" id="ag-sub">Tocá una tarjeta para abrirla. Para moverla, arrastrala a otra pestaña.</div></div>
+      <div><h2>Agenda de clientes</h2><div class="pr-muted sm" id="ag-sub">Tocá una tarjeta para darla vuelta. Para guardarla, arrastrala a una carpeta.</div></div>
       <div class="pr-row wrap" style="margin:0"><button class="pr-btn ghost sm" id="ag-harvest">Buscar sugeridos ahora</button><button class="pr-btn ghost sm" id="ag-phone">Traer del celular</button><button class="pr-btn sm" id="ag-add">+ Agregar cliente</button></div>
     </div>
     <div class="pr-ag-tabs" id="ag-tabs">${COLS.map(([k, label, sub, col]) => `
       <button class="pr-ag-tab${AG.col === k ? ' active' : ''}" data-col="${k}" style="--cc:${col}"><b>${label}</b><span class="pr-ag-tab-n" data-cn="${k}">…</span><small>${sub}</small></button>`).join('')}</div>
+    <div class="pr-cps" id="ag-cps" aria-label="Carpetas"></div>
     <div class="pr-ag-filters">
-      <input class="pr-in" id="ag-q" placeholder="Buscar por nombre…" value="${esc(f.q)}">
+      <input class="pr-in" id="ag-q" type="search" placeholder="Buscar un nombre, una ciudad o algo que anotaste…" value="${esc(f.q)}">
       <select class="pr-in" id="ag-prov"><option value="">Todas las provincias</option>${st.provincias.map(p => `<option ${f.province === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <label class="pr-check"><input type="checkbox" id="ag-star" ${f.destacadas ? 'checked' : ''}> ★ Destacadas</label>
       <button class="pr-btn ghost sm" id="ag-more-btn">${more ? 'Menos filtros' : 'Más filtros'}</button>
@@ -516,12 +669,28 @@ VIEWS.agenda = async () => {
         <label class="pr-check"><input type="checkbox" id="ag-mail" ${f.con_mail ? 'checked' : ''}> Con mail</label>
         <label class="pr-check"><input type="checkbox" id="ag-tel" ${f.con_tel ? 'checked' : ''}> Con teléfono</label>
       </div>
+      <div class="pr-ag-ej" id="ag-ej" ${f.q ? 'hidden' : ''}>Por ejemplo: ${['compró embutidora', 'respondieron', 'interesados'].map(x => `<button data-ej="${x}">${x}</button>`).join('')}</div>
     </div>
-    <div class="pr-bcards" id="ag-cards">${skel('cards')}</div>
-    <div class="pr-pager" id="ag-pager"></div>`;
+    <div id="ag-modo"></div>
+    <div class="pr-ag-body">
+      <div><div class="pr-bcards" id="ag-cards">${skel('cards')}</div><div class="pr-pager" id="ag-pager"></div></div>
+      <aside class="pr-ley"><h3>Qué significa cada color</h3>
+        <div class="pr-ley-g">${Object.entries(ETAPAS).map(([k, [col, t, d]]) => `<button class="pr-ley-i et-${k}" data-etapa="${k}" aria-pressed="false"><i class="pr-ley-c"></i><span><b>${col}: ${t.toLowerCase()}</b>${d}</span><em data-en="${k}"></em></button>`).join('')}</div>
+        <p>Tocá un color para ver solo esas.</p>
+        <p><b>El número de la esquina</b> es el puntaje: cuanto más alto, más chances de que te compre.</p></aside>
+    </div>`;
   let qt;
   const reload = (delay) => { clearTimeout(qt); AG.page = 1; qt = setTimeout(() => loadBoard(), delay || 0); };
-  $('#ag-q').addEventListener('input', e => { f.q = e.target.value; reload(250); });
+  $('#ag-q').addEventListener('input', e => { f.q = e.target.value; AG.open = null; reload(350); });
+  $('#ag-ej').addEventListener('click', e => { const b = e.target.closest('[data-ej]'); if (b) { f.q = $('#ag-q').value = b.dataset.ej; reload(); } });
+  $$('.pr-ley-i').forEach(b => b.addEventListener('click', () => { AG.etapa = AG.etapa === b.dataset.etapa ? '' : b.dataset.etapa; AG.carpeta = ''; AG.page = 1; AG.open = null; drawModo(); loadBoard(true); }));
+  $('#ag-cps').addEventListener('click', e => { const c = e.target.closest('[data-cp]'); if (e.target.closest('[data-cp-nueva]')) return nombrarCarpeta(); if (c) { AG.carpeta = AG.carpeta === c.dataset.cp ? '' : c.dataset.cp; AG.etapa = ''; AG.page = 1; AG.open = null; drawCarpetas(); loadBoard(true); } });
+  $('#ag-modo').addEventListener('click', async e => {
+    const c = AG.cps.find(x => x.id === AG.carpeta);
+    if (e.target.closest('[data-modo-fin]')) { AG.carpeta = AG.etapa = f.q = $('#ag-q').value = ''; AG.page = 1; AG.open = null; return loadBoard(true); }
+    if (e.target.closest('[data-cp-nombre]')) return nombrarCarpeta(c);
+    if (e.target.closest('[data-cp-borrar]') && await confirmBox('Borrar carpeta', `Se borra la carpeta <b>${esc(c.nombre)}</b>. Las tarjetas <b>no se borran</b>: quedan en la agenda.`, 'Borrar carpeta', true)) { const r = await api('carpeta_borrar', { id: c.id }); AG.cps = r.carpetas; AG.carpeta = ''; loadBoard(true); }
+  });
   $('#ag-rubro').addEventListener('input', e => { f.rubro = e.target.value; reload(300); });
   [['#ag-prov', 'province'], ['#ag-prod', 'producto'], ['#ag-score', 'min_score'], ['#ag-orden', 'orden']].forEach(([sel, k]) => $(sel).addEventListener('change', e => { f[k] = e.target.value; reload(); }));
   [['#ag-mail', 'con_mail'], ['#ag-tel', 'con_tel'], ['#ag-star', 'destacadas']].forEach(([sel, k]) => $(sel).addEventListener('change', e => { f[k] = e.target.checked; reload(); }));
@@ -540,7 +709,7 @@ async function loadBoard(fresh) {
   const seq = AG.seq = (AG.seq || 0) + 1, box = $('#ag-cards');
   if (box) { if (fresh) box.innerHTML = skel('cards'); else box.classList.add('dim'); }
   let d;
-  try { d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 12 }, AG.f), true); }
+  try { d = await api('board', Object.assign({ columna: AG.col, page: AG.page, per: 12, etapa: AG.etapa, carpeta: AG.carpeta }, AG.f), true); }
   catch (e) {
     if (seq !== AG.seq || !$('#ag-cards')) return;
     $('#ag-cards').classList.remove('dim');
@@ -550,18 +719,18 @@ async function loadBoard(fresh) {
   }
   if (seq !== AG.seq) return;  // llegó tarde: ya se pidió otra página o pestaña
   if ($('#ag-cards')) $('#ag-cards').classList.remove('dim');
-  AG.data = d;
+  AG.data = d; AG.cps = d.carpetas || AG.cps;
   const h = AG.data.recoleccion, sub = $('#ag-sub');
-  if (sub) sub.textContent = `Tocá una tarjeta para abrirla · arrastrala a otra pestaña para moverla · recolección automática ${h.activo ? 'prendida' : 'apagada'}${AG.data.ultima_recoleccion ? ' (última hace ' + ago(AG.data.ultima_recoleccion) + ')' : ''}`;
+  if (sub) sub.textContent = `Tocá una tarjeta para darla vuelta · arrastrala a una carpeta para guardarla · recolección automática ${h.activo ? 'prendida' : 'apagada'}${AG.data.ultima_recoleccion ? ' (última hace ' + ago(AG.data.ultima_recoleccion) + ')' : ''}`;
   drawBoard();
 }
 
 function drawBoard() {
   const d = AG.data, el = $('#ag-cards');
   if (!d || !el) return;
-  for (const [k] of COLS) { const n = $(`[data-cn="${k}"]`); if (n) n.textContent = fmtN(d.totales[k]); }
+  drawConteos(d); drawCarpetas(); drawModo();
   el.innerHTML = d.items.length ? d.items.map(l => cardHTML(l, String(AG.open) === String(l.id))).join('')
-    : `<div class="pr-empty">${AG.col === 'sugeridos' ? 'Sin sugeridos con estos filtros. La recolección automática los va sumando cada 2 h, o tocá "Buscar sugeridos ahora".' : 'No hay tarjetas acá todavía.'}</div>`;
+    : `<div class="pr-empty">${AG.carpeta && !AG.f.q ? 'Esta carpeta está vacía. Tocá "Ver todas" y arrastrá tarjetas hasta la carpeta, o tocá "Guardar en carpeta" debajo de cualquiera.' : AG.f.q ? `No hay nada con “${esc(AG.f.q)}”. Probá con una sola palabra: un nombre, una ciudad o un producto.` : AG.etapa ? 'Todavía no hay tarjetas de este color.' : AG.col === 'sugeridos' ? 'Sin sugeridos con estos filtros. La recolección automática los va sumando cada 2 h, o tocá "Buscar sugeridos ahora".' : 'No hay tarjetas acá todavía.'}</div>`;
   $('#ag-pager').innerHTML = pagerHTML(d.page, d.total, d.per, 'tarjeta');
   $$('#ag-pager [data-pg]').forEach(b => b.addEventListener('click', () => {
     AG.page = Number(b.dataset.pg); AG.open = null; loadBoard(true);
@@ -574,7 +743,8 @@ const findLead = id => (AG.data ? AG.data.items.find(l => String(l.id) === Strin
 
 async function moveCard(id, to) {
   const lead = findLead(id);
-  if (!lead || to === AG.col) return;
+  if (!lead || (!AG.data.todas && to === AG.col)) return;
+  if (AG.data.todas) { try { await api('agenda_set', { id, columna: to }); toast(`${lead.name} → ${COLS.find(c => c[0] === to)[1]}`); } catch (_) { /* api ya avisó */ } return loadBoard(); }
   AG.data.items = AG.data.items.filter(l => l !== lead);
   AG.data.total--; AG.data.totales[AG.col]--; AG.data.totales[to]++;
   if (String(AG.open) === String(id)) AG.open = null;
@@ -584,15 +754,22 @@ async function moveCard(id, to) {
 }
 
 function bindBoard() {
-  const tabs = $('#ag-tabs'), cards = $('#ag-cards');
+  const tabs = $('#ag-tabs'), cards = $('#ag-cards'), cps = $('#ag-cps');
   let dragId = null;
-  tabs.addEventListener('click', e => { const t = e.target.closest('[data-col]'); if (!t) return; AG.col = t.dataset.col; AG.page = 1; AG.open = null; $$('.pr-ag-tab', tabs).forEach(x => x.classList.toggle('active', x === t)); loadBoard(true); });
-  cards.addEventListener('dragstart', e => { const c = e.target.closest('.pr-bcard'); if (!c) return; dragId = c.dataset.id; c.classList.add('dragging'); tabs.classList.add('dropping'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
-  cards.addEventListener('dragend', e => { const c = e.target.closest('.pr-bcard'); c && c.classList.remove('dragging'); tabs.classList.remove('dropping'); $$('.over', tabs).forEach(x => x.classList.remove('over')); });
+  cps.addEventListener('dragover', e => { const t = e.target.closest('.pr-cp'); if (!t || !dragId) return; e.preventDefault(); $$('.over', cps).forEach(x => x !== t && x.classList.remove('over')); t.classList.add('over'); });
+  cps.addEventListener('dragleave', e => { const t = e.target.closest('.pr-cp'); t && !t.contains(e.relatedTarget) && t.classList.remove('over'); });
+  cps.addEventListener('drop', async e => {
+    const t = e.target.closest('.pr-cp'), l = findLead(dragId); if (!t || !l) return; e.preventDefault(); dragId = null;
+    if (!t.dataset.cp) return elegirCarpeta(l);
+    try { const r = await api('carpeta_meter', { id: l.id, carpeta: t.dataset.cp }, true); AG.cps = r.carpetas; l.carpeta = r.carpeta; toast(`${l.name} guardada en ${r.carpetas.find(c => c.id === r.carpeta).nombre}`); AG.carpeta ? loadBoard() : (drawCarpetas(), drawBoard()); } catch (_) { /* api ya avisó */ }
+  });
+  tabs.addEventListener('click', e => { const t = e.target.closest('[data-col]'); if (!t) return; AG.col = t.dataset.col; AG.etapa = AG.carpeta = AG.f.q = $('#ag-q').value = ''; AG.page = 1; AG.open = null; $$('.pr-ag-tab', tabs).forEach(x => x.classList.toggle('active', x === t)); loadBoard(true); });
+  cards.addEventListener('dragstart', e => { const c = e.target.closest('.pr-bcard'); if (!c) return; dragId = c.dataset.id; c.classList.add('dragging'); tabs.classList.add('dropping'); cps.classList.add('dropping'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
+  cards.addEventListener('dragend', e => { const c = e.target.closest('.pr-bcard'); c && c.classList.remove('dragging'); tabs.classList.remove('dropping'); cps.classList.remove('dropping'); $$('.over', cps).forEach(x => x.classList.remove('over')); $$('.over', tabs).forEach(x => x.classList.remove('over')); });
   tabs.addEventListener('dragover', e => { const t = e.target.closest('[data-col]'); if (!t || !dragId || t.dataset.col === AG.col) return; e.preventDefault(); $$('.over', tabs).forEach(x => x !== t && x.classList.remove('over')); t.classList.add('over'); });
   tabs.addEventListener('dragleave', e => { const t = e.target.closest('[data-col]'); t && !t.contains(e.relatedTarget) && t.classList.remove('over'); });
   tabs.addEventListener('drop', e => { const t = e.target.closest('[data-col]'); if (!t || !dragId) return; e.preventDefault(); t.classList.remove('over'); const id = dragId; dragId = null; moveCard(id, t.dataset.col); });
-  cards.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.toggle) { e.preventDefault(); e.target.click(); } });
+  cards.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.flip) { e.preventDefault(); e.target.click(); } });
   cards.addEventListener('click', async e => {
     const star = e.target.closest('[data-star]');
     if (star) {
@@ -611,17 +788,19 @@ function bindBoard() {
     if (mai) { mai.disabled = true; mai.querySelector('span').textContent = 'Escribiendo…'; try { const r = await api('draft_now', { id: mai.dataset.mailai }); openEmail(r.email.id); } finally { mai.disabled = false; mai.querySelector('span').textContent = 'Mail con IA'; } return; }
     const lk = e.target.closest('a');
     if (lk) {
-      const canal = lk.closest('.pr-bcard-actions') && (/wa\.me|whatsapp/.test(lk.href) ? 'whatsapp' : lk.protocol === 'tel:' ? 'llamada' : '');
+      const canal = lk.closest('.pr-bcard-actions, .pr-cc-bt') && (/wa\.me|whatsapp/.test(lk.href) ? 'whatsapp' : lk.protocol === 'tel:' ? 'llamada' : '');
       if (canal) {
         const lead = findLead(lk.closest('[data-id]').dataset.id), texto = canal === 'whatsapp' ? (new URL(lk.href).searchParams.get('text') || '') : '';
         api('registro_toque', { id: lead.id, canal, texto }, true).catch(() => {});
-        if (canal === 'whatsapp') { if (!(lead.contactos || {}).whatsapp) { TD.duda[lead.id] = 1; setTimeout(() => $$(`[data-tilde="${lead.id}"]`).forEach(b => { b.outerHTML = tildeWA(lead.id); }), 700); } }
+        if (canal === 'whatsapp') { if (!(lead.contactos || {}).whatsapp) { TD.duda[lead.id] = 1; if (lk.dataset.waDorso != null && String(AG.open) !== String(lead.id)) return void setTimeout(() => { AG.open = lead.id; drawBoard(); }, 700); setTimeout(() => $$(`[data-tilde="${lead.id}"]`).forEach(b => { b.outerHTML = tildeWA(lead.id); }), 700); } }
         else setTimeout(() => anotarContacto(lead, canal, () => { loadBoard(); }, texto), 900);
       }
       return;
     }
     const tg = e.target.closest('[data-toggle]');
-    if (tg) { AG.open = String(AG.open) === tg.dataset.toggle ? null : tg.dataset.toggle; drawBoard(); }
+    if (tg) { const id = tg.dataset.toggle; AG.open = String(AG.open) === id ? null : id; AG.vuelta.delete(id); drawBoard(); const c = $(`.pr-bcard[data-id="${id}"]`); return c && c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    const fl = e.target.closest('[data-flip]');
+    if (fl) { const id = fl.dataset.flip, v = !AG.vuelta.has(id); v ? AG.vuelta.add(id) : AG.vuelta.delete(id); fl.classList.toggle('vuelta', v); }
   });
 }
 
@@ -1121,7 +1300,7 @@ async function openLead(id) {
         </div>
       </div>
       ${filtroHTML(l)}
-      <div class="pr-row between" style="margin:18px 0 8px"><h4 style="margin:0">Notas</h4><button class="pr-btn ghost sm" id="pr-l-anotar">Anotar una llamada o visita</button></div>
+      <div class="pr-row between" style="margin:18px 0 8px"><h4 style="margin:0">Notas</h4><span class="pr-row wrap" style="margin:0">${carpetaChip(l)}<button class="pr-btn ghost sm" id="pr-l-anotar">Anotar una llamada o visita</button><button class="pr-cbtn compro" data-compro="${l.id}">${TILDE}<span>Me compró</span></button></span></div>
       ${notasHTML(l)}
       <h4>Mails</h4>
       ${l.emails_list.length ? `<table class="pr-table compact"><tbody>${l.emails_list.map(e => `<tr><td>${badge(ESTADO_MAIL, e.status)} ${e.kind === 'seguimiento' ? '<span class="pr-badge gray">seguimiento</span>' : ''}</td><td>${esc(e.subject)}</td><td class="pr-muted sm">${fmtDate(e.sent_at || e.created_at)}</td><td class="r"><button class="pr-btn ghost sm" data-em="${e.id}">Abrir</button></td></tr>`).join('')}</tbody></table>` : '<p class="pr-muted">Ninguno todavía.</p>'}
@@ -1131,6 +1310,7 @@ async function openLead(id) {
         <button class="pr-btn" id="pr-l-draft" ${l.do_not_contact ? 'disabled' : ''}>Generar mail con IA</button>
       </div>`;
     $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
+    TD.l[l.id] = l;
     pintarHistorial(m.el);
     $$('[data-fallo]', m.el).forEach(b => b.addEventListener('click', () => corregirFiltro(l, b.dataset.fallo, () => draw())));
     $('#pr-l-anotar', m.el).addEventListener('click', () => anotarContacto(l, '', () => draw()));
@@ -1502,7 +1682,7 @@ const HECHO = {
   mail: ['Le escribí', 'mail'], seguimiento: ['Le volví a escribir', 'mail'], mano: ['Mail escrito a mano', 'mail'], gmail: ['Mail desde Gmail', 'mail'],
   respuesta: ['Respondió', 'ellos'], auto: ['Respuesta automática', 'gris'], baja: ['Pidió la baja', 'mal'], rebote: ['El mail rebotó', 'mal'], web: ['Entró a la web', 'web'],
   whatsapp: ['WhatsApp', 'wa'], llamada: ['Llamada', 'tel'], visita: ['Visita', 'tel'], nota: ['Nota', 'gris'], abrio: ['Se abrió el contacto', 'gris'],
-  movida: ['Agenda', 'gris'], anulada: ['Destildado', 'gris'],
+  compra: ['Compró', 'compra'], movida: ['Agenda', 'gris'], anulada: ['Destildado', 'gris'],
 };
 const RESULT = { hable: 'Hablé con ellos', interesa: 'Le interesa', no_interesa: 'No le interesa', no_atendio: 'No contestó', despues: 'Volver a llamar' };
 const INTERES = { alto: ['Interés alto', 'green'], medio: ['Interés medio', 'blue'], bajo: ['Interés bajo', 'gray'], ninguno: ['Sin interés', 'red'] };
@@ -1515,12 +1695,12 @@ function hechoHTML(e, conEmpresa) {
   const h = e.hecho, n = e.nota || {}, d = h.datos || {}, [tit, cls] = HECHO[h.tipo] || [h.tipo, 'gris'];
   const quien = h.quien === 'bot' ? (BOT || 'el bot') : h.quien === 'vos' ? 'vos' : '';
   const prueba = [d.message_id && `ID en Gmail: ${d.message_id}`, `Renglón ${e.id}`, `Huella ${String(e.huella).slice(0, 12)}`].filter(Boolean).join(' · ');
-  const mia = h.tipo === 'nota' && h.texto;  // tu nota se muestra como la escribiste; la IA solo suma lo que pidió y lo que sigue
+  const mia = (h.tipo === 'nota' || h.tipo === 'compra') && h.texto;  // tu nota se muestra como la escribiste; la IA solo suma lo que pidió y lo que sigue
   return `<li class="k-${cls}${e.anulado ? ' anulado' : ''}"><time>${horaDe(h.at)}</time><div class="pr-h-c">
     <div class="pr-h-t">${conEmpresa ? `<button class="pr-h-e" data-lead="${h.lead_id}">${esc(h.empresa)}</button>` : `<b>${esc(diaDe(h.at))}</b>`}<span class="pr-h-k">${tit}${quien ? ` · ${esc(quien)}` : ''}</span>${n.interes ? badge(INTERES, n.interes) : ''}${d.resultado ? `<span class="pr-badge blue">${esc(RESULT[d.resultado] || d.resultado)}</span>` : ''}</div>
-    <p>${mia ? esc(h.texto) : n.texto ? esc(n.texto) : h.texto ? '<span class="pr-muted">Todavía sin resumir. Abajo está el texto completo.</span>' : ''}</p>
+    <p>${mia && h.tipo === 'nota' ? esc(h.texto) : n.texto ? esc(n.texto) : h.texto ? '<span class="pr-muted">Todavía sin resumir. Abajo está el texto completo.</span>' : ''}</p>
     ${n.pide || n.proximo ? `<p class="pr-h-x">${n.pide ? `<b>Pidió:</b> ${esc(n.pide)}` : ''}${n.pide && n.proximo ? '<br>' : ''}${n.proximo ? `<b>Sigue:</b> ${esc(n.proximo)}` : ''}</p>` : ''}
-    <details><summary>${h.texto && !mia ? 'Ver el texto original' : 'Ver comprobante'}</summary>${h.asunto ? `<b>${esc(h.asunto)}</b>` : ''}${h.texto && !mia ? `<div class="pr-h-o">${esc(h.texto)}</div>` : ''}<small>${esc(prueba)}</small></details></div></li>`;
+    <details><summary>${h.texto && !mia ? 'Ver el texto original' : 'Ver comprobante'}</summary>${h.asunto ? `<b>${esc(h.asunto)}</b>` : ''}${h.texto && !mia ? `<div class="pr-h-o">${esc(h.texto)}</div>` : ''}<small>${esc(prueba)}</small></details>${!conEmpresa && h.quien === 'vos' && !e.anulado && ['compra', 'nota', 'llamada', 'visita'].includes(h.tipo) ? `<button class="pr-wa-x" data-anular="${e.id}" data-de="${h.lead_id}">Me equivoqué, sacarlo</button>` : ''}</div></li>`;
 }
 async function pintarHistorial(el) {
   await Promise.all($$('[data-hist]', el || root).map(async box => {
@@ -1593,7 +1773,7 @@ function drawRegistro() {
   const r = REG.d, el = $('#rg-list'); if (!el || !r) return;
   const p = r.metricas.pasos, w = n => p.contactadas ? Math.max(n ? 3 : 0, n / p.contactadas * 100) : 0, pc = n => p.contactadas ? `${Math.round(n / p.contactadas * 100)}%` : '';
   const paso = (k, l, n) => `<div class="pr-emb-p"><div><b>${fmtN(n)}</b><span>${l}</span><em>${k ? pc(n) : ''}</em></div><i style="width:${w(n)}%" class="e${k}"></i></div>`;
-  $('#rg-emb').innerHTML = `<h3>Del primer contacto al interés</h3><div class="pr-emb">${paso(0, 'empresas contactadas', p.contactadas)}${paso(1, 'entraron a la web', p.web)}${paso(2, 'respondieron', p.respondieron)}${paso(3, 'mostraron interés', p.interesadas)}</div>
+  $('#rg-emb').innerHTML = `<h3>Del primer contacto a la venta</h3><div class="pr-emb">${paso(0, 'empresas contactadas', p.contactadas)}${paso(1, 'entraron a la web', p.web)}${paso(2, 'respondieron', p.respondieron)}${paso(3, 'mostraron interés', p.interesadas)}${paso(4, 'compraron', p.compraron)}</div>
     <p class="pr-muted sm">${plural(r.metricas.mensajes, 'mensaje')} en total${r.metricas.demora_h != null ? `. La mitad contesta en menos de ${r.metricas.demora_h < 1 ? 'una hora' : plural(Math.round(r.metricas.demora_h), 'hora')}` : ''}. ${plural(p.bajas, 'baja')} y ${plural(p.rebotes, 'rebote')}.</p>`;
   $('#rg-ver').innerHTML = verifHTML(r.verificado);
   drawCortes();

@@ -109,7 +109,7 @@ def mail_stats(days=30):
     table.sort(key=lambda r: (r["wa"], r["clicks"], r["enviado"] or ""), reverse=True)
     clicked = {lid for lid, v in per_lead.items() if v["clicks"]}
     wa_leads = {lid for lid, v in per_lead.items() if v["wa"]}
-    replied = store.count("pr_leads", [("status", "eq", "respondio")])
+    replied = store.count("pr_leads", [("status", "in", ["respondio", "compro"])])
     bajas = store.count("pr_leads", [("status", "eq", "baja")])
     pct = lambda a, b: round(100 * a / b) if b else 0
     return {

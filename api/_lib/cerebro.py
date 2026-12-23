@@ -164,7 +164,7 @@ def aprender():
     pts = {}
     for e in sent:
         r = hecho.get(e["lead_id"]) or {}
-        p = 1 if r.get("status") == "respondio" else .6 if r.get("wa") else .2 if r.get("clicks") else 0
+        p = 1 if r.get("status") in ("respondio", "compro") else .6 if r.get("wa") else .2 if r.get("clicks") else 0
         for dim, i in zip(DIMENSIONES, estilos[str(e["id"])]):
             c = pts.setdefault(dim, {}).setdefault(str(i), [0, 0])
             c[0] += 1

@@ -50,6 +50,7 @@
   function renderPin(msg) {
     clearInterval(timer);
     pin = '';
+    document.dispatchEvent(new CustomEvent('guia', { detail: null }));
     root.innerHTML = `
       <div class="prg-wrap">
         <div class="prg-card" role="dialog" aria-label="Ingresar PIN">
