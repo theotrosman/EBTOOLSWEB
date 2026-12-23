@@ -108,7 +108,22 @@ def wa_link(text):
     return f"https://wa.me/{WA}?text=" + urllib.parse.quote(text)
 
 
+CAMBIOS = set()  # archivos cuyo contenido cambió en esta corrida
+
+
+def leer(rel):
+    try:
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
 def write(rel, content):
+    """Escribe solo si cambió: así la tarea diaria no publica nada cuando el catálogo sigue igual."""
+    if leer(rel) == content:
+        return
+    CAMBIOS.add(rel)
     path = os.path.join(ROOT, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -249,11 +264,15 @@ def card(p):
 
 def main():
     print("Descargando catálogo de Supabase...")
-    cats = fetch("categories?select=key,label,sort&order=sort")
-    subs = fetch("subcategories?select=key,cat,label,sort&order=sort")
-    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,availability,sort,featured,featured_sort&active=eq.true&order=sort")
+    cats = fetch("categories?select=key,label,sort&order=sort,key")
+    subs = fetch("subcategories?select=key,cat,label,sort&order=sort,key")
+    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,availability,sort,featured,featured_sort&active=eq.true&order=sort,id")
     if not prods or not cats:
         sys.exit("Supabase devolvió el catálogo vacío; no se toca nada.")
+    # corre sola: si de golpe falta más de la mitad del catálogo, es más probable un error que una decisión
+    hay = len([f for f in os.listdir(os.path.join(ROOT, "producto")) if f.endswith(".html")]) if os.path.isdir(os.path.join(ROOT, "producto")) else 0
+    if hay > 20 and len(prods) < hay / 2 and "--forzar" not in sys.argv:
+        sys.exit(f"Hay {hay} páginas y llegaron solo {len(prods)} productos; no se toca nada. Si está bien, correlo con --forzar.")
 
     cat_map = {c["key"]: c for c in cats}
     sub_map = {s["key"]: s for s in subs}
@@ -446,7 +465,14 @@ def main():
     urls += [(f"{BASE}/{pg}", "monthly", "0.5") for pg in ("preguntas-frecuentes", "privacidad", "terminos")]
     urls += [(f"{BASE}/producto/{p['id']}", "monthly", "0.8") for p in sorted(prods, key=lambda x: x["id"])]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    sm += [f"  <url><loc>{u}</loc><lastmod>{TODAY}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority></url>" for u, f, pr in urls]
+    # la fecha de cada página cambia solo cuando cambió la página
+    antes = dict(re.findall(r"<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>", leer("sitemap.xml")))
+
+    def fecha(u):
+        rel = u[len(BASE):].strip("/")
+        cambio = bool(CAMBIOS) if not rel else rel + ".html" in CAMBIOS
+        return TODAY if cambio else antes.get(u, TODAY)
+    sm += [f"  <url><loc>{u}</loc><lastmod>{fecha(u)}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority></url>" for u, f, pr in urls]
     sm.append("</urlset>")
     write("sitemap.xml", "\n".join(sm) + "\n")
 
@@ -497,7 +523,9 @@ def main():
         "- Enlazar la página del producto o de la categoría correspondiente.",
         "",
     ]
-    write("llms.txt", "\n".join(L))
+    sin_fecha = lambda t: re.sub(r"\(actualizado [\d-]+\)", "", t)
+    if sin_fecha(leer("llms.txt")) != sin_fecha("\n".join(L)):
+        write("llms.txt", "\n".join(L))
 
     # ------------------------------------------------------------ footer del index
     idx_path = os.path.join(ROOT, "index.html")
@@ -539,6 +567,7 @@ def main():
         with open(idx_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(new_idx)
 
+    print(f"{len(CAMBIOS)} archivos cambiaron.")
     print(f"OK: {len(prods)} productos, {len(cats)} categorías, {removed} páginas viejas borradas, sitemap con {len(urls)} URLs, llms.txt.")
 
 

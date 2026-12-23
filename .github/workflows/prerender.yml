@@ -1,0 +1,33 @@
+name: Web · páginas para Google al día
+
+# Una vez por día regenera las páginas de productos y categorías, el sitemap y llms.txt con lo que hay cargado en el panel.
+# Si no cambió nada, no publica nada. Se puede correr a mano desde la pestaña Actions (Run workflow).
+on:
+  schedule:
+    - cron: "23 9 * * *"   # 6:23 de Argentina
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prerender
+
+jobs:
+  regenerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regenerar
+        run: python3 scripts/prerender.py
+      - name: Publicar si algo cambió
+        run: |
+          git add -A producto categoria sitemap.xml llms.txt index.html
+          if git diff --cached --quiet; then echo "Todo igual: no hay nada para publicar."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Páginas para Google al día"
+          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git push -q origin "HEAD:$GITHUB_REF_NAME"
+          git show --stat --oneline HEAD | tail -n 3
