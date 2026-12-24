@@ -556,3 +556,58 @@ a.pr-prod:hover{border-color:var(--k)}
 .pr-camp .pr-bot-w>.pr-bot{max-width:210px;margin:0 auto}
 @media(min-width:901px) and (max-width:1240px){.pr-ag{grid-template-columns:minmax(0,1fr) 220px;gap:22px}.pr-ag .pr-bcards{grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:14px}}
 @media(max-width:400px){.pr-nav>button,.pr-nav summary{padding:0 5px;font-size:.83rem}}
+/* ============================== EN EL CELULAR ==============================
+   --barra: alto de la barra de abajo, si la página tiene. --pr-der: lugar libre arriba a la derecha. */
+.pr-todas{display:inline-flex;align-items:center;gap:10px}.pr-todas span{display:none}
+@media(max-width:820px){
+  /* Pestañas: un solo renglón que se corre con el dedo, siempre a mano */
+  .pr-top{display:contents}.pr-keys:not(:empty),.pr-queue:not([hidden]){margin-bottom:14px}  /* así las pestañas quedan pegadas arriba */
+  .pr-nav{position:sticky;top:0;z-index:30;flex-wrap:nowrap;gap:2px;min-height:60px;margin:0 var(--pr-der,-14px) 8px -14px;padding:calc(8px + env(safe-area-inset-top)) 0 8px 10px;overflow-x:auto;scrollbar-width:none;background:#f5f5f5;box-shadow:80px 0 0 #f5f5f5}
+  .pr-nav::-webkit-scrollbar,.pr-seg::-webkit-scrollbar,.pr-bulk::-webkit-scrollbar{display:none}
+  .pr-nav:has(.pr-menu[open]){z-index:300}
+  .pr-nav>button,.pr-nav summary{position:static;flex:none;min-height:44px;padding:0 12px;font-size:.92rem;border-radius:11px}
+  .pr-nav-n:not(:empty){position:static;z-index:auto;margin-left:6px}
+  .pr-nav .pr-menu{position:sticky;right:0;z-index:2;flex:none;margin-left:auto;padding-left:14px;background:linear-gradient(90deg,rgba(245,245,245,0),#f5f5f5 14px)}
+  .pr-nav .pr-menu summary{background:#fff;box-shadow:0 0 0 1px var(--g2)}
+  /* Menús: una hoja que sube desde abajo */
+  .pr-menu[open]>summary::before{content:"";position:fixed;inset:0;z-index:300;background:rgba(22,24,28,.45);cursor:default;animation:pr-in .2s ease-out}
+  .pr-menu .pr-menu-p,.pr-nav .pr-menu-p{position:fixed;z-index:301;inset:auto 0 0;min-width:0;max-height:80vh;overflow-y:auto;padding:12px 14px calc(14px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;animation:pr-sube .26s cubic-bezier(.2,.8,.2,1)}
+  .pr-menu-p button{min-height:52px;padding:0 14px;font-size:1rem}
+  body:has(.pr-menu[open]),body:has(.pr-modal-bg){overflow:hidden}
+  /* Ventanas: también desde abajo, con la cruz siempre a la vista */
+  .pr-modal-bg{align-items:flex-end;padding:0;overflow:hidden}
+  .pr-modal,.pr-modal.wide{max-width:none;max-height:94vh;max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:20px 20px 0 0;animation:pr-sube .26s cubic-bezier(.2,.8,.2,1)}
+  .pr-modal.wide{height:94vh;height:94dvh}
+  .pr-modal-head{position:sticky;top:0;z-index:5;min-height:58px;padding:7px 8px 7px 16px;background:#fff}.pr-modal-head h3{font-size:1.1rem}
+  .pr-x{min-width:44px;min-height:44px;font-size:1.1rem;color:#555}
+  .pr-modal-body{padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+  .pr-modal-body>.pr-row.end{flex-wrap:wrap}.pr-modal-body>.pr-row.end>.pr-btn{flex:1 1 auto;min-height:50px;font-size:.95rem}
+  .pr-row.sticky{gap:6px}.pr-row.sticky>.pr-btn{padding:0 10px!important;font-size:.88rem!important}
+  .pr-row.sticky{bottom:0;margin-bottom:calc(-20px - env(safe-area-inset-bottom));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .pr-toasts{left:14px;right:14px;bottom:calc(var(--barra,0px) + 14px);align-items:center}
+  .pr-work{bottom:calc(var(--barra,0px) + 14px)}
+  /* Todo se puede tocar sin apuntar */
+  .pr-btn{min-height:46px;font-size:.9rem}.pr-btn.sm{min-height:42px;padding:8px 14px;font-size:.86rem}.pr-btn.big,.pr-btn.go{min-height:52px;font-size:1rem}
+  .pr-in,.pr-in.sm{min-height:46px;font-size:16px}
+  .pr-cbtn{height:46px;font-size:.88rem}
+  .pr-check{min-height:44px;font-size:.92rem}.pr-check input,.pr-cb,#pr-all{width:22px;height:22px;margin:0}
+  .pr-parte{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pr-provs{grid-template-columns:repeat(2,minmax(0,1fr))}.pr-provs .pr-check{margin:0}
+  .pr-solo-pc{display:none!important}.pr-grid2>*{min-width:0}
+  .pr-seg{display:flex;max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.pr-seg button{flex:1 0 auto;min-height:42px;font-size:.88rem}
+  .pr-card{padding:16px 14px;border-radius:14px}.pr-card.flush{padding:0}
+  /* Empresas: filtros de a dos y renglones en vez de tabla */
+  .pr-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pr-toolbar .pr-in{width:100%}.pr-toolbar select.pr-in{padding:0 2px 0 8px;letter-spacing:-.015em;text-overflow:ellipsis}.pr-toolbar #pr-q,.pr-toolbar .pr-pill{grid-column:1/-1}.pr-toolbar .pr-check{order:1;margin:0}.pr-toolbar .pr-btn{order:2}
+  .pr-bulk{position:fixed;z-index:25;left:14px;right:14px;bottom:calc(var(--barra,0px) + 10px);margin:0;padding:10px 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.28)}.pr-bulk>*{flex:none}
+  .pr-lista,.pr-lista thead,.pr-lista tbody,.pr-lista td{display:block}
+  .pr-lista thead tr{display:block}.pr-lista th:not(.cb){display:none}.pr-lista th.cb{display:block;width:auto;padding:4px 14px}.pr-todas{min-height:44px;font-size:.88rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--g7)}.pr-todas span{display:inline}
+  .pr-lista tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:7px 10px;padding:14px;border-bottom:1px solid var(--g2)}.pr-lista tbody tr:last-child{border-bottom:0}.pr-lista tbody tr:active{background:#f5f5f5}
+  .pr-lista td{padding:0;border:0;font-size:.86rem;min-width:0;overflow-wrap:anywhere}.pr-lista td.t{flex:1 1 100%}.pr-lista td.t>b{font-size:1rem}
+  .pr-lista td[data-l]::before{content:attr(data-l) " ";color:#666}
+  .pr-lista .cb+.t{flex:1 1 calc(100% - 44px);width:0}.pr-lista td.cb{width:34px;height:44px;display:grid;place-items:center start}.pr-lista .pr-score{min-width:110px}
+  /* WhatsApp: primero el botón que importa, del ancho del dedo */
+  .pr-wa-b .pr-cbtn.wa,.pr-wa:not(.ya) .pr-wa-b>.pr-tilde{flex:1 1 100%;justify-content:center}.pr-wa-b .pr-cbtn.wa{height:50px;font-size:1rem}.pr-wa-x{min-height:44px}
+}
+@media(max-width:400px){.pr-nav>button,.pr-nav summary{padding:0 11px;font-size:.9rem}}
+@keyframes pr-sube{from{transform:translateY(40px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.pr-modal,.pr-menu .pr-menu-p,.pr-menu[open]>summary::before{animation:none!important}}

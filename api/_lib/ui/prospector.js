@@ -218,6 +218,7 @@ function go(v) {
   S.view = v;
   $$('#pr-nav button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
   const mas = NAV_MAS.find(x => x[0] === v);
+  const nav = $('#pr-nav'), ya = $('#pr-nav>button.active'); if (nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: ya ? ya.offsetLeft - (nav.clientWidth - ya.offsetWidth) / 2 : 0, behavior: 'smooth' });  // en el celular las pestañas se corren
   $('#pr-mas-t').textContent = mas ? mas[1] : 'Más'; $('#pr-mas').classList.toggle('active', !!mas);
   $('#pr-view').innerHTML = v === 'agenda' ? `<div class="pr-bcards">${skel('cards')}</div>` : skel(['empresas', 'mails', 'competencia'].includes(v) ? 'rows' : 'blocks');
   rerender(v);
@@ -1195,16 +1196,16 @@ async function renderLeads() {
     $('#pr-to-search').addEventListener('click', () => go('buscar'));
     $('#pr-pager').innerHTML = ''; return;
   }
-  el.innerHTML = `<div class="pr-table-wrap"><table class="pr-table hover">
-    <thead><tr><th class="cb"><input type="checkbox" id="pr-all"></th><th>Empresa</th><th>Tipo</th><th>Puntaje</th><th>Contacto</th><th>Estado</th><th></th></tr></thead>
+  el.innerHTML = `<div class="pr-table-wrap"><table class="pr-table hover pr-lista">
+    <thead><tr><th class="cb"><label class="pr-todas"><input type="checkbox" id="pr-all" aria-label="Elegir todas"><span>Elegir todas</span></label></th><th>Empresa</th><th>Tipo</th><th>Puntaje</th><th>Contacto</th><th>Estado</th><th></th></tr></thead>
     <tbody>${r.leads.map(l => `<tr data-id="${l.id}">
       <td class="cb"><input type="checkbox" class="pr-cb" value="${l.id}" ${S.sel.has(String(l.id)) ? 'checked' : ''}></td>
-      <td><b>${esc(l.name)}</b><div class="pr-muted sm">${esc([l.city, l.province].filter(Boolean).join(', ') || '—')} · ${esc(l.source || '')}${l.types ? ' · ' + esc(String(l.types).slice(0, 40)) : ''}</div></td>
+      <td class="t"><b>${esc(l.name)}</b><div class="pr-muted sm">${esc([l.city, l.province].filter(Boolean).join(', ') || '—')} · ${esc(l.source || '')}${l.types ? ' · ' + esc(String(l.types).slice(0, 40)) : ''}</div></td>
       <td>${l.tipo ? badge(TIPO, l.tipo) : '<span class="pr-muted sm">analizando…</span>'}</td>
       <td>${scoreBar(l.score)}</td>
-      <td class="sm">${l.email ? `<div>${esc(l.email)}</div>` : '<div class="pr-muted">sin mail</div>'}${l.phone ? `<div class="pr-muted">${esc(l.phone)}</div>` : ''}</td>
+      <td class="sm pr-solo-pc">${l.email ? `<div>${esc(l.email)}</div>` : '<div class="pr-muted">sin mail</div>'}${l.phone ? `<div class="pr-muted">${esc(l.phone)}</div>` : ''}</td>
       <td>${tildesHTML(l) || badge(STATUS, l.status)}${l.do_not_contact ? ' <span class="pr-badge red">No contactar</span>' : ''}${l.last_error ? ` <span title="${esc(l.last_error)}">⚠️</span>` : ''}</td>
-      <td class="r"><button class="pr-btn ghost sm" data-open="${l.id}">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
+      <td class="r pr-solo-pc"><button class="pr-btn ghost sm" data-open="${l.id}">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
   $('#pr-pager').innerHTML = pagerHTML(r.page, r.total, r.per, 'empresa');
   $$('#pr-pager [data-pg]').forEach(b => b.addEventListener('click', () => { S.leads.page = Number(b.dataset.pg); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); renderLeads(); }));
   $$('.pr-cb', el).forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.sel.add(cb.value) : S.sel.delete(cb.value); syncBulk(); }));
@@ -1266,9 +1267,9 @@ async function openLead(id) {
       <h4>Mails</h4>
       ${l.emails_list.length ? `<table class="pr-table compact"><tbody>${l.emails_list.map(e => `<tr><td>${badge(ESTADO_MAIL, e.status)} ${e.kind === 'seguimiento' ? '<span class="pr-badge gray">seguimiento</span>' : ''}</td><td>${esc(e.subject)}</td><td class="pr-muted sm">${fmtDate(e.sent_at || e.created_at)}</td><td class="r"><button class="pr-btn ghost sm" data-em="${e.id}">Abrir</button></td></tr>`).join('')}</tbody></table>` : '<p class="pr-muted">Ninguno todavía.</p>'}
       <div class="pr-row end wrap sticky">
-        <button class="pr-btn ghost sm" id="pr-l-reanal">Re-analizar (leer web de nuevo)</button>
+        <button class="pr-btn ghost sm" id="pr-l-reanal">Re-analizar<span class="pr-solo-pc"> (leer web de nuevo)</span></button>
         <button class="pr-btn ghost sm" id="pr-l-dnc">${l.do_not_contact ? 'Permitir contacto' : 'No contactar'}</button>
-        <button class="pr-btn" id="pr-l-draft" ${l.do_not_contact ? 'disabled' : ''}>Generar mail con IA</button>
+        <button class="pr-btn" id="pr-l-draft" ${l.do_not_contact ? 'disabled' : ''}>Generar mail<span class="pr-solo-pc"> con IA</span></button>
       </div>`;
     $('#pr-l-save', m.el).addEventListener('click', async () => { await api('lead_update', { id, fields: { email: $('#pr-l-email', m.el).value.trim() } }); toast('Guardado'); });
     TD.l[l.id] = l;
@@ -1295,11 +1296,11 @@ VIEWS.competencia = async () => {
     <div class="pr-grid2 wide-left">
       <div class="pr-card flush">
         <div class="pr-card-head"><h3>${fmtN(r.competidores.length)} competidores detectados</h3><span class="pr-muted sm">Empresas que venden lo mismo que EBTOOLS</span></div>
-        ${r.competidores.length ? `<div class="pr-table-wrap"><table class="pr-table hover"><thead><tr><th>Empresa</th><th>Zona</th><th>Vende parecido</th><th>Reseñas</th></tr></thead><tbody>
+        ${r.competidores.length ? `<div class="pr-table-wrap"><table class="pr-table hover pr-lista"><thead><tr><th>Empresa</th><th>Zona</th><th>Vende parecido</th><th>Reseñas</th></tr></thead><tbody>
         ${r.competidores.map(c => { const comp = (c.analysis || {}).competencia || {}; return `<tr data-id="${c.id}">
-          <td><b>${esc(c.name)}</b>${contactLinks(c).web ? `<div class="sm"><a href="${esc(contactLinks(c).web)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a></div>` : ''}</td>
+          <td class="t"><b>${esc(c.name)}</b>${contactLinks(c).web ? `<div class="sm"><a href="${esc(contactLinks(c).web)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a></div>` : ''}</td>
           <td class="sm">${esc(c.city || c.province || '—')}</td>
-          <td class="sm">${esc((comp.productos_similares || []).slice(0, 4).join(', ') || '—')}<div class="pr-muted">${esc(comp.fortalezas || '')}</div></td>
+          <td class="sm t">${esc((comp.productos_similares || []).slice(0, 4).join(', ') || '—')}<div class="pr-muted">${esc(comp.fortalezas || '')}</div></td>
           <td class="sm">${c.rating ? `★ ${c.rating} · ${fmtN(c.reviews)}` : '—'}</td></tr>`; }).join('')}</tbody></table></div>`
         : '<div class="pr-empty">Todavía no hay competidores. En Buscar, usá "Sugerir con IA" y después "Buscar competencia".</div>'}
       </div>
@@ -1342,9 +1343,9 @@ VIEWS.mails = async () => {
     toast('Aprobados'); await refreshStatus(); rerender('mails');
   });
   const r = await api('emails', { status: S.mailsFilter });
-  $('#pr-mails').innerHTML = r.emails.length ? `<div class="pr-table-wrap"><table class="pr-table hover"><thead><tr><th>Empresa</th><th>Asunto</th><th>Para</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>
-    ${r.emails.map(m => `<tr data-em="${m.id}"><td><b>${esc(m.lead ? m.lead.name : '#' + m.lead_id)}</b><div class="pr-muted sm">${esc(m.lead ? (m.lead.city || m.lead.province || '') : '')}${m.kind === 'seguimiento' ? ' · seguimiento' : ''}</div></td>
-      <td>${esc(m.subject)}</td><td class="sm">${esc(m.to_addr || '—')}</td><td>${badge(ESTADO_MAIL, m.status)}${m.error ? `<div class="pr-muted sm" title="${esc(m.error)}">${esc(m.error.slice(0, 50))}</div>` : ''}</td>
+  $('#pr-mails').innerHTML = r.emails.length ? `<div class="pr-table-wrap"><table class="pr-table hover pr-lista"><thead><tr><th>Empresa</th><th>Asunto</th><th>Para</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>
+    ${r.emails.map(m => `<tr data-em="${m.id}"><td class="t"><b>${esc(m.lead ? m.lead.name : '#' + m.lead_id)}</b><div class="pr-muted sm">${esc(m.lead ? (m.lead.city || m.lead.province || '') : '')}${m.kind === 'seguimiento' ? ' · seguimiento' : ''}</div></td>
+      <td class="t">${esc(m.subject)}</td><td class="sm pr-solo-pc">${esc(m.to_addr || '—')}</td><td>${badge(ESTADO_MAIL, m.status)}${m.error ? `<div class="pr-muted sm" title="${esc(m.error)}">${esc(m.error.slice(0, 50))}</div>` : ''}</td>
       <td class="pr-muted sm">${fmtDate(m.sent_at || m.created_at)}</td></tr>`).join('')}</tbody></table></div>`
     : `<div class="pr-empty">${S.mailsFilter === 'borrador' ? 'No hay borradores. En Empresas seleccioná algunas y tocá "Generar mails".' : 'No hay mails acá.'}</div>`;
   $$('#pr-mails tr[data-em]').forEach(tr => tr.addEventListener('click', () => openEmail(tr.dataset.em)));
@@ -1632,7 +1633,7 @@ function simReply() {
 async function simHist() {
   const r = await api('sim_history');
   $('#pr-sim').innerHTML = `<div class="pr-card flush"><div class="pr-card-head"><h3>Pruebas anteriores</h3><button class="pr-btn ghost sm danger" id="h-clear" ${r.sims.length ? '' : 'disabled'}>Borrar todas las pruebas</button></div>
-    ${r.sims.length ? `<table class="pr-table hover"><tbody>${r.sims.map(s => `<tr data-id="${s.id}"><td><b>${esc(s.name)}</b><div class="pr-muted sm">${esc(s.types || '')} · ${esc(s.city || s.province || '')}</div></td><td>${badge(TIPO, s.tipo)}</td><td>${scoreBar(s.score)}</td><td class="pr-muted sm">${fmtDate(s.created_at)}</td></tr>`).join('')}</tbody></table>` : '<div class="pr-empty">No hay pruebas.</div>'}</div>`;
+    ${r.sims.length ? `<table class="pr-table hover pr-lista"><tbody>${r.sims.map(s => `<tr data-id="${s.id}"><td class="t"><b>${esc(s.name)}</b><div class="pr-muted sm">${esc(s.types || '')} · ${esc(s.city || s.province || '')}</div></td><td>${badge(TIPO, s.tipo)}</td><td>${scoreBar(s.score)}</td><td class="pr-muted sm">${fmtDate(s.created_at)}</td></tr>`).join('')}</tbody></table>` : '<div class="pr-empty">No hay pruebas.</div>'}</div>`;
   $$('#pr-sim tr[data-id]').forEach(tr => tr.addEventListener('click', () => openLead(tr.dataset.id)));
   const c = $('#h-clear');
   c && c.addEventListener('click', async () => { if (await confirmBox('Borrar pruebas', 'Se borran todas las empresas y mails del simulador.', 'Borrar', true)) { await api('sim_clear'); simHist(); } });
@@ -1798,11 +1799,11 @@ VIEWS.estadisticas = async () => {
       <div class="pr-card"><h3>Productos consultados por WhatsApp</h3>${rank(r.productos_wa, 'Todavía no hay consultas.')}</div>
     </div>
     <div class="pr-card flush"><div class="pr-card-head"><h3>Por empresa</h3></div>
-      ${r.empresas.length ? `<div class="pr-table-wrap"><table class="pr-table hover"><thead><tr><th>Empresa</th><th>Enviado</th><th class="r">Clicks</th><th class="r">Vio productos</th><th class="r">WhatsApp</th><th>Le interesó</th><th>Estado</th></tr></thead><tbody>
-      ${r.empresas.map(e => `<tr data-id="${e.lead_id}"><td><b>${esc(e.name)}</b><div class="pr-muted sm">${esc(e.zona)}</div></td><td class="sm">${fmtDate(e.enviado)}</td>
-        <td class="r">${e.clicks ? '<b>' + e.clicks + '</b>' : '<span class="pr-muted">0</span>'}</td><td class="r">${e.vistas || '<span class="pr-muted">0</span>'}</td>
-        <td class="r">${e.wa ? `<span class="pr-badge green">💬 ${e.wa}</span>` : '<span class="pr-muted">0</span>'}</td>
-        <td class="sm">${esc(e.productos.join(', ') || '—')}</td><td>${badge(STATUS, e.status)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="pr-empty">Todavía no hay mails enviados ni clicks.</div>'}
+      ${r.empresas.length ? `<div class="pr-table-wrap"><table class="pr-table hover pr-lista"><thead><tr><th>Empresa</th><th>Enviado</th><th class="r">Clicks</th><th class="r">Vio productos</th><th class="r">WhatsApp</th><th>Le interesó</th><th>Estado</th></tr></thead><tbody>
+      ${r.empresas.map(e => `<tr data-id="${e.lead_id}"><td class="t"><b>${esc(e.name)}</b><div class="pr-muted sm">${esc(e.zona)}</div></td><td class="sm" data-l="Enviado">${fmtDate(e.enviado)}</td>
+        <td class="r" data-l="Clicks">${e.clicks ? '<b>' + e.clicks + '</b>' : '<span class="pr-muted">0</span>'}</td><td class="r" data-l="Vio productos">${e.vistas || '<span class="pr-muted">0</span>'}</td>
+        <td class="r" data-l="WhatsApp">${e.wa ? `<span class="pr-badge green">💬 ${e.wa}</span>` : '<span class="pr-muted">0</span>'}</td>
+        <td class="sm pr-solo-pc">${esc(e.productos.join(', ') || '—')}</td><td>${badge(STATUS, e.status)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="pr-empty">Todavía no hay mails enviados ni clicks.</div>'}
     </div>`;
   $$('#pr-stats tr[data-id]').forEach(tr => tr.addEventListener('click', () => openLead(tr.dataset.id)));
   if (window.Chart && r.por_dia.length) {

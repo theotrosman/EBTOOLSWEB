@@ -1,0 +1,10 @@
+{
+  "name": "EBTOOLS Panel",
+  "short_name": "EBTOOLS",
+  "start_url": "/panel",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f5",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/assets/icono-app.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

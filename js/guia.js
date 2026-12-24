@@ -33,7 +33,7 @@
       { t: 'Cuando termines, tocá Guardar cambios. Si no, no se guarda.', ver: '#save-featured-btn' },
     ],
     catalogo: () => [{ t: 'Acá elegís lo primero que se ve al abrir el catálogo. Al terminar, tocá Guardar cambios.', ver: '#save-catalog-btn' }],
-    orden: () => [{ t: 'Arrastrá los productos o usá las flechas para acomodarlos. Al terminar, tocá Guardar cambios.', ver: '#order-table' }],
+    orden: () => [{ t: 'Tocá el número de un producto y escribí en qué lugar lo querés. También podés arrastrarlo o usar las flechas. Al terminar, tocá Guardar cambios.', ver: '#order-table' }],
     estadisticas: () => [
       { t: 'Si mirás una sola cosa, que sea qué productos consultan por WhatsApp. Esos van bien en Destacados.', ver: '#stats-wa-products' },
       { t: 'En Productos, adentro de Estadísticas, podés ver qué buscó la gente y no encontró. Puede ser algo para cargar.', ver: '[data-parte=productos]' },
@@ -69,6 +69,10 @@
 @keyframes guia-late{50%{outline-color:#ffd2ad}}@keyframes guia-sale{from{opacity:0;transform:scale(.95)}}@keyframes guia-p{50%{opacity:.3}}@keyframes guia-pest{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 #guia .g-ojos{transform-origin:130px 67px;animation:guia-pest 5s infinite}
 @media(max-width:900px){body:has(.pr-modal-bg) #guia,body:has(#modal[style*=flex]) #guia{display:none}}@media(max-width:560px){#guia{right:12px;bottom:12px}#guia-b{width:54px;height:54px;border-radius:17px}#guia-c{max-height:calc(100dvh - 96px)}}
+@media(max-width:1000px){body.guia-arriba.con-guia{padding-bottom:0}.guia-arriba #guia{top:calc(9px + env(safe-area-inset-top));right:14px;bottom:auto;z-index:30}.guia-arriba #guia-b{width:42px;height:42px;padding:4px;border-width:1.5px;border-radius:14px;position:relative}.guia-arriba #guia-b:hover{transform:none}
+.guia-arriba #guia-b.nuevo::after{content:"";position:absolute;top:-4px;right:-4px;width:12px;height:12px;border:2px solid #f5f5f5;border-radius:50%;background:#F47B20}.guia-arriba #guia-t,.guia-arriba #guia-tx{display:none!important}.guia-arriba #guia:has(#guia-c:not([hidden])){z-index:1300}
+.guia-arriba #guia-c{position:fixed;left:0;right:0;bottom:var(--teclado,0px);width:auto;max-width:none;height:min(72dvh,560px);max-height:calc(100dvh - var(--teclado,0px) - 40px);padding-bottom:env(safe-area-inset-bottom);border-radius:20px 20px 0 0;box-shadow:0 0 0 100vmax rgba(22,24,28,.45);animation:guia-sube .24s cubic-bezier(.23,1,.32,1)}.guia-arriba #guia-i{font-size:16px}.guia-arriba .g-a button{min-height:42px}}
+@keyframes guia-sube{from{transform:translateY(40%);opacity:.4}}
 @media(prefers-reduced-motion:reduce){#guia *,.guia-foco{animation:none!important;transition:none!important}}`;
 
   let mem = {};
@@ -86,6 +90,12 @@
         <form id="guia-f"><input id="guia-i" maxlength="400" autocomplete="off" aria-label="Tu pregunta" placeholder="Preguntame lo que quieras"><button>Enviar</button></form></section>
       <button id="guia-b" aria-label="Preguntarle a ${NOMBRE}" aria-expanded="false">${CARA}</button>`;
     document.body.appendChild(el); document.body.classList.add('con-guia');  // para que nunca tape el último botón
+    if (q('barra')) {  // en el panel, en el celular va arriba a la derecha: abajo está la barra
+      document.body.classList.add('guia-arriba');
+      const vv = window.visualViewport, teclado = () => el.style.setProperty('--teclado', Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px');
+      if (vv) { vv.addEventListener('resize', teclado); vv.addEventListener('scroll', teclado); }
+      document.addEventListener('pointerdown', e => { if (!q('guia-c').hidden && !el.contains(e.target) && innerWidth <= 1000) cerrar(); });
+    }
     q('guia-b').addEventListener('click', () => q('guia-c').hidden ? abrir() : cerrar());
     q('guia-t').addEventListener('click', abrir); q('guia-tx').addEventListener('click', () => { callar(); mem.callado = (mem.callado || 0) + 1; recordar(); });
     q('guia-x').addEventListener('click', cerrar);
@@ -110,7 +120,7 @@
     botones([donde(c) && [c.boton || 'Mostrame', () => mostrar(c), 1], ...(PREGUNTAS[vista] || ['¿Qué puedo hacer acá?']).map(p => [p, () => preguntar(p)])].filter(Boolean));
   }
   function abrir() {
-    callar(); q('guia-c').hidden = false; q('guia-b').setAttribute('aria-expanded', 'true');
+    callar(); q('guia-b').classList.remove('nuevo'); q('guia-c').hidden = false; q('guia-b').setAttribute('aria-expanded', 'true');
     if (saludo !== vista) saludar();
     if (matchMedia('(pointer:fine)').matches) q('guia-i').focus();
   }
@@ -175,6 +185,7 @@
     if (misma) return;
     callar();
     if (!q('guia-c').hidden) return;  // está charlando: no se lo interrumpe
+    q('guia-b').classList.toggle('nuevo', !!lista.length && (mem.vistos || {})[v] !== hoy());  // en el celular el consejo no salta: avisa con un puntito
     if (!lista.length || (mem.vistos || {})[v] === hoy() || mem.callado >= 2) return;  // si cerró dos consejos, no aparecen más solos
     mem.vistos = Object.assign({}, mem.vistos, { [v]: hoy() }); recordar();
     reloj = setTimeout(() => { q('guia-t').textContent = lista[0].t; q('guia-t').hidden = q('guia-tx').hidden = false; q('guia-tx').style.bottom = `${72 + q('guia-t').offsetHeight - 36}px`; reloj = setTimeout(callar, 9000); }, 1200);

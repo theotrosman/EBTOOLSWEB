@@ -303,6 +303,7 @@
     el('items').querySelectorAll('.cp-item').forEach((r, n) => { const s = c.filas[n].sub; r.querySelector('output').textContent = isNaN(s) ? '' : s ? c.plata(s) : 'Sin cargo'; });
     el('total').textContent = c.plata(c.total);
     el('resta').textContent = [c.desc && `Subtotal ${c.plata(c.sub)}`, c.desc && `descuento ${c.plata(c.desc)}`, c.iva && `IVA ${c.plata(c.iva)}`].filter(Boolean).join(' · ');
+    if (el('suma')) { el('suma').firstElementChild.textContent = c.plata(c.total); el('suma').lastElementChild.textContent = el('resta').textContent || 'Total'; }  // en el celular el total va abajo, al lado del botón
     clearTimeout(reloj); reloj = setTimeout(previa, 220);
   }
   async function previa() {

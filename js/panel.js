@@ -119,7 +119,10 @@ async function showAdmin(session) {
   $('login-view').style.display = 'none';
   $('admin-view').style.display = 'block';
   $('admin-user').textContent = CFG.ADMIN_USERNAME || session.user.email;
+  marcarBarra(document.querySelector('.admin-tabs .tab.active').dataset.tab);
   await loadAll();
+  const t = pestana(location.hash.slice(1));  // al recargar, sigue donde estabas
+  if (t && !t.classList.contains('active')) t.click();
 }
 
 /* ---------- DATA ---------- */
@@ -181,7 +184,7 @@ const FILTROS = [
 function renderProducts() {
   const wrap = $('products-table'), q = state.psearch.trim().toLowerCase();
   const sel = $('product-cat');
-  if (sel) sel.innerHTML = '<option value="">Todas</option>' + state.cats.map(c => `<option value="${esc(c.key)}"${c.key === state.pcat ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
+  if (sel) sel.innerHTML = '<option value="">Todas las categorías</option>' + state.cats.map(c => `<option value="${esc(c.key)}"${c.key === state.pcat ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
   const base = state.products.filter(p => (!state.pcat || pcats(p).includes(state.pcat)) && coincide(p, q));
   if (!FILTROS.some(f => f[0] === state.pfiltro && base.some(f[2]))) state.pfiltro = '';
   $('product-pills').innerHTML = FILTROS.map(([k, t, f, ojo]) => {
@@ -191,18 +194,40 @@ function renderProducts() {
   const list = sortProductsList(base.filter(FILTROS.find(f => f[0] === state.pfiltro)[2]), state.psort);
   if (!list.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ningún producto con eso. Probá con otra palabra.</div></div>'; return; }
   const conFecha = state.psort === 'recent' || state.psort === 'new';
-  wrap.innerHTML = '<div class="p-grid">' + list.map(p => {
+  porPartes(wrap, 'p-grid', [q, state.pcat, state.pfiltro, state.psort].join('|'), list, p => {
     const ts = state.psort === 'new' ? p.created_at : p.updated_at || p.created_at;
     const est = (p.active ? '' : '<span class="tag off">Oculto</span>') + (p.availability === 'out_of_stock' ? '<span class="tag stock">Sin stock</span>' : '')
       + (pcats(p).length ? '' : '<span class="tag warn">Sin categoría</span>');
     const donde = [...psubs(p).map(subLabel), ...(psubs(p).length ? [] : pcats(p).map(catLabel))].join(', ');
     return `<article class="p-card${p.active ? '' : ' apagado'}">
-      <button type="button" class="p-foto${p.img ? '' : ' sin'}" onclick="editProduct(${p.id})" aria-label="Editar ${esc(p.name)}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : 'Sin foto'}</button>
+      <button type="button" class="p-foto${p.img ? '' : ' sin'}" onclick="editProduct(${p.id})" aria-label="Editar ${esc(p.name)}">${p.img ? `<img src="${esc(mini(p.img))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : 'Sin foto'}</button>
       <div class="p-est">${est}</div>
       <div class="p-txt"><div class="p-nom" title="${esc(p.name)}">${esc(p.name)}</div><div class="p-cat">${esc(donde)}</div>${conFecha && ts ? `<div class="p-cat" title="${esc(fullTimestamp(ts))}">${state.psort === 'new' ? 'Cargado' : 'Editado'} ${esc(relativeTime(ts))}</div>` : ''}</div>
       <div class="p-pie"><button class="icon-btn" onclick="editProduct(${p.id})">Editar</button><button class="icon-btn danger" onclick="delProduct(${p.id})" title="Borrar" aria-label="Borrar ${esc(p.name)}">${TACHO}</button></div>
     </article>`;
-  }).join('') + '</div>';
+  });
+}
+
+/** Dibuja de a 40 y sigue sola al bajar: con 189 productos el celular se trababa. `clave` = lo que se está filtrando. */
+function porPartes(wrap, clase, clave, lista, tarjeta) {
+  wrap._mirando?.disconnect();
+  let n = wrap._clave === clave ? Math.max(40, wrap._n || 0) : 40;
+  const contar = () => { wrap._clave = clave; wrap._n = n; };
+  wrap.innerHTML = `<div class="${clase}">${lista.slice(0, n).map(tarjeta).join('')}</div>`; contar();
+  if (lista.length <= n) return;
+  const grilla = wrap.firstElementChild, fin = wrap.appendChild(Object.assign(document.createElement('div'), { className: 'sigue' }));
+  const ob = wrap._mirando = new IntersectionObserver(([x]) => {
+    if (!x.isIntersecting) return;
+    grilla.insertAdjacentHTML('beforeend', lista.slice(n, n += 40).map(tarjeta).join('')); contar();
+    ob.disconnect();
+    if (n < lista.length) ob.observe(fin); else fin.remove();
+  }, { rootMargin: '1200px' });
+  ob.observe(fin);
+}
+/** La misma foto en chico (la achica el servidor de fotos, igual que en la web). */
+function mini(url, ancho = 360) {
+  const m = /^(https:\/\/[^/]+\.supabase\.co\/storage\/v1\/)object\/(public\/.+?)(\?.*)?$/.exec(url || '');
+  return m && !/\.(gif|svg)$/i.test(m[2]) ? `${m[1]}render/image/${m[2]}?width=${ancho}&resize=contain&format=webp&quality=78` : url || '';
 }
 
 /* ---------- RENDER: CATEGORIES ---------- */
@@ -222,7 +247,7 @@ function renderCats() {
     const suyos = state.products.filter(p => pcats(p).includes(c.key));
     return `<article class="c-card">
       <div class="c-top"><div class="row-icon">${c.icon || ''}</div><div><h3>${esc(c.label)}</h3><p>${nProd(suyos.length)}</p></div></div>
-      <div class="c-fotos">${suyos.filter(p => p.img).slice(0, 4).map(p => `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</div>
+      <div class="c-fotos">${suyos.filter(p => p.img).slice(0, 4).map(p => `<img src="${esc(mini(p.img, 200))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</div>
       <div class="c-pie"><span>${q ? '' : `Sale en el lugar ${i + 1}`}</span><button class="icon-btn" onclick="editCat('${esc(c.key)}')">Editar</button><button class="icon-btn danger" onclick="delCat('${esc(c.key)}')" title="Borrar" aria-label="Borrar ${esc(c.label)}">${TACHO}</button></div>
     </article>`;
   }).join('') + '</div>';
@@ -235,7 +260,7 @@ const ELEGIR = {
   catalog: { on: 'catalog_pinned', orden: 'catalog_order', cambios: () => _catalogChanged, titulo: 'Se ven primero' },
 };
 const elegidos = k => state.products.filter(p => p[ELEGIR[k].on]).sort((a, b) => (a[ELEGIR[k].orden] || 0) - (b[ELEGIR[k].orden] || 0));
-const kFoto = p => `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+const kFoto = p => `<img src="${esc(mini(p.img))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
 
 function renderElegir(k) {
   const c = ELEGIR[k], wrap = $(k + '-table');
@@ -247,9 +272,8 @@ function renderElegir(k) {
         <div class="k-pie"><button class="icon-btn" onclick="moverElegido('${k}',${p.id},-1)" aria-label="Mover antes"${i ? '' : ' disabled'}>←</button><button class="icon-btn" onclick="moverElegido('${k}',${p.id},1)" aria-label="Mover después"${i < si.length - 1 ? '' : ' disabled'}>→</button><button class="icon-btn" onclick="elegir('${k}',${p.id},false)">Sacar</button></div></article>`).join('') + '</div>'
     : '<div class="p-grid"><div class="empty">Todavía no elegiste ninguno. Agregalos desde acá abajo.</div></div>');
   const resto = state.products.filter(p => !p[c.on] && coincide(p, q)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  wrap.innerHTML = resto.length
-    ? '<div class="k-grid">' + resto.map(p => `<article class="k-card">${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p><div class="k-pie"><button class="icon-btn sumar" onclick="elegir('${k}',${p.id},true)">+ Agregar</button></div></article>`).join('') + '</div>'
-    : '<div class="p-grid"><div class="empty">No encontré ningún producto con eso.</div></div>';
+  if (!resto.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ningún producto con eso.</div></div>'; return; }
+  porPartes(wrap, 'k-grid', q, resto, p => `<article class="k-card">${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p><div class="k-pie"><button class="icon-btn sumar" onclick="elegir('${k}',${p.id},true)">+ Agregar</button></div></article>`);
 }
 function numerar(k, lista) {
   const c = ELEGIR[k];
@@ -358,14 +382,8 @@ function setOrderVal(p, ctx, val) {
 // Ícono "grip" (6 puntitos) que indica que la fila se puede arrastrar.
 const ORDER_GRIP_SVG = '<svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor"><circle cx="7.5" cy="5" r="1.5"/><circle cx="12.5" cy="5" r="1.5"/><circle cx="7.5" cy="10" r="1.5"/><circle cx="12.5" cy="10" r="1.5"/><circle cx="7.5" cy="15" r="1.5"/><circle cx="12.5" cy="15" r="1.5"/></svg>';
 
-function renderOrder() {
-  const wrap = $('order-table');
-  if (!wrap) return;
-  const ctx = orderCtxParts();
-  const q = (state.ordersearch || '').toLowerCase();
-  const filtering = !!q;
-
-  // Todos los productos del contexto (todos, si es general).
+/** Todos los productos de lo que se está ordenando, en su orden actual. */
+function listaOrden(ctx) {
   const list = state.products.filter(p => {
     if (ctx.type === 'cat') return pcats(p).includes(ctx.key);
     if (ctx.type === 'sub') return psubs(p).includes(ctx.key);
@@ -380,6 +398,15 @@ function renderOrder() {
     if (ob > 0) return 1;
     return a.name.localeCompare(b.name, 'es');
   });
+  return list;
+}
+function renderOrder() {
+  const wrap = $('order-table');
+  if (!wrap) return;
+  const ctx = orderCtxParts();
+  const q = (state.ordersearch || '').toLowerCase();
+  const filtering = !!q;
+  const list = listaOrden(ctx);
 
   // Posición 1..N de cada producto dentro del contexto completo (aunque se filtre).
   const posOf = new Map(list.map((p, i) => [p, i + 1]));
@@ -390,12 +417,12 @@ function renderOrder() {
 
   if (!view.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No hay productos acá.</div></div>'; return; }
 
-  wrap.innerHTML = (filtering ? '<div class="order-note order-note--warn">Mientras buscás no se puede mover. Borrá lo que escribiste para acomodarlos.</div>' : '') +
+  wrap.innerHTML = (filtering ? '' : '<p class="order-tip">Tocá el número para elegir el lugar.</p>') + (filtering ? '<div class="order-note order-note--warn">Mientras buscás no se puede arrastrar. Tocá el número de un producto y escribí en qué lugar lo querés.</div>' : '') +
     `<div class="order-list${filtering ? ' is-filtered' : ''}">` +
     view.map(p => `<div class="order-row" data-id="${esc(String(p.id))}" draggable="${filtering ? 'false' : 'true'}">
       <span class="order-grip" aria-hidden="true">${ORDER_GRIP_SVG}</span>
-      <span class="order-pos">${posOf.get(p)}</span>
-      <img class="order-thumb" src="${esc(p.img)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'">
+      <button type="button" class="order-pos" onclick="pedirLugar(this)" title="Elegir el lugar">${posOf.get(p)}</button>
+      <img class="order-thumb" src="${esc(mini(p.img, 160))}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'">
       <div class="row-main">
         <div class="row-title">${esc(p.name)}</div>
         <div class="row-meta">${esc([...pcats(p).map(catLabel), ...psubs(p).map(subLabel)].join(' · '))}</div>
@@ -403,6 +430,28 @@ function renderOrder() {
       <div class="order-mv"><button type="button" class="icon-btn" onclick="moverOrden(this,-1)" aria-label="Subir">↑</button><button type="button" class="icon-btn" onclick="moverOrden(this,1)" aria-label="Bajar">↓</button></div>
     </div>`).join('') +
     `</div>`;
+}
+/** Tocaste el número: se escribe ahí mismo el lugar nuevo. */
+function pedirLugar(btn) {
+  const id = btn.closest('.order-row').dataset.id, n = btn.textContent;
+  const inp = Object.assign(document.createElement('input'), { type: 'number', className: 'order-pos', value: n, min: 1, inputMode: 'numeric' });
+  inp.setAttribute('aria-label', 'Lugar nuevo');
+  let listo = false;
+  const fin = si => { if (listo) return; listo = true; const v = parseInt(inp.value, 10); si && v && String(v) !== n ? moverAlLugar(id, v) : inp.replaceWith(btn); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fin(true); } if (e.key === 'Escape') fin(false); });
+  inp.addEventListener('blur', () => fin(true));
+  btn.replaceWith(inp); inp.focus(); inp.select();
+}
+function moverAlLugar(id, lugar) {
+  const ctx = orderCtxParts(), l = listaOrden(ctx), i = l.findIndex(p => String(p.id) === id);
+  if (i < 0) return;
+  const [p] = l.splice(i, 1), j = Math.max(1, Math.min(l.length + 1, lugar));
+  l.splice(j - 1, 0, p);
+  l.forEach((x, k) => { if (orderValOf(x, ctx) !== k + 1) { setOrderVal(x, ctx, k + 1); _orderChanged.add(x.id); } });
+  markOrderDirty(); renderOrder();
+  const fila = document.querySelector(`#order-table .order-row[data-id="${CSS.escape(id)}"]`);
+  if (fila) { fila.scrollIntoView({ block: 'center' }); fila.classList.add('recien'); }
+  toast(`Quedó en el lugar ${j}. Falta guardar.`);
 }
 function moverOrden(btn, d) {
   const fila = btn.closest('.order-row'), otra = d < 0 ? fila.previousElementSibling : fila.nextElementSibling;
@@ -521,7 +570,7 @@ function populateSubcatCatFilter() {
   const sel = $('subcat-cat-filter');
   if (!sel) return;
   const cur = state.sccat;
-  sel.innerHTML = `<option value="">Todas</option>` +
+  sel.innerHTML = `<option value="">Todas las categorías</option>` +
     state.cats.map(c => `<option value="${esc(c.key)}"${c.key === cur ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
 }
 
@@ -609,12 +658,39 @@ const AVAIL_OPTIONS = [
 ];
 
 function extraImgRow(url = '') {
-  return `<div class="extra-row">
-    <input type="text" class="extra-img-input" placeholder="Pegá un link o subí un archivo" value="${esc(url)}">
-    <input type="file" class="extra-file-input" accept="image/*" hidden>
-    <button type="button" class="icon-btn extra-upload-btn" onclick="triggerExtraUpload(this)">&#8682; Subir</button>
-    <button type="button" class="icon-btn danger" onclick="this.closest('.extra-row').remove()" aria-label="Quitar">✕</button>
-  </div>`;
+  return `<div class="foto-t${url ? '' : ' subiendo'}"><img src="${esc(mini(url, 240))}" alt="" onerror="this.style.visibility='hidden'">
+    <input type="hidden" class="extra-img-input" value="${esc(url)}">
+    <button type="button" onclick="this.closest('.foto-t').remove()" aria-label="Quitar esta foto">✕</button></div>`;
+}
+/** Las fotos del celular pesan 5 MB o más y a veces vienen en HEIC, que la web no muestra: se achican acá, antes de subirlas. */
+async function achicar(file) {
+  if (!/^image\//.test(file.type) || /gif|svg/.test(file.type)) return file;
+  const rara = !/jpe?g|png|webp/.test(file.type);
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    if (k === 1 && !rara && file.size < 700 * 1024) return file;
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) }), x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .87));
+    return b && (rara || b.size < file.size) ? new File([b], (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+  } catch (_) {
+    if (rara) { toast('Esa foto está en un formato que la web no muestra. Probá con una captura de pantalla de la foto.', true); return null; }
+    return file;
+  }
+}
+/** Varias fotos de una vez: cada una aparece enseguida y se completa cuando termina de subir. */
+async function sumarFotos(files) {
+  await Promise.all([...files].map(async f => {
+    if (!f.type.startsWith('image/')) return void toast('Eso no es una foto.', true);
+    const caja = $('extra-imgs'); caja.insertAdjacentHTML('beforeend', extraImgRow(''));
+    const t = caja.lastElementChild, img = t.querySelector('img'), local = URL.createObjectURL(f);
+    img.src = local;
+    const url = await uploadMediaFile(f);
+    URL.revokeObjectURL(local);
+    if (!url) return void t.remove();
+    t.querySelector('input').value = url; img.style.visibility = ''; img.src = mini(url, 240); t.classList.remove('subiendo');
+  }));
 }
 function extraVidRow(url = '') {
   return `<div class="extra-row">
@@ -626,6 +702,8 @@ function extraVidRow(url = '') {
 }
 
 async function uploadMediaFile(file) {
+  file = await achicar(file);
+  if (!file) return null;
   if (file.size > 50 * 1024 * 1024) { toast('El archivo supera los 50MB.', true); return null; }
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
   const id  = crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -717,8 +795,10 @@ function productForm(p) {
       <summary>Más fotos y videos <small>${extraImgs.length + extraVids.length || ''}</small></summary>
       <div class="field">
         <span>Más fotos</span>
-        <div id="extra-imgs" class="extra-list">${imgRows}</div>
-        <button type="button" id="add-extra-img-btn" class="btn-ghost extra-add-btn">+ Agregar foto</button>
+        <div class="fotos-g"><div id="extra-imgs">${imgRows}</div>
+        <button type="button" id="add-extra-img-btn" class="foto-mas"><b>+</b>Agregar fotos</button></div>
+        <input type="file" id="extra-img-file" accept="image/*" multiple hidden>
+        <details class="link-d"><summary>Pegar un link</summary><div><input type="url" id="extra-img-link" placeholder="https://" aria-label="Link de la foto"><button type="button" class="icon-btn" id="extra-img-link-btn">Agregar</button></div></details>
       </div>
       <div class="field">
         <span>Videos</span>
@@ -734,7 +814,8 @@ function productForm(p) {
         <input type="search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto para recomendar" oninput="filtrarChks(this)">
         <div class="check-group" id="related-group">${relatedBoxes}</div>
       </div>
-    </details>`;
+    </details>
+    ${p ? `<button type="button" class="borrar-ficha" onclick="delProduct(${p.id})">Borrar este producto</button>` : ''}`;
 }
 function filtrarChks(inp) {
   const q = inp.value.trim().toLowerCase();
@@ -748,9 +829,10 @@ function imageField(val) {
     <div class="dropzone${val ? ' has-img' : ''}" id="img-drop" tabindex="0" role="button" aria-label="Subir imagen">
       <img class="dz-thumb" alt="" ${val ? `src="${esc(val)}"` : 'style="display:none"'}>
       <div class="dz-inner"><span class="dz-icon">&#8682;</span><span class="dz-text">Tocá para elegir una foto o arrastrala acá</span></div>
+      <span class="dz-cambiar">Cambiar foto</span>
     </div>
     <input type="file" id="img-file" accept="image/*" hidden>
-    <input type="text" name="img" value="${esc(val)}" placeholder="o pegá un link" aria-label="Link de la foto">
+    <details class="link-d"><summary>Pegar un link</summary><input type="text" name="img" value="${esc(val)}" placeholder="https://" aria-label="Link de la foto"></details>
   </div>`;
 }
 
@@ -794,9 +876,12 @@ function bindProductForm() {
   // Extra images
   const addImgBtn = $('add-extra-img-btn');
   if (addImgBtn) {
-    addImgBtn.addEventListener('click', () => {
-      $('extra-imgs').insertAdjacentHTML('beforeend', extraImgRow(''));
-    });
+    const f = $('extra-img-file'), link = $('extra-img-link');
+    addImgBtn.addEventListener('click', () => f.click());
+    f.addEventListener('change', async () => { const l = [...f.files]; f.value = ''; await sumarFotos(l); });
+    const pegar = () => { const u = link.value.trim(); if (!/^https?:\/\//.test(u)) return void toast('Pegá el link completo, con https://', true); $('extra-imgs').insertAdjacentHTML('beforeend', extraImgRow(u)); link.value = ''; };
+    $('extra-img-link-btn').addEventListener('click', pegar);
+    link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pegar(); } });
   }
 
   // Extra videos
@@ -843,11 +928,11 @@ function bindDropzone() {
 
 async function handleImageFile(file) {
   if (!file.type.startsWith('image/')) { toast('El archivo tiene que ser una imagen.', true); return; }
-  if (file.size > 5 * 1024 * 1024) { toast('La imagen no puede superar los 5MB.', true); return; }
   const dz = $('img-drop'), txt = dz?.querySelector('.dz-text');
   dz?.classList.add('uploading');
   if (txt) txt.textContent = 'Subiendo...';
-  const url = await uploadImage(file);
+  file = await achicar(file);
+  const url = !file ? null : file.size > 5 * 1024 * 1024 ? (toast('La imagen no puede superar los 5 MB.', true), null) : await uploadImage(file);
   dz?.classList.remove('uploading');
   if (txt) txt.textContent = 'Tocá para elegir una foto o arrastrala acá';
   if (url) {
@@ -898,6 +983,8 @@ function collectProduct() {
   if (!cats.length) { $('modal-msg').textContent = 'Elegí al menos una categoría.'; return null; }
   const subcats = checkedVals('subcats');
 
+  if ($('modal-form').querySelector('.foto-t.subiendo, .dropzone.uploading')) { $('modal-msg').textContent = 'Esperá a que terminen de subir las fotos.'; return null; }
+  if ($('extra-img-link')?.value.trim()) $('extra-img-link-btn').click();
   const images = [...$('modal-form').querySelectorAll('.extra-img-input')]
     .map(i => i.value.trim()).filter(Boolean);
   const videos = [...$('modal-form').querySelectorAll('.extra-vid-input')]
@@ -2195,8 +2282,43 @@ async function renderMailStats() {
   _mailLoading = false;
 }
 
+/* ---------- EN EL CELULAR: barra de abajo, menú y botón Atrás ---------- */
+function marcarBarra(tab) {
+  let hay = false;
+  document.querySelectorAll('#barra [data-ir]').forEach(b => { const si = b.dataset.ir === tab; hay = hay || si; b.classList.toggle('on', si); b.toggleAttribute('aria-current', si); });
+  $('barra-mas').classList.toggle('on', !hay);
+}
+function abrirMenu(si) {
+  $('menu').classList.toggle('abierta', si); $('velo').hidden = !si;
+  $('barra-mas').setAttribute('aria-expanded', String(si)); document.body.classList.toggle('con-menu', si);
+}
+const pestana = k => /^[a-z]+$/.test(k || '') && document.querySelector(`.admin-tabs .tab[data-tab="${k}"]`);
+function initCelular() {
+  document.querySelectorAll('#barra [data-ir]').forEach(b => b.addEventListener('click', () => {
+    if (b.classList.contains('on') && !$('menu').classList.contains('abierta')) return void window.scrollTo({ top: 0, behavior: 'smooth' });  // ya estás ahí: vuelve arriba
+    pestana(b.dataset.ir).click();
+  }));
+  $('barra-mas').addEventListener('click', () => abrirMenu(!$('menu').classList.contains('abierta')));
+  $('velo').addEventListener('click', () => abrirMenu(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') abrirMenu(false); });
+  // el menú y las ventanas también se cierran deslizando para abajo
+  let y0 = null;
+  $('menu').addEventListener('touchstart', e => { y0 = $('menu').scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  $('menu').addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 70) abrirMenu(false); y0 = null; }, { passive: true });
+  // Atrás: primero cierra lo que esté abierto; si no hay nada, vuelve a la pantalla anterior
+  window.addEventListener('popstate', () => {
+    if ($('admin-view').style.display === 'none') return;
+    const activa = document.querySelector('.admin-tabs .tab.active')?.dataset.tab, pr = [...document.querySelectorAll('.pr-modal-bg')].pop(), chat = document.querySelector('#guia-c:not([hidden])'), op = document.querySelector('.pr-menu[open]');
+    const cerrar = $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? closeModal : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
+    if (cerrar) { cerrar(); history.pushState(null, '', '#' + activa); return; }
+    const t = pestana(location.hash.slice(1)) || pestana('productos');
+    if (!t.classList.contains('active')) t.click();
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initAuth();
+  initCelular();
   $('login-form').addEventListener('submit', doLogin);
   $('logout-btn').addEventListener('click', doLogout);
 
@@ -2205,7 +2327,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
     t.classList.add('active');
     $('tab-' + t.dataset.tab).classList.add('active');
-    window.scrollTo(0, 0); t.scrollIntoView({ block: 'nearest', inline: 'center' });
+    window.scrollTo(0, 0); abrirMenu(false); marcarBarra(t.dataset.tab);
+    if (location.hash !== '#' + t.dataset.tab) history.pushState(null, '', '#' + t.dataset.tab);
     if (t.dataset.tab === 'destacados') renderFeatured();
     if (t.dataset.tab === 'catalogo')   renderCatalogPicker();
     if (t.dataset.tab === 'orden')      renderOrder();
