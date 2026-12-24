@@ -429,6 +429,11 @@ a.pr-prod:hover{border-color:var(--k)}
 .pr-parte-t svg{grid-row:1/3;width:44px;height:44px;padding:10px;border-radius:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;background:#e3ecf8;color:#1f5fae}
 .pr-parte-t.hallo svg{background:#fdf0c8;color:#8a6100}.pr-parte-t.escribio svg{background:#ffe9d6;color:#b9520a}.pr-parte-t.respondieron svg{background:#dcf3e5;color:#177a41}
 .pr-parte-t b{font-size:1.8rem;font-weight:900;line-height:1.05}.pr-parte-t span{font-size:.82rem;color:#555}
+.pr-dia{align-items:stretch}.pr-dia>.pr-card{margin-bottom:0}
+.pr-dia .hist{display:flex;flex-direction:column;min-height:340px}
+.pr-dia .hist .pr-diario{flex:1 1 0;height:0;overflow-y:auto;scrollbar-width:thin;margin-right:-10px;padding-right:10px;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent);mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
+.pr-dia .hist .pr-diario li:last-child{padding-bottom:34px}
+@media(max-width:980px){.pr-dia .hist{min-height:0}.pr-dia .hist .pr-diario{flex:none;height:auto;overflow:visible;-webkit-mask-image:none;mask-image:none}.pr-dia .hist .pr-diario li:last-child{padding-bottom:0}.pr-dia .hist .pr-diario li:nth-child(n+8){display:none}}
 .pr-diario{list-style:none;margin:0;padding:0 0 0 6px}
 .pr-diario li{position:relative;display:grid;grid-template-columns:48px 1fr;gap:12px;padding:0 0 14px 20px;font-size:.88rem;line-height:1.4}
 .pr-diario li::before{content:"";position:absolute;left:0;top:5px;width:10px;height:10px;border-radius:50%;background:var(--o)}

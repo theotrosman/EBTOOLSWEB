@@ -388,7 +388,7 @@ def campaign_state(s):
         p_busco=lambda: sum(len(x.get("queries") or []) for x in store.select("pr_searches", [("created_at", "gte", store.today_start_iso())], limit=200, cols="queries")),
         p_hallo=lambda: store.count("pr_leads", [("created_at", "gte", store.today_start_iso()), ("source", "neq", "Celular"), ("source", "neq", "Simulador")]),
         p_resp=lambda: store.count("pr_leads", [("status", "eq", "respondio"), ("replied_at", "gte", store.today_start_iso())]), aprende=lambda: cerebro.resumen(s, ai.VARIANTES),
-        diario=lambda: store.select("pr_log", [("level", "neq", "warn")], order="id", desc=True, limit=7), sin_web=lambda: cerebro.reciente("web_caido", hours=24))
+        diario=lambda: store.select("pr_log", [("level", "neq", "warn")], order="id", desc=True, limit=30), sin_web=lambda: cerebro.reciente("web_caido", hours=24))
     r = d["ritmo"]
     cli = [r for r in d["clientes"] if r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador")]
     ready = [r["score"] or 0 for r in cli if cerebro.es_objetivo(r) and r["status"] == "analizado"]
@@ -401,7 +401,7 @@ def campaign_state(s):
            "respondieron": d["respondio"], "parte": {"busco": d["p_busco"], "hallo": d["p_hallo"], "escribio": len(r["enviados"]), "respondieron": d["p_resp"]}, "aprende": d["aprende"], "sin_web": d["sin_web"], "meta": cerebro.meta(s, r["cupo"]),
            "diario": [{"at": x["created_at"], "msg": x["msg"], "mal": x["level"] == "error"} for x in d["diario"]],
            "plan": {"turnos": [t.hour * 60 + t.minute for t in r["turnos"]], "enviados": [t.hour * 60 + t.minute for t in r["enviados"]],
-                    "ahora": r["ahora"].hour * 60 + r["ahora"].minute, "desde": int(e["hora_desde"]), "hasta": int(e["hora_hasta"])},
+                    "ahora": r["ahora"].hour * 60 + r["ahora"].minute, "desde": int(e["hora_desde"]), "hasta": r["hasta"]},
            "clientes": len(cli), "con_mail": sum(bool(r.get("email")) for r in cli),
            "solo_tel": sum(bool(r.get("phone")) and not r.get("email") for r in cli),
            "faltan": sum(contactos.falta(x, d["buscadas"]) and x["status"] == "analizado" and (x["score"] or 0) >= minimo for x in cli),
@@ -417,6 +417,8 @@ def campaign_state(s):
         return say("dormido", "El bot está dormido", "No se manda ningún mail solo. Elegí las opciones de abajo y prendelo cuando quieras.")
     if not configured():
         return say("trabado", "El bot no puede trabajar", "Falta conectar tu mail.")
+    if ritmo.cerrado(r["ahora"]):
+        return say("descansa", "El bot ya terminó por hoy", "Hoy trabajó hasta las %d:%02d. Mientras tanto sigue leyendo las respuestas." % divmod(r["fin"], 60), nxt)
     if d["freno"]:
         return say("trabado", "El bot se frenó solo", d["freno"] + " Seguir así puede hacer que Gmail te bloquee: mirá en Mails cuáles rebotaron.")
     if not d["aprobados"] and not (auto and n):
@@ -585,6 +587,8 @@ def autopilot_step(s):
         return {"accion": "nada", "motivo": "Envío automático apagado"}
     if not configured():
         return {"accion": "nada", "motivo": "Mail sin conectar"}
+    if ritmo.cerrado():
+        return {"accion": "nada", "motivo": "Media jornada: ya terminó por hoy"}
     try:
         _prepare(s, e.get("modo") == "auto")
     except Exception as ex:  # sin cupo de IA igual tienen que salir los ya aprobados

@@ -19,6 +19,21 @@ SEPARACION_MIN = 5
 ACTIVIDAD = {7: .5, 8: .8, 9: 1.1, 10: 1.5, 11: 1.4, 12: .7, 13: .3, 14: .7, 15: 1.3, 16: 1.2, 17: .8, 18: .5, 19: .3}
 
 
+# Días que se trabaja solo hasta cierta hora (minutos desde las 0 h). Después no busca, no escribe y no manda; sí lee respuestas.
+MEDIA_JORNADA = {(12, 24): 15 * 60 + 30}
+
+
+def fin(day, h2):
+    """Minuto en que termina ese día."""
+    return min(h2 * 60, MEDIA_JORNADA.get((day.month, day.day), 24 * 60))
+
+
+def cerrado(ln=None):
+    """¿Ya terminó la media jornada de hoy?"""
+    ln = ln or store.local_now()
+    return ln.hour * 60 + ln.minute >= MEDIA_JORNADA.get((ln.month, ln.day), 24 * 60)
+
+
 def cupo(tope, dias_previos):
     return max(1, min(int(tope), int(PRIMER_DIA * CRECE ** min(dias_previos, 30))))
 
@@ -28,14 +43,17 @@ def plan(day, h1, h2, n):
     seed = "%s|%s|%s|%s|%s" % (SESSION_SECRET, day.isoformat(), h1, h2, n)
     rng = random.Random(hashlib.sha256(seed.encode()).hexdigest())
     n = max(1, round(n * rng.uniform(.75, 1)))
-    hours = list(range(h1, h2))
+    tope = fin(day, h2)
+    hours = [h for h in range(h1, h2) if h * 60 < tope]
+    if not hours:
+        return []
     weights = [ACTIVIDAD.get(h, .2) * rng.uniform(.4, 1.8) for h in hours]
     out = []
     for _ in range(n * 60):
         if len(out) == n:
             break
         t = rng.choices(hours, weights)[0] * 60 + rng.uniform(0, 60)
-        if all(abs(t - x) >= SEPARACION_MIN + rng.expovariate(1 / 4) for x in out):
+        if t < tope and all(abs(t - x) >= SEPARACION_MIN + rng.expovariate(1 / 4) for x in out):
             out.append(t)
     return sorted(out)
 
@@ -49,8 +67,8 @@ def _pascua(y):
 
 
 def feriado(d):
-    """Feriados argentinos (y las vísperas de Navidad y Año Nuevo): esos días nadie manda mails de trabajo."""
-    if (d.month, d.day) in {(1, 1), (3, 24), (4, 2), (5, 1), (5, 25), (6, 20), (7, 9), (12, 8), (12, 24), (12, 25), (12, 31)}:
+    """Feriados argentinos y el 31/12: esos días nadie manda mails de trabajo. El 24/12 es media jornada."""
+    if (d.month, d.day) in {(1, 1), (3, 24), (4, 2), (5, 1), (5, 25), (6, 20), (7, 9), (12, 8), (12, 25), (12, 31)}:
         return True
     if (d - _pascua(d.year)).days in (-48, -47, -2):  # carnaval y viernes santo
         return True
@@ -90,16 +108,17 @@ def hoy(s):
     if ok and not nxt:
         for i in range(1, 15):
             d = day0 + timedelta(days=i)
-            if habil(d):
-                nxt = _slots(d, e, cupo(e["max_por_dia"], prev + bool(today)))[0]
+            sl = _slots(d, e, cupo(e["max_por_dia"], prev + bool(today))) if habil(d) else []
+            if sl:
+                nxt = sl[0]
                 break
-    return {"ok": ok, "ahora": ln, "turnos": slots, "enviados": today, "ultimo": sent[-1] if sent else None, "proximo": nxt, "cupo": n, "hasta": int(e["hora_hasta"])}
+    return {"ok": ok, "ahora": ln, "turnos": slots, "enviados": today, "ultimo": sent[-1] if sent else None, "proximo": nxt, "cupo": n, "hasta": -(-fin(ln, int(e["hora_hasta"])) // 60), "fin": fin(ln, int(e["hora_hasta"]))}
 
 
 def turno(r):
     """¿Toca mandar uno ahora? Sí, si hay un turno reciente que todavía nadie usó."""
     past = [t for t in r["turnos"] if t <= r["ahora"]]
-    if not past or r["ahora"].hour >= r["hasta"] or len(r["enviados"]) >= len(r["turnos"]) or r["ahora"] - past[-1] > timedelta(minutes=VENTANA_MIN):
+    if not past or r["ahora"].hour * 60 + r["ahora"].minute >= r["fin"] or len(r["enviados"]) >= len(r["turnos"]) or r["ahora"] - past[-1] > timedelta(minutes=VENTANA_MIN):
         return False
     last = r["ultimo"]
     return not last or (last < past[-1] and r["ahora"] - last >= timedelta(minutes=SEPARACION_MIN))

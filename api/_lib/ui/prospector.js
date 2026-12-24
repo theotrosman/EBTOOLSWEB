@@ -1905,7 +1905,7 @@ function parteHTML(c) {
   const DIM = { arranque: 'Arrancar', largo: 'Mails de largo', cierre: 'Cerrar' };
   return `<div class="pr-parte">${tile('busco', 'búsquedas hoy', 'buscar')}${tile('hallo', 'empresas nuevas hoy', 'empresas')}${tile('escribio', 'mails mandados hoy', 'mails')}${tile('respondieron', 'respondieron hoy', 'agenda')}</div>
     <div class="pr-grid2 pr-dia">
-      <div class="pr-card"><h3>Diario del bot</h3>${c.diario.length ? `<ol class="pr-diario">${c.diario.map(x => `<li class="${x.mal ? 'mal' : /respondió/.test(x.msg) ? 'bien' : ''}"><time>${hora(x.at)}</time><span>${esc(x.msg)}</span></li>`).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hizo nada. Acá te va a ir contando.</p>'}</div>
+      <div class="pr-card hist"><h3>Diario del bot</h3>${c.diario.length ? `<ol class="pr-diario" tabindex="0" aria-label="Lo último que hizo">${c.diario.map(x => `<li class="${x.mal ? 'mal' : /respondió/.test(x.msg) ? 'bien' : ''}"><time>${hora(x.at)}</time><span>${esc(x.msg)}</span></li>`).join('')}</ol>` : '<p class="pr-muted sm">Todavía no hizo nada. Acá te va a ir contando.</p>'}</div>
       <div class="pr-card"><h3>Empresas en reserva</h3>
         <div class="pr-res"><b>${fmtN(listas)}</b> listas para escribirles<div class="pr-load-bar sm quiet"><i style="width:${Math.min(100, listas / c.meta * 100)}%"></i></div>
           <small>${c.sin_web ? 'Se acabaron las búsquedas gratis de Serper: por ahora sigue con OpenStreetMap.' : listas >= c.meta ? 'Tiene trabajo para varios días.' : `Quiere tener al menos ${fmtN(c.meta)}, así que sigue buscando.`}</small></div>

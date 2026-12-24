@@ -6,7 +6,7 @@
 import random
 import time
 
-from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, store, whatsapp
+from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, ritmo, rubros, sources, store, whatsapp
 from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
@@ -280,6 +280,8 @@ def tick(budget_s=40, cron=False):
     if cron:
         _una_vez()
     camp = _campania(s) if cron else {}
+    if cron and ritmo.cerrado():  # lo que quede en la cola sigue mañana
+        return {"hechas": 0, "errores": 0, "pendientes": 0, "motivo": "Media jornada: ya terminó por hoy", **camp}
     done = errors = 0
     failed = set()  # si una tarea falla, no la reintentamos en esta misma pasada (que avancen las demás)
     stop = paused()
