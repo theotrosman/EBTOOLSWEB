@@ -2212,6 +2212,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'estadisticas') renderStats();
     if (t.dataset.tab === 'banner')     renderBannerTab();
     if (t.dataset.tab === 'mail')       renderMailStats();
+    if (t.dataset.tab === 'compra' && window.Compras) Compras.abrir();
     if (t.dataset.tab === 'prospeccion' && window.PRGate) PRGate.open();
   }));
 

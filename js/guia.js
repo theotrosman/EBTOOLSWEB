@@ -24,6 +24,10 @@
     },
     categorias: () => [{ t: 'Las categorías son los grupos grandes del catálogo. Con pocas y claras, la gente encuentra más fácil.', ver: '#cats-table' }],
     subcategorias: () => [{ t: 'Las subcategorías van adentro de una categoría. Por ejemplo: Gastronomía, y adentro Embutidoras.', ver: '#subcats-table' }],
+    compra: () => [
+      { t: 'Buscá el producto, tocalo y escribí el precio. Con Enter volvés al buscador para sumar el siguiente.', ver: '#cp-buscar' },
+      { t: 'Para cobrar un envío o algo que no está en el catálogo, usá Agregar otra cosa.', ver: '#cp-otro' },
+    ],
     destacados: () => [
       { t: 'Estos son los productos que rotan arriba de todo en la página de inicio. Poné los que más querés vender.', ver: '#featured-table' },
       { t: 'Cuando termines, tocá Guardar cambios. Si no, no se guarda.', ver: '#save-featured-btn' },
@@ -39,6 +43,7 @@
     pin: () => [{ t: 'Ingresá el PIN para entrar. Tenés 3 intentos cada 4 horas.' }],
   };
   const PREGUNTAS = {
+    compra: ['¿Cómo armo un detalle?', '¿Sirve como factura?'],
     productos: ['¿Cómo cargo un producto?', '¿Cómo lo saco sin borrarlo?'], categorias: ['¿Qué diferencia hay con las subcategorías?'], subcategorias: ['¿Para qué sirven?'], destacados: ['¿Dónde se ven estos productos?'],
     catalogo: ['¿En qué se diferencia de Destacados?'], orden: ['¿Cómo cambio el orden?'], estadisticas: ['¿Qué tendría que mirar primero?', 'Explicame estos números'], mail: ['¿A quién conviene llamar?'], banner: ['¿Cómo lo apago?'],
     'pr-inicio': ['¿Qué hago hoy?', '¿Cómo viene la campaña?'], 'pr-agenda': ['¿A quién le escribo primero?', '¿Cómo hago una carpeta?'], 'pr-whatsapp': ['¿Cómo los mando?', '¿Por qué no salen solos?'], 'pr-mails': ['¿Se mandan solos?'],
@@ -134,7 +139,9 @@
   /** El texto de lo que la persona tiene adelante: la ventana abierta, si hay una, y la pestaña. */
   function pantalla() {
     const ver = s => [...document.querySelectorAll(s)].filter(x => x.offsetParent || getComputedStyle(x).position === 'fixed').map(x => x.innerText).join('\n');
-    return (ver('.pr-modal-body') + '\n' + ver('#modal .modal-box') + '\n' + (document.querySelector('.admin-tabs') ? ver('.tab-panel.active') : ver('#pr-view'))).split(/[\n\t]+/).map(x => x.trim()).filter(Boolean).join(' · ').slice(0, 5000);
+    let t = (ver('.pr-modal-body') + '\n' + ver('#modal .modal-box') + '\n' + (document.querySelector('.admin-tabs') ? ver('.tab-panel.active') : ver('#pr-view')));
+    document.querySelectorAll('.tab-panel.active [data-privado]').forEach(x => { if (x.innerText) t = t.replace(x.innerText, ''); }); // datos de clientes: no van a la IA
+    return t.split(/[\n\t]+/).map(x => x.trim()).filter(Boolean).join(' · ').slice(0, 5000);
   }
   async function llaves() {
     const h = { 'Content-Type': 'application/json', 'X-Device': localStorage.getItem('pr_device') || '' };
