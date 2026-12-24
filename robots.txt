@@ -56,4 +56,4 @@ Allow: /
 User-agent: Meta-ExternalAgent
 Allow: /
 
-Sitemap: https://ebtools.com.ar/sitemap.xml
+Sitemap: https://www.ebtools.com.ar/sitemap.xml

@@ -2,7 +2,10 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "functions": {
-    "api/prospector.py": { "maxDuration": 60, "includeFiles": "api/_lib/**" }
+    "api/prospector.py": {
+      "maxDuration": 60,
+      "includeFiles": "api/_lib/**"
+    }
   },
   "headers": [
     {
@@ -46,7 +49,40 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/fotos/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=2592000"
+        }
+      ]
     }
+  ],
+  "redirects": [
+    { "source": "/api/_lib/:path*", "destination": "/", "permanent": false },
+    { "source": "/.env", "destination": "/", "permanent": false },
+    { "source": "/portfolio/revocadora-neumatica", "destination": "/categoria/construccion/revocadoras-neumaticas", "permanent": true },
+    { "source": "/portfolio/tijera-injertadora", "destination": "/categoria/agro/herramientas-para-injertar", "permanent": true },
+    { "source": "/portfolio/atadora-manual", "destination": "/categoria/agro/atadoras-de-vides-y-tomates", "permanent": true },
+    { "source": "/portfolio/abrochadora-neumatica", "destination": "/categoria/construccion/abrochadoras-neumaticas", "permanent": true },
+    { "source": "/portfolio/abrochadora-neumatica-2", "destination": "/categoria/construccion/abrochadoras-neumaticas", "permanent": true },
+    { "source": "/portfolio/abrochadora-manual", "destination": "/categoria/construccion/abrochadoras-manuales", "permanent": true },
+    { "source": "/portfolio/abrochadora-manual-2", "destination": "/categoria/construccion/abrochadoras-manuales", "permanent": true },
+    { "source": "/portfolio/abrochadora-manual-para-jaulas", "destination": "/categoria/construccion/abrochadoras-manuales", "permanent": true },
+    { "source": "/portfolio/atadora-electrica-para-barras-y-vigas", "destination": "/categoria/construccion", "permanent": true },
+    { "source": "/portfolio/alicate-neumatico", "destination": "/categoria/neumaticas", "permanent": true },
+    { "source": "/portfolio/:resto*", "destination": "/", "permanent": true },
+    { "source": "/productos/gaviones", "destination": "/categoria/construccion/abrochadoras-para-gaviones", "permanent": true },
+    { "source": "/productos/productos-para-el-agro", "destination": "/categoria/agro", "permanent": true },
+    { "source": "/productos/productos-para-la-contruccion", "destination": "/categoria/construccion", "permanent": true },
+    { "source": "/productos/:resto*", "destination": "/", "permanent": true },
+    { "source": "/quienes-somos", "destination": "/", "permanent": true },
+    { "source": "/2017/05/21/contacto", "destination": "/", "permanent": true },
+    { "source": "/feed", "destination": "/", "permanent": true },
+    { "source": "/comments/feed", "destination": "/", "permanent": true },
+    { "source": "/categoria", "destination": "/", "permanent": true }
   ],
   "crons": [
     { "path": "/api/prospector", "schedule": "14 0 * * *" },
@@ -93,9 +129,5 @@
     { "path": "/api/prospector", "schedule": "14 21 * * *" },
     { "path": "/api/prospector", "schedule": "14 22 * * *" },
     { "path": "/api/prospector", "schedule": "14 23 * * *" }
-  ],
-  "redirects": [
-    { "source": "/api/_lib/:path*", "destination": "/", "permanent": false },
-    { "source": "/.env", "destination": "/", "permanent": false }
   ]
 }

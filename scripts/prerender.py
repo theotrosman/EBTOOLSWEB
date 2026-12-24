@@ -4,7 +4,11 @@
 Genera, a partir de lo que está cargado en Supabase:
   - /producto/<id>.html    una página por producto activo (HTML sin JS)
   - /categoria/<key>.html  una página por categoría con todos sus productos
-  - sitemap.xml            todas las URLs públicas
+  - /categoria/<key>/<tipo>.html  una por tipo de producto (textos en textos_tipos.py)
+  - /equipamiento/ y /guias/      páginas por rubro y guías (textos en textos_guias.py)
+  - /fotos/                copia propia de las fotos: el servidor de Supabase manda
+                           "x-robots-tag: none" y Google no puede mostrarlas desde ahí
+  - sitemap.xml            todas las URLs públicas, con sus fotos
   - llms.txt               resumen del negocio + catálogo completo para IAs
   - index.html             el bloque de links a categorías del footer
 
@@ -17,6 +21,8 @@ También lo corre la GitHub Action .github/workflows/prerender.yml todos los
 días y cuando se dispara a mano, así no hace falta acordarse.
 """
 
+import concurrent.futures
+import difflib
 import html
 import json
 import os
@@ -26,10 +32,14 @@ import urllib.parse
 import urllib.request
 from datetime import date
 
+from nombres import lindo, slug
+from textos_guias import GUIAS, RUBROS
+from textos_tipos import EXTRA, TIPOS
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUPA = "https://orrvqtrjvzksvgstkjle.supabase.co/rest/v1"
 KEY = "sb_publishable_HdN7h-7jwukoaRFIDI6vWg_Nhg7Q1Z5"  # anon/publishable: pública por diseño
-BASE = "https://ebtools.com.ar"
+BASE = "https://www.ebtools.com.ar"  # con www: ebtools.com.ar redirige acá
 WA = "5491171349389"
 WA_PRETTY = "+54 9 11 7134-9389"
 ML = "https://www.mercadolibre.com.ar/pagina/elbahiense"
@@ -65,8 +75,8 @@ def hero_img(items):
 # Si se crea una categoría nueva en el panel y no está acá, se usa un texto genérico.
 CAT_COPY = {
     "neumaticas": "Herramientas neumáticas para talleres, gomerías, carrocerías, industria y obra: llaves de impacto, amoladoras, lijadoras, remachadoras, martillos demoledores, pistolas de pintura y arenado, graseras y kits de aire comprimido. Funcionan con compresor y están pensadas para uso intensivo.",
-    "gastronomia": "Máquinas y herramientas para gastronomía y carnicerías: embutidoras, clipeadoras, atadoras de embutidos, picadoras de carne, cortadoras de fiambre, peladoras y cortadoras de papas, multiprocesadoras, sierras y formadores de hamburguesas, en versiones manuales, eléctricas e industriales.",
-    "construccion": "Herramientas para la construcción: revocadoras neumáticas para proyectar mortero y yeso, abrochadoras manuales y neumáticas, y gaviones de malla galvanizada para contención de suelos.",
+    "gastronomia": "Máquinas y herramientas para gastronomía y carnicerías: embutidoras, clipeadoras, atadoras de embutidos, picadoras de carne, cortadoras de fiambre, peladoras y cortadoras de papas, multiprocesadoras, tiernizadores y formadoras de hamburguesas, en versiones manuales, eléctricas e industriales.",
+    "construccion": "Herramientas para la construcción: revocadoras neumáticas para proyectar mortero y yeso, y abrochadoras manuales y neumáticas para paneles, cercos, jaulas y gaviones.",
     "agro": "Herramientas para el agro, la viña y la fruticultura: atadoras tutoreadoras, tijeras y serruchos de poda, pértigas extensibles y herramientas de injerto.",
     "repuestos-de-compresor": "Repuestos y accesorios para compresores de aire: presostatos 220V y 380V, bases de presostato, válvulas de seguridad y anti-retorno, reguladores de presión, manómetros, filtros, acoples rápidos y mangueras.",
     "grampas-y-clavos": "Grampas y clavos para abrochadoras y clavadoras manuales y neumáticas, en las medidas más usadas en carpintería, tapicería, embalaje y construcción.",
@@ -109,6 +119,7 @@ def wa_link(text):
 
 
 CAMBIOS = set()  # archivos cuyo contenido cambió en esta corrida
+HECHOS = set()   # todos los que se generaron: lo que sobre en las carpetas generadas se borra
 
 
 def leer(rel):
@@ -125,6 +136,7 @@ WA_GENERAL = wa_link("¡Hola, EBTOOLS! Vengo desde su sitio web y quiero consult
 
 def write(rel, content):
     """Escribe solo si cambió: así la tarea diaria no publica nada cuando el catálogo sigue igual."""
+    HECHOS.add(rel)
     if leer(rel) == content:
         return
     CAMBIOS.add(rel)
@@ -132,6 +144,73 @@ def write(rel, content):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
+
+
+# ---------------------------------------------------------------- fotos
+FOTOS = {}  # (id, n, tamaño) -> /fotos/archivo.webp
+TAMANOS = {"g": (900, ""), "c": (400, "-chica")}
+
+
+def fuentes(p):
+    """La foto principal y hasta dos más, sin repetir."""
+    vistas = [p.get("img")] + list(p.get("images") or [])
+    return [u for u in dict.fromkeys(vistas) if u and render_img(u, 1) != u][:3]
+
+
+def bajar_fotos(prods):
+    """Guarda en /fotos una copia de cada foto. Solo baja las nuevas o las que cambiaron."""
+    carpeta = os.path.join(ROOT, "fotos")
+    os.makedirs(carpeta, exist_ok=True)
+    antes = json.loads(leer("fotos/indice.json") or "{}")
+    indice, pedidos = {}, []
+    for p in prods:
+        for n, u in enumerate(fuentes(p)):
+            for t in ("g", "c") if n == 0 else ("g",):
+                clave = f"{p['id']}:{n}:{t}"
+                viejo = antes.get(clave)
+                archivo = viejo["archivo"] if viejo else f"{p['id']}-{slug(lindo(p['name']))[:70].strip('-')}{f'-{n + 1}' if n else ''}{TAMANOS[t][1]}.webp"
+                if viejo and viejo["origen"] == u and os.path.exists(os.path.join(carpeta, archivo)):
+                    indice[clave] = viejo
+                else:
+                    pedidos.append((clave, u, archivo, TAMANOS[t][0] if n == 0 else 700))
+
+    def bajar(x):
+        clave, u, archivo, ancho = x
+        for _ in range(3):
+            try:
+                req = urllib.request.Request(render_img(u, ancho), headers={"Accept": "image/webp"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    datos = r.read()
+                if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP" and len(datos) < 900_000:
+                    with open(os.path.join(carpeta, archivo), "wb") as f:
+                        f.write(datos)
+                    return clave, {"origen": u, "archivo": archivo}
+            except OSError:
+                pass
+        return clave, None  # esa foto sigue saliendo de Supabase hasta la próxima corrida
+
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        for clave, dato in ex.map(bajar, pedidos):
+            if dato:
+                indice[clave] = dato
+    for clave, d in indice.items():
+        i, n, t = clave.split(":")
+        FOTOS[(int(i), int(n), t)] = "/fotos/" + d["archivo"]
+    usados = {d["archivo"] for d in indice.values()} | {"indice.json"}
+    for fn in os.listdir(carpeta):
+        if fn not in usados and fn.endswith(".webp"):
+            os.remove(os.path.join(carpeta, fn))
+    write("fotos/indice.json", json.dumps(dict(sorted(indice.items())), ensure_ascii=False, indent=0) + "\n")
+    print(f"Fotos: {len(indice)} propias, {len(pedidos)} bajadas ahora.")
+
+
+def foto(p, n=0, t="g"):
+    """Dirección de la foto en este sitio; si todavía no se pudo copiar, la de Supabase."""
+    return FOTOS.get((p["id"], n, t)) or render_img((fuentes(p) or [p.get("img")])[n] or "/assets/logo.png", TAMANOS[t][0])
+
+
+def absoluta(u):
+    return BASE + u if u.startswith("/") else u
 
 
 # ---------------------------------------------------------------- estilos
@@ -180,11 +259,31 @@ h2{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;margin:0 0 16px}
 .faq h3{font-size:1.05rem;font-weight:700;margin:20px 0 6px}
 .faq p{color:#444}
 section[id]{scroll-margin-top:88px}
+.fotos{position:sticky;top:88px}.fotos .ph{position:static}
+.mini{display:flex;gap:10px;margin-top:12px;list-style:none}
+.mini button{width:76px;height:76px;padding:6px;border:0;border-radius:12px;background:#fff;box-shadow:var(--l);cursor:pointer}
+.mini button:hover,.mini button:focus-visible{box-shadow:0 0 0 2px var(--o)}
+.mini img{width:100%;height:100%;object-fit:contain;display:block}
+h2 .todos{font-size:.95rem;font-weight:600;letter-spacing:0;color:var(--ot);margin-left:12px;text-decoration:none;white-space:nowrap}h2 .todos:hover{text-decoration:underline}
+h2 a{text-decoration:none}h2 a:hover{text-decoration:underline}
+.sub{color:#444;max-width:68ch;margin:-6px 0 18px}
+.intro p a,.doc p a,.doc li a,.doc td a,.sub a{color:var(--ot);text-underline-offset:3px}
+.guia{display:block;max-width:680px;text-decoration:none;background:#fff;box-shadow:var(--l);border-radius:16px;padding:16px 18px;height:100%}
+.guia:hover{box-shadow:0 0 0 1.5px var(--b)}
+.guia b{display:block;line-height:1.35}.guia span{display:block;color:var(--g5);font-size:.93rem;margin-top:4px}
+.lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;list-style:none}
+.doc{max-width:760px;margin:0 auto;padding:18px 5% 44px}
+.doc p,.doc ul,.doc ol{color:#333;font-size:1.06rem;margin-bottom:16px}.doc ul,.doc ol{padding-left:22px}.doc li{margin-bottom:8px}
+.doc h2{font-size:1.4rem;margin:34px 0 12px}
+.doc .resumen{background:#fff;box-shadow:var(--l);border-radius:16px;padding:18px 20px;font-size:1.1rem;color:var(--b)}
+.doc .fecha{color:var(--g5);font-size:.9rem;margin:-8px 0 18px}
+.tabla{overflow-x:auto;margin:0 0 18px;background:#fff;box-shadow:var(--l);border-radius:16px}
+.tabla table{width:100%;border-collapse:collapse;font-size:.98rem}.tabla th,.tabla td{text-align:left;padding:11px 16px;border-top:1px solid #eee;vertical-align:top}.tabla thead th{border-top:0;color:var(--g5);font-size:.88rem}
 footer{background:#16181c;padding:36px 5%;color:#c9c9cc;font-size:.92rem;display:flex;flex-wrap:wrap;gap:14px 28px;justify-content:space-between}
 footer a{color:#c9c9cc}
 footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
 footer nav a{text-decoration:none}footer a:hover{color:#fff}
-@media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.tipos{padding:14px}.tipos .chips{gap:6px}.tipos .chips a{padding:4px 11px;font-size:.84rem;line-height:1.25}.chips .mas button{min-height:38px;padding:0 6px;border:0;background:none;color:var(--ot);font:700 .84rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph{position:static}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
+@media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.tipos{padding:14px}.tipos .chips{gap:6px}.tipos .chips a{padding:4px 11px;font-size:.84rem;line-height:1.25}.chips .mas button{min-height:38px;padding:0 6px;border:0;background:none;color:var(--ot);font:700 .84rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph,.fotos{position:static}.doc{padding-top:12px}.tabla th,.tabla td{padding:10px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
 """
 
 
@@ -250,8 +349,9 @@ def foot(cats):
     links = " ".join(f'<a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>' for c in cats)
     return f"""  <footer>
     <nav aria-label="Categorías">{links}</nav>
+    <nav aria-label="Por rubro">{" ".join(f'<a href="/equipamiento/{x["slug"]}">{e(x["label"])}</a>' for x in RUBROS)}</nav>
     <span>&copy; {YEAR} EBTOOLS Herramientas &mdash; importador directo en Argentina &middot; tambi&eacute;n <a href="{ML}" rel="noopener">El Bahiense en MercadoLibre</a>.</span>
-    <span><a href="/preguntas-frecuentes">Preguntas frecuentes</a> &middot; <a href="/privacidad">Privacidad</a> &middot; <a href="/terminos">T&eacute;rminos</a></span>
+    <span><a href="/guias">Guías</a> &middot; <a href="/preguntas-frecuentes">Preguntas frecuentes</a> &middot; <a href="/privacidad">Privacidad</a> &middot; <a href="/terminos">T&eacute;rminos</a></span>
   </footer>
 <a href="{WA_GENERAL}" target="_blank" rel="noopener" class="wa-float" aria-label="Consultar por WhatsApp">
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 00-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
@@ -269,15 +369,52 @@ SELLER = {"@type": "Organization", "@id": f"{BASE}/#organization", "name": "EBTO
 
 def card(p):
     return (f'<li><a class="card" href="/producto/{p["id"]}">'
-            f'<img src="{e(render_img(p["img"], 360) or "/assets/logo.png")}" alt="{e(p["name"])}" loading="lazy" decoding="async" width="300" height="258">'
-            f'<span>{e(p["name"])}</span></a></li>')
+            f'<img src="{e(foto(p, 0, "c"))}" alt="{e(lindo(p["name"]))}" loading="lazy" decoding="async" width="300" height="258">'
+            f'<span>{e(lindo(p["name"]))}</span></a></li>')
+
+
+def migas(*pasos):
+    """Ruta de la página: (texto, url) de cada paso; el último va sin enlace."""
+    pasos = [("Inicio", "/")] + list(pasos)
+    h = " &rsaquo; ".join(e(n) if i == len(pasos) - 1 else f'<a href="{u}">{e(n)}</a>' for i, (n, u) in enumerate(pasos))
+    j = {"@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i + 1, "name": n, "item": BASE + u} for i, (n, u) in enumerate(pasos)]}
+    return f'  <div class="crumb">{h}</div>\n', j
+
+
+def faq_ld(faqs):
+    return {"@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faqs]}
+
+
+def faq_seccion(faqs, antes=""):
+    return ('  <section class="section faq">\n    <h2>Preguntas frecuentes</h2>\n    ' + antes
+            + "".join(f"<h3>{e(q)}</h3><p>{e(a)}</p>" for q, a in faqs) + "\n  </section>\n")
+
+
+def boton_wa(tema):
+    msg = f"¡Hola, EBTOOLS! Vengo desde su sitio web y quiero consultar sobre {tema}. ¿Me podrían dar información sobre precios y stock? ¡Gracias!"
+    return (f'<div class="cta">\n      <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>\n'
+            f'      <a class="btn btn-ghost" href="{ML}" target="_blank" rel="noopener">Ver en MercadoLibre</a>\n    </div>')
+
+
+def tarjeta_guia(g):
+    return f'<a class="guia" href="/guias/{g["slug"]}"><b>{e(g["h1"])}</b><span>{e(g["corto"])}</span></a>'
+
+
+# Cuchillas, clips, boquillas y demás van después de las máquinas
+ACCESORIO = re.compile(r"^(cuchilla y disco|clips|manija|\d+ boquillas|resorte|juego de discos|manguera para revocadoras|repuesto|cinta|mastique|mangas|kit de rollos)", re.I)
+
+
+def maquinas_primero(ps):
+    return sorted(ps, key=lambda p: bool(ACCESORIO.match(p["name"].strip())))
 
 
 def main():
     print("Descargando catálogo de Supabase...")
     cats = fetch("categories?select=key,label,sort&order=sort,key")
     subs = fetch("subcategories?select=key,cat,label,sort&order=sort,key")
-    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,availability,sort,featured,featured_sort&active=eq.true&order=sort,id")
+    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,videos,availability,sort,featured,featured_sort&active=eq.true&order=sort,id")
     if not prods or not cats:
         sys.exit("Supabase devolvió el catálogo vacío; no se toca nada.")
     # corre sola: si de golpe falta más de la mitad del catálogo, es más probable un error que una decisión
@@ -289,26 +426,83 @@ def main():
     sub_map = {s["key"]: s for s in subs}
     by_cat = {c["key"]: [p for p in prods if c["key"] in (p.get("cats") or [])] for c in cats}
     cats = [c for c in cats if by_cat[c["key"]]]  # sin categorías vacías
+    bajar_fotos(prods)
+
+    # ------------------------------------------------------------ tipos de producto
+    tipos = {}  # key -> todo lo de su página
+    for x in EXTRA:
+        ps = [p for p in by_cat.get(x["cat"], []) if re.search(x["nombre"], p["name"].strip(), re.I)]
+        tipos[x["key"]] = {"key": x["key"], "cat": x["cat"], "label": x["label"], "items": ps, "extra": True}
+    for s in subs:
+        if s["cat"] in by_cat:
+            tipos[s["key"]] = {"key": s["key"], "cat": s["cat"], "label": s["label"], "extra": False,
+                               "items": [p for p in by_cat[s["cat"]] if s["key"] in (p.get("subcats") or [])]}
+    for k, x in tipos.items():
+        x["txt"] = TIPOS.get(k, {})
+        x["slug"] = x["txt"].get("slug") or slug(x["label"])
+        x["nombre"] = x["label"] if x["extra"] else x["txt"].get("h1", x["label"]).split(" para ")[0].split(" de chorizos")[0]
+        # con un solo producto la página sería igual a la del producto
+        x["url"] = f"/categoria/{x['cat']}/{x['slug']}" if len(x["items"]) > 1 else f"/producto/{x['items'][0]['id']}" if x["items"] else ""
+    tipos = {k: x for k, x in tipos.items() if x["items"]}
+    con_pagina = {k: x for k, x in tipos.items() if len(x["items"]) > 1}
+    guias = {g["slug"]: g for g in GUIAS}
+    por_id = {p["id"]: p for p in prods}
+
+    def enlaces(texto):
+        """[[s:key|texto]] y compañía -> enlace, si el destino existe."""
+        def uno(m):
+            tipo, a, txt = m.groups()
+            url = {"s": lambda: tipos.get(a, {}).get("url"), "p": lambda: int(a) in por_id and f"/producto/{a}",
+                   "g": lambda: a in guias and f"/guias/{a}", "r": lambda: any(x["slug"] == a for x in RUBROS) and f"/equipamiento/{a}",
+                   "c": lambda: a in cat_map and by_cat.get(a) and f"/categoria/{a}"}[tipo]()
+            return f'<a href="{url}">{txt}</a>' if url else txt
+        return re.sub(r"\[\[([spgrc]):([^|\]]+)\|([^\]]+)\]\]", uno, texto)
+
+    def tipo_de(p):
+        """El tipo más específico que tiene página propia."""
+        propios = [x for x in con_pagina.values() if p in x["items"]]
+        return next((x for x in propios if x["extra"]), None) or next((x for k in (p.get("subcats") or []) for x in propios if x["key"] == k), None)
+
+    # el mismo producto cargado dos veces: Google tiene que ver uno solo
+    plano = lambda p: re.sub(r"\W+", " ", str(p.get("descr") or "").lower()).strip()
+    repetido, gemelos = {}, {}
+    for p in sorted(prods, key=lambda p: (not plano(p), p["id"])):
+        k = re.sub(r"\W+", " ", lindo(p["name"]).lower())
+        igual = next((q for q in gemelos.get(k, []) if not plano(p) or difflib.SequenceMatcher(None, plano(p), plano(q)).ratio() > .95), None)
+        if igual:
+            repetido[p["id"]] = igual["id"]
+        else:
+            gemelos.setdefault(k, []).append(p)
+    mellizos = {p["id"] for ps in gemelos.values() if len(ps) > 1 for p in ps}
 
     # ------------------------------------------------------------ productos
     active_ids = set()
     for p in prods:
         pid = p["id"]
         active_ids.add(pid)
-        name = clean(p["name"])
+        name = lindo(p["name"])
+        tipo = tipo_de(p)
         descr = str(p.get("descr") or p.get("short") or "").strip()
         short = clean(p.get("short"))
         pcats = [cat_map[k] for k in (p.get("cats") or []) if k in cat_map]
         psubs = [sub_map[k] for k in (p.get("subcats") or []) if k in sub_map]
         primary = pcats[0] if pcats else None
-        url = f"{BASE}/producto/{pid}"
+        url = f"{BASE}/producto/{repetido.get(pid, pid)}"
         img = p.get("img") or f"{BASE}/assets/logo.png"
-        images = [img] + [i for i in (p.get("images") or []) if i]
+        fotos_p = [foto(p, n) for n in range(len(fuentes(p)))] or [img]
+        images = [absoluta(u) for u in fotos_p]
 
-        lead = short if len(short) >= 50 else cut(descr, 120)
-        meta = cut(f"{lead} Importador directo, envíos a toda Argentina. Precio por WhatsApp.", 158)
-        title = cut(f"{name} | EBTOOLS Argentina", 70)
-        kind = psubs[0]["label"] if psubs else (primary["label"] if primary else "Herramientas")
+        cierre = " Envíos a todo el país. Consultá precio."
+        lead = re.sub(r"¡[^!]{0,160}!+", " ", short if len(short) >= 50 else clean(descr))
+        lead = clean(re.sub(r"\s*[•●▪*]\s*|\s[-–]\s", ", ", lead)).strip(" ,.-:!")
+        if sum(ch.isupper() for ch in lead) > len(lead) / 2:
+            lead = lead.capitalize()
+        # empieza con el nombre: así no hay dos iguales entre modelos parecidos
+        meta = cut(f"{name}. {lead}" if lead else name, 156 - len(cierre)).rstrip(".")
+        meta += ("" if meta.endswith("…") else ".") + cierre
+        cola = f" (EBT-{pid})" if pid in mellizos else ""
+        title = f"{name}{cola} | EBTOOLS" if len(name + cola) <= 58 else cut(name, 68 - len(cola)) + cola
+        kind = tipo["nombre"] if tipo else psubs[0]["label"] if psubs else (primary["label"] if primary else "Herramientas")
 
         # relacionados: misma subcategoría, después misma categoría
         rel = []
@@ -324,10 +518,9 @@ def main():
                 rel.append(q)
         rel = rel[:8]
 
-        crumbs = [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{BASE}/"}]
-        if primary:
-            crumbs.append({"@type": "ListItem", "position": 2, "name": primary["label"], "item": f"{BASE}/categoria/{primary['key']}"})
-        crumbs.append({"@type": "ListItem", "position": len(crumbs) + 1, "name": name, "item": url})
+        pasos = [(cat_map[tipo["cat"]]["label"], f"/categoria/{tipo['cat']}"), (tipo["nombre"], tipo["url"])] if tipo else (
+            [(primary["label"], f"/categoria/{primary['key']}")] if primary else [])
+        crumb_html, crumb_ld = migas(*pasos, (name, url[len(BASE):]))
 
         product_ld = {
             "@type": "Product", "@id": f"{url}#product", "name": name, "url": url,
@@ -339,36 +532,40 @@ def main():
         }
         ld_obj = {"@context": "https://schema.org", "@graph": [
             product_ld,
-            {"@type": "BreadcrumbList", "itemListElement": crumbs},
+            crumb_ld,
         ]}
 
         cat_html = " &middot; ".join(f'<a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>' for c in pcats) or "Productos"
-        crumb_html = '<a href="/">Inicio</a>'
-        if primary:
-            crumb_html += f' &rsaquo; <a href="/categoria/{e(primary["key"])}">{e(primary["label"])}</a>'
-        crumb_html += f" &rsaquo; {e(name)}"
+        if tipo:
+            cat_html = f'<a href="{tipo["url"]}">{e(tipo["nombre"])}</a>'
         desc_html = e(descr).replace("\r", "").replace("\n", "<br>")
         avail = p.get("availability") or "available"
         avail_txt = {"available": "Disponible (consultá stock por WhatsApp)",
                      "on_request": "Bajo pedido", "out_of_stock": "Sin stock por el momento (consultá reingreso)"}.get(avail, "Consultá disponibilidad")
-        msg = f"Hola EBTOOLS! Me interesa el producto: *{name}*. ¿Me podrían dar información y precio? Gracias!\n{url}"
+        msg = f"Hola EBTOOLS! Me interesa el producto: *{name}*. ¿Me podrían dar información y precio? Gracias!\n{BASE}/producto/{pid}"
+        guia = guias.get((tipo or {}).get("txt", {}).get("guia"))
+        guia_html = f'<div style="margin-top:22px">{tarjeta_guia(guia)}</div>' if guia else ""
+        mini = "".join(f'<li><button type="button" aria-label="Foto {n + 1}" onclick="document.getElementById(\'foto\').src=this.firstChild.src"><img src="{e(u)}" alt="{e(name)}, foto {n + 1}" loading="lazy" decoding="async" width="64" height="64"></button></li>'
+                       for n, u in enumerate(fotos_p)) if len(fotos_p) > 1 else ""
 
         related_html = ""
         if rel:
             related_html = f"""  <section class="section">
-    <h2>Otros productos de {e(kind)}</h2>
+    <h2>{f'Más {e(kind[0].lower() + kind[1:])}<a class="todos" href="{tipo["url"]}">Ver todos</a>' if tipo else f'Otros productos de {e(kind)}'}</h2>
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, img, "product", ld_obj) + f"""  <div class="crumb">{crumb_html}</div>
-  <main class="wrap">
-    <div class="ph"><img src="{e(render_img(img, 900))}" alt="{e(name)}" loading="eager" fetchpriority="high" width="600" height="540"></div>
+        page = head(title, meta, url, img, "product", ld_obj) + crumb_html + f"""  <main class="wrap">
+    <div class="fotos">
+      <div class="ph"><img id="foto" src="{e(fotos_p[0])}" alt="{e(name)}" loading="eager" fetchpriority="high" width="600" height="540"></div>
+      {f'<ul class="mini">{mini}</ul>' if mini else ''}
+    </div>
     <div class="info">
       <div class="cat">{cat_html}</div>
       <h1>{e(name)}</h1>
       <div class="cta">
         <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
-        <a class="btn btn-ghost" href="/producto?id={pid}">Ver fotos y videos</a>
+        <a class="btn btn-ghost" href="/producto?id={pid}">{"Ver fotos y videos" if p.get("videos") else "Ver ficha completa"}</a>
       </div>
       <ul class="facts">
         <li>{e(avail_txt)}</li>
@@ -378,6 +575,7 @@ def main():
         <li>Precio y stock por WhatsApp {WA_PRETTY}</li>
       </ul>
       <p class="desc">{desc_html}</p>
+      {guia_html}
     </div>
   </main>
 {related_html}""" + foot(cats)
@@ -396,6 +594,138 @@ def main():
     for fn in os.listdir(os.path.join(ROOT, "categoria")):
         if fn.endswith(".html") and fn[:-5] not in {c["key"] for c in cats}:
             os.remove(os.path.join(ROOT, "categoria", fn))
+
+    def pagina(rel, title, meta, img, og, grafo, cuerpo):
+        write(rel + ".html", head(title, meta, f"{BASE}/{rel}", absoluta(img), og, {"@context": "https://schema.org", "@graph": grafo}) + cuerpo + foot(cats))
+
+    def coleccion(rel, title, meta, about, items):
+        url = f"{BASE}/{rel}"
+        return {"@type": "CollectionPage", "@id": f"{url}#page", "url": url, "name": title, "description": meta, "inLanguage": "es-AR",
+                "isPartOf": {"@id": f"{BASE}/#website"}, "about": about, "provider": ORG_REF,
+                "mainEntity": {"@type": "ItemList", "numberOfItems": len(items), "itemListElement": [
+                    {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/producto/{p['id']}", "name": lindo(p["name"])} for i, p in enumerate(items)]}}
+    unicos = lambda ps: [p for p in ps if p["id"] not in repetido]
+
+    # ------------------------------------------------------------ una página por tipo
+    for k, x in con_pagina.items():
+        txt, items, c = x["txt"], maquinas_primero(unicos(x["items"])), cat_map[x["cat"]]
+        rel = x["url"].strip("/")
+        h1 = txt.get("h1") or x["label"]
+        title = txt.get("title") or cut(f"{x['label']} en Argentina | EBTOOLS", 68)
+        meta = txt.get("meta") or cut(f"{h1}: {len(items)} modelos para comparar. Importador directo, envíos a todo el país. Consultá precio por WhatsApp.", 158)
+        intro = txt.get("intro") or [f"{h1} en EBTOOLS, importador directo. Tenemos {len(items)} modelos y enviamos a todo el país. Consultá precio y stock por WhatsApp."]
+        maq = [p for p in items if not ACCESORIO.match(p["name"].strip())]
+        acc = [p for p in items if ACCESORIO.match(p["name"].strip())]
+        secciones = f'  <section class="section">\n    <ul class="grid">{"".join(card(p) for p in maq or acc)}</ul>\n  </section>\n'
+        if maq and acc:
+            secciones += f'  <section class="section">\n    <h2>Repuestos y accesorios</h2>\n    <ul class="grid">{"".join(card(p) for p in acc)}</ul>\n  </section>\n'
+        faqs = txt.get("faq") or []
+        g = guias.get(txt.get("guia"))
+        hermanos = [y for y in con_pagina.values() if y["cat"] == x["cat"] and y is not x]
+        rubros = [r for r in RUBROS if any(k in b[2] for b in r["bloques"])]
+        miga, miga_ld = migas((c["label"], f"/categoria/{x['cat']}"), (x["nombre"], x["url"]))
+        pagina(rel, title, meta, foto(items[0]), "website",
+               [coleccion(rel, title, meta, h1, items), miga_ld] + ([faq_ld(faqs)] if faqs else []),
+               miga + f"""  <header class="intro">
+    <div class="cat"><a href="/categoria/{x['cat']}">{e(c['label'])}</a></div>
+    <h1>{e(h1)}</h1>
+    {"".join(f"<p>{enlaces(i)}</p>" for i in intro)}
+    {boton_wa(x['nombre'][0].lower() + x['nombre'][1:])}
+  </header>
+{secciones}"""
+               + (f'  <section class="section">\n    <h2>Antes de elegir</h2>\n    {tarjeta_guia(g)}\n  </section>\n' if g else "")
+               + (faq_seccion(faqs) if faqs else "")
+               + (f'  <section class="section">\n    <h2>Más en {e(c["label"])}</h2>\n    <ul class="chips">{"".join(f"""<li><a href="{y["url"]}">{e(y["nombre"])}</a></li>""" for y in hermanos)}</ul>\n  </section>\n' if hermanos else "")
+               + (f'  <section class="section">\n    <h2>Se usa en</h2>\n    <ul class="chips">{"".join(f"""<li><a href="/equipamiento/{r["slug"]}">{e(r["label"])}</a></li>""" for r in rubros)}</ul>\n  </section>\n' if rubros else ""))
+
+    # ------------------------------------------------------------ una página por rubro
+    for r in RUBROS:
+        rel, vistos, bloques = f"equipamiento/{r['slug']}", [], ""
+        for titulo, texto, claves in r["bloques"]:
+            xs = [tipos[k] for k in claves if k in tipos]
+            if not xs:
+                continue
+            cupo, muestra = max(2, 8 // len(xs)), []
+            for x in xs:
+                muestra += [p for p in maquinas_primero(unicos(x["items"])) if p not in vistos and p not in muestra][:cupo]
+            vistos += muestra
+            cuenta = lambda x: f" ({len(unicos(x['items']))})" if len(x["items"]) > 1 else ""
+            chips = "".join(f'<li><a href="{x["url"]}">{e(x["nombre"])}{cuenta(x)}</a></li>' for x in xs)
+            bloques += (f'  <section class="section">\n    <h2>{e(titulo)}</h2>\n    <p class="sub">{enlaces(texto)}</p>\n'
+                        f'    <ul class="grid">{"".join(card(p) for p in muestra)}</ul>\n    <ul class="chips">{chips}</ul>\n  </section>\n')
+        gs = [guias[g] for g in r["guias"] if g in guias]
+        miga, miga_ld = migas(("Equipamiento por rubro", "/equipamiento"), (r["label"], "/" + rel))
+        pagina(rel, r["title"], r["meta"], foto(vistos[0]), "website", [coleccion(rel, r["title"], r["meta"], r["h1"], vistos), miga_ld],
+               miga + f"""  <header class="intro">
+    <div class="cat"><a href="/equipamiento">Equipamiento por rubro</a></div>
+    <h1>{e(r['h1'])}</h1>
+    <p>{enlaces(r['intro'])}</p>
+    {boton_wa("equipamiento para " + r['label'].lower())}
+  </header>
+{bloques}"""
+               + (f'  <section class="section">\n    <h2>Guías para elegir</h2>\n    <ul class="lista">{"".join(f"<li>{tarjeta_guia(g)}</li>" for g in gs)}</ul>\n  </section>\n' if gs else "")
+               + f'  <section class="section">\n    <h2>Otros rubros</h2>\n    <ul class="chips">{"".join(f"""<li><a href="/equipamiento/{o["slug"]}">{e(o["label"])}</a></li>""" for o in RUBROS if o is not r)}</ul>\n  </section>\n')
+
+    # ------------------------------------------------------------ guías
+    for g in GUIAS:
+        rel, xs = f"guias/{g['slug']}", [tipos[k] for k in g["tipos"] if k in tipos]
+        muestra = []
+        for x in xs:
+            muestra += [p for p in maquinas_primero(unicos(x["items"])) if p not in muestra][:max(2, 8 // len(xs))]
+        img = foto(muestra[0])
+        miga, miga_ld = migas(("Guías", "/guias"), (g["h1"], "/" + rel))
+        art = {"@type": "Article", "@id": f"{BASE}/{rel}#article", "headline": cut(g["h1"], 108), "description": g["meta"], "image": [absoluta(img)],
+               "datePublished": g["fecha"], "dateModified": g.get("cambio", g["fecha"]), "inLanguage": "es-AR", "author": SELLER, "publisher": SELLER,
+               "mainEntityOfPage": f"{BASE}/{rel}", "about": [x["nombre"] for x in xs]}
+        otras = [o for o in GUIAS if o is not g]
+        otras = sorted(otras, key=lambda o: not set(o["tipos"]) & set(g["tipos"]))[:4]
+        a, m, d = g.get("cambio", g["fecha"]).split("-")
+        pagina(rel, g["title"], g["meta"], img, "article", [art, miga_ld], miga + f"""  <article class="doc">
+    <h1>{e(g['h1'])}</h1>
+    <p class="fecha">Actualizada el {int(d)}/{int(m)}/{a}</p>
+{enlaces(g['cuerpo']).strip()}
+    <h2>¿Te ayudamos a elegir?</h2>
+    <p>Contanos qué necesitás y te decimos qué modelo te sirve, con precio y stock.</p>
+    {boton_wa(xs[0]['nombre'][0].lower() + xs[0]['nombre'][1:])}
+  </article>
+  <section class="section">
+    <h2>Productos de esta guía</h2>
+    <ul class="grid">{"".join(card(p) for p in muestra)}</ul>
+    <ul class="chips">{"".join(f'<li><a href="{x["url"]}">{e(x["nombre"])}</a></li>' for x in xs)}</ul>
+  </section>
+  <section class="section">
+    <h2>Otras guías</h2>
+    <ul class="lista">{"".join(f"<li>{tarjeta_guia(o)}</li>" for o in otras)}</ul>
+  </section>
+""")
+
+    # ------------------------------------------------------------ índices de guías y rubros
+    miga, miga_ld = migas(("Guías", "/guias"))
+    t_, m_ = "Guías para elegir máquinas y herramientas | EBTOOLS", "Guías cortas para elegir picadora, embutidora, cortadora de fiambre, presostato, pistola de pintar y más, con medidas y datos concretos."
+    pagina("guias", t_, m_, foto(por_id.get(12) or prods[0]), "website", [
+        {"@type": "CollectionPage", "url": f"{BASE}/guias", "name": t_, "description": m_, "inLanguage": "es-AR", "mainEntity": {"@type": "ItemList", "itemListElement": [
+            {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/guias/{g['slug']}", "name": g["h1"]} for i, g in enumerate(GUIAS)]}}, miga_ld],
+        miga + f"""  <header class="intro">
+    <h1>Guías para elegir bien</h1>
+    <p>Respuestas cortas a lo que más se pregunta antes de comprar una máquina o un repuesto: medidas, diferencias entre modelos y cómo cuidarlos.</p>
+  </header>
+  <section class="section">
+    <ul class="lista">{"".join(f"<li>{tarjeta_guia(g)}</li>" for g in GUIAS)}</ul>
+  </section>
+""")
+    miga, miga_ld = migas(("Equipamiento por rubro", "/equipamiento"))
+    t_, m_ = "Equipamiento por rubro: gastronomía, talleres, agro y obra | EBTOOLS", "Equipamiento para carnicerías, hamburgueserías, restaurantes, gomerías, viñedos y obra. Importador directo con envíos a todo el país."
+    pagina("equipamiento", t_, m_, foto(por_id.get(12) or prods[0]), "website", [
+        {"@type": "CollectionPage", "url": f"{BASE}/equipamiento", "name": t_, "description": m_, "inLanguage": "es-AR", "mainEntity": {"@type": "ItemList", "itemListElement": [
+            {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/equipamiento/{r['slug']}", "name": r["h1"]} for i, r in enumerate(RUBROS)]}}, miga_ld],
+        miga + f"""  <header class="intro">
+    <h1>Equipamiento por rubro</h1>
+    <p>Elegí tu actividad y mirá las máquinas y herramientas que se usan, agrupadas por tarea.</p>
+  </header>
+  <section class="section">
+    <ul class="lista">{"".join(f'<li><a class="guia" href="/equipamiento/{r["slug"]}"><b>{e(r["label"])}</b><span>{e(", ".join(tipos[k]["nombre"] for b in r["bloques"] for k in b[2] if k in tipos)[:120].rsplit(",", 1)[0])}.</span></a></li>' for r in RUBROS)}</ul>
+  </section>
+""")
 
     for c in cats:
         key, label = c["key"], c["label"]
@@ -422,19 +752,16 @@ def main():
              "description": meta, "inLanguage": "es-AR", "isPartOf": {"@id": f"{BASE}/#website"},
              "about": label, "provider": ORG_REF,
              "mainEntity": {"@type": "ItemList", "numberOfItems": len(items), "itemListElement": [
-                 {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/producto/{p['id']}", "name": clean(p["name"])}
+                 {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/producto/{p['id']}", "name": lindo(p["name"])}
                  for i, p in enumerate(items)]}},
-            {"@type": "BreadcrumbList", "itemListElement": [
-                {"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{BASE}/"},
-                {"@type": "ListItem", "position": 2, "name": label, "item": url}]},
-            {"@type": "FAQPage", "mainEntity": [
-                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faqs]},
+            migas((label, f"/categoria/{key}"))[1],
+            faq_ld(faqs),
         ]}
 
         # en el celular se ven las que más productos tienen; el resto, con "Ver las N"
         cuantos = lambda s: sum(s["key"] in (p.get("subcats") or []) for p in items)
         grandes = {s["key"] for s in sorted(csubs, key=lambda s: -cuantos(s))[:4 if len(csubs) > 6 else 6]}
-        chips = "".join(f'<li{"" if s["key"] in grandes else CHIP_EXTRA}><a href="#{e(s["key"])}">{e(s["label"])}</a></li>' for s in csubs)
+        chips = "".join(f'<li{"" if s["key"] in grandes else CHIP_EXTRA}><a href="{tipos[s["key"]]["url"]}">{e(s["label"])}</a></li>' for s in csubs)
         if len(csubs) > len(grandes):
             chips += f'<li class="mas"><button type="button" onclick="this.closest(\'ul\').classList.add(\'abierto\')">Ver las {len(csubs)}</button></li>'
         sections = ""
@@ -442,7 +769,7 @@ def main():
         for s in csubs:
             sp = [p for p in items if s["key"] in (p.get("subcats") or [])]
             used.update(p["id"] for p in sp)
-            sections += f'  <section class="section" id="{e(s["key"])}">\n    <h2>{e(s["label"])}</h2>\n    <ul class="grid">{"".join(card(p) for p in sp)}</ul>\n  </section>\n'
+            sections += f'  <section class="section" id="{e(s["key"])}">\n    <h2><a href="{tipos[s["key"]]["url"]}">{e(tipos[s["key"]]["nombre"] if s["key"] in con_pagina else s["label"])}</a></h2>\n    <ul class="grid">{"".join(card(p) for p in sp)}</ul>\n  </section>\n'
         rest = [p for p in items if p["id"] not in used]
         if rest:
             sections += f'  <section class="section">\n    <h2>{"Otros productos" if csubs else "Productos"}</h2>\n    <ul class="grid">{"".join(card(p) for p in rest)}</ul>\n  </section>\n'
@@ -450,9 +777,10 @@ def main():
         others = [o for o in cats if o["key"] != key]
         other_html = "".join(f'<li><a href="/categoria/{e(o["key"])}">{e(o["label"])}</a></li>' for o in others)
         msg = f"¡Hola, EBTOOLS! Vengo desde su sitio web y quiero consultar sobre sus productos de {label}. ¿Me podrían dar información sobre precios y stock? ¡Gracias!"
-        img = items[0]["img"] or f"{BASE}/assets/logo.png"
+        guias_c = [g for g in GUIAS if any(tipos.get(k, {}).get("cat") == key for k in g["tipos"][:1])]
+        guias_html = f'  <section class="section">\n    <h2>Guías para elegir</h2>\n    <ul class="lista">{"".join(f"<li>{tarjeta_guia(g)}</li>" for g in guias_c)}</ul>\n  </section>\n' if guias_c else ""
 
-        page = head(title, meta, url, img, "website", ld_obj) + f"""  <div class="crumb"><a href="/">Inicio</a> &rsaquo; {e(label)}</div>
+        page = head(title, meta, url, absoluta(foto(items[0])), "website", ld_obj) + f"""  <div class="crumb"><a href="/">Inicio</a> &rsaquo; {e(label)}</div>
   <header class="intro">
     <div class="cat">Categoría &middot; {len(items)} productos</div>
     <h1>{e(label)}</h1>
@@ -463,7 +791,7 @@ def main():
       <a class="btn btn-ghost" href="{ML}" target="_blank" rel="noopener">Ver en MercadoLibre</a>
     </div>
   </header>
-{sections}  <section class="section faq">
+{sections}{guias_html}  <section class="section faq">
     <h2>Preguntas frecuentes</h2>
     <p>{e(intro2)}</p>
     {faq_html}
@@ -478,9 +806,22 @@ def main():
     # ------------------------------------------------------------ sitemap
     urls = [(f"{BASE}/", "weekly", "1.0")]
     urls += [(f"{BASE}/categoria/{c['key']}", "weekly", "0.9") for c in cats]
+    urls += [(BASE + x["url"], "weekly", "0.9") for x in con_pagina.values()]
+    urls += [(f"{BASE}/equipamiento", "weekly", "0.8"), (f"{BASE}/guias", "weekly", "0.8")]
+    urls += [(f"{BASE}/equipamiento/{r['slug']}", "weekly", "0.8") for r in RUBROS]
+    urls += [(f"{BASE}/guias/{g['slug']}", "monthly", "0.7") for g in GUIAS]
     urls += [(f"{BASE}/{pg}", "monthly", "0.5") for pg in ("preguntas-frecuentes", "privacidad", "terminos")]
-    urls += [(f"{BASE}/producto/{p['id']}", "monthly", "0.8") for p in sorted(prods, key=lambda x: x["id"])]
-    sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    urls += [(f"{BASE}/producto/{p['id']}", "monthly", "0.8") for p in sorted(unicos(prods), key=lambda x: x["id"])]
+    con_foto = {f"{BASE}/producto/{p['id']}": [absoluta(foto(p, n)) for n in range(len(fuentes(p))) if (p["id"], n, "g") in FOTOS] for p in prods}
+    sm = ['<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
+
+    # páginas generadas que ya no corresponden (se borró el tipo, el rubro o la guía)
+    for carpeta in ["equipamiento", "guias"] + ["categoria/" + d for d in os.listdir(os.path.join(ROOT, "categoria")) if "." not in d]:
+        for fn in os.listdir(os.path.join(ROOT, carpeta)):
+            if fn.endswith(".html") and f"{carpeta}/{fn}" not in HECHOS:
+                os.remove(os.path.join(ROOT, carpeta, fn))
+                removed += 1
     # la fecha de cada página cambia solo cuando cambió la página
     antes = dict(re.findall(r"<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>", leer("sitemap.xml")))
 
@@ -488,7 +829,7 @@ def main():
         rel = u[len(BASE):].strip("/")
         cambio = bool(CAMBIOS) if not rel else rel + ".html" in CAMBIOS
         return TODAY if cambio else antes.get(u, TODAY)
-    sm += [f"  <url><loc>{u}</loc><lastmod>{fecha(u)}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority></url>" for u, f, pr in urls]
+    sm += [f"  <url><loc>{u}</loc><lastmod>{fecha(u)}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority>{''.join(f'<image:image><image:loc>{i}</image:loc></image:image>' for i in con_foto.get(u, []))}</url>" for u, f, pr in urls]
     sm.append("</urlset>")
     write("sitemap.xml", "\n".join(sm) + "\n")
 
@@ -498,7 +839,7 @@ def main():
         "",
         "> EBTOOLS es un importador y distribuidor directo de herramientas y equipamiento industrial en Argentina, "
         "con envíos a todo el país. En MercadoLibre vende como \"El Bahiense\" (elbahiense). Vende herramientas neumáticas, "
-        "máquinas para gastronomía y carnicerías, herramientas para construcción y agro, repuestos de compresor, grampas, clavos y clips. "
+        "máquinas para gastronomía y carnicerías, herramientas para construcción y agro, repuestos de compresor y clips. "
         "Los precios y el stock se consultan por WhatsApp.",
         "",
         "## Datos clave",
@@ -519,13 +860,19 @@ def main():
     ]
     for c in cats:
         L.append(f"- [{c['label']}]({BASE}/categoria/{c['key']}): {CAT_COPY.get(c['key'], c['label'])} ({len(by_cat[c['key']])} productos)")
+    L += ["", "## Tipos de producto", ""]
+    L += [f"- [{x['nombre']}]({BASE}{x['url']}): {x['txt'].get('meta') or x['label']}" for x in con_pagina.values()]
+    L += ["", "## Equipamiento por rubro", ""]
+    L += [f"- [{r['h1']}]({BASE}/equipamiento/{r['slug']}): {r['meta']}" for r in RUBROS]
+    L += ["", "## Guías", ""]
+    L += [f"- [{g['h1']}]({BASE}/guias/{g['slug']}): {re.sub('<[^>]+>', '', enlaces(re.search(r'<p class=.resumen.>(.*?)</p>', g['cuerpo'], re.S)[1]))}" for g in GUIAS]
     L += ["", "## Productos", ""]
     for c in cats:
         L.append(f"### {c['label']}")
         L.append("")
-        for p in by_cat[c["key"]]:
+        for p in unicos(by_cat[c["key"]]):
             s = clean(p.get("short")) or cut(p.get("descr"), 110)
-            L.append(f"- [{clean(p['name'])}]({BASE}/producto/{p['id']})" + (f": {s}" if s else ""))
+            L.append(f"- [{lindo(p['name'])}]({BASE}/producto/{p['id']})" + (f": {s}" if s else ""))
         L.append("")
     L += [
         "## Otras páginas",
@@ -550,8 +897,17 @@ def main():
     block = ("<!-- CATS:START (generado por scripts/prerender.py) -->\n"
              '  <nav class="footer-cats" aria-label="Categorías">\n'
              + "".join(f'    <a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>\n' for c in cats)
+             + '    <a href="/equipamiento">Equipamiento por rubro</a>\n    <a href="/guias">Guías</a>\n'
              + "  </nav>\n  <!-- CATS:END -->")
     new_idx = re.sub(r"<!-- CATS:START.*?<!-- CATS:END -->", block, idx, flags=re.S)
+
+    # ------------------------------------------------------------ rubros y guías en la home
+    rub = ("<!-- RUBROS:START (generado por scripts/prerender.py) -->\n"
+           '  <ul class="rubros">\n' + "".join(f'    <li><a href="/equipamiento/{r["slug"]}">{e(r["label"])}</a></li>\n' for r in RUBROS) + "  </ul>\n"
+           '  <h3 class="rubros-sub">Guías para elegir</h3>\n  <ul class="rubros-guias">\n'
+           + "".join(f'    <li><a href="/guias/{g["slug"]}">{e(g["h1"])}</a></li>\n' for g in GUIAS[:3] + GUIAS[5:6] + GUIAS[8:10])
+           + '  </ul>\n  <a class="btn-outline" href="/guias">Ver todas las guías</a>\n  <!-- RUBROS:END -->')
+    new_idx = re.sub(r"<!-- RUBROS:START.*?<!-- RUBROS:END -->", lambda m: rub, new_idx, flags=re.S)
 
     # ------------------------------------------------------------ hero de la home
     keys = [k for k in HERO_CATS if by_cat.get(k)]
@@ -565,12 +921,12 @@ def main():
         forced = [p for p in by_cat[k] if p["id"] == HERO_IMG.get(k) and p.get("img")]
         img, pick = (forced[0]["img"], forced[0]) if forced else hero_img(by_cat[k])
         n = len(by_cat[k])
-        src = render_img(img, 360)
-        srcset = f' srcset="{e(src)} 1x, {e(render_img(img, 720))} 2x"' if src != img else ""
+        src, grande = (foto(pick, 0, "c"), foto(pick)) if img == pick.get("img") else (render_img(img, 360), render_img(img, 720))
+        srcset = f' srcset="{e(src)} 1x, {e(grande)} 2x"' if src != img else ""
         prio = ' fetchpriority="high"' if i == 0 else ""
         tiles.append(
             f'    <a class="hero-cat" href="/categoria/{e(k)}">\n'
-            f'      <span class="hero-cat-img"><img src="{e(src)}"{srcset} alt="{e(clean(pick["name"]))}" width="360" height="360" loading="eager" decoding="async"{prio}></span>\n'
+            f'      <span class="hero-cat-img"><img src="{e(src)}"{srcset} alt="{e(lindo(pick["name"]))}" width="360" height="360" loading="eager" decoding="async"{prio}></span>\n'
             f'      <span class="hero-cat-txt"><strong>{e(cat_map[k]["label"])}</strong><span>{n} producto{"s" if n != 1 else ""}</span></span>\n'
             f'    </a>\n')
     hero_block = ("<!-- HERO_CATS:START (generado por scripts/prerender.py) -->\n"

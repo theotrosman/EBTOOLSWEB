@@ -98,9 +98,9 @@ function renderProduct() {
 function applyProductSEO(product) {
   // Canonical apunta a la página estática pre-renderizada (crawleable sin JS),
   // así se consolidan las señales SEO en una sola URL por producto.
-  const url = `https://ebtools.com.ar/producto/${product.id}`;
+  const url = `https://www.ebtools.com.ar/producto/${product.id}`;
   const desc = (product.short || product.desc || '').slice(0, 200);
-  const img = product.img || 'https://ebtools.com.ar/assets/logo.png';
+  const img = product.img || 'https://www.ebtools.com.ar/assets/logo.png';
   const title = `${product.name} — EBTOOLS`;
 
   const setAttr = (id, attr, val) => { const el = document.getElementById(id); if (el) el.setAttribute(attr, val); };
@@ -133,8 +133,8 @@ function applyProductSEO(product) {
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Inicio', item: 'https://ebtools.com.ar/' },
-          { '@type': 'ListItem', position: 2, name: 'Productos', item: 'https://ebtools.com.ar/#productos' },
+          { '@type': 'ListItem', position: 1, name: 'Inicio', item: 'https://www.ebtools.com.ar/' },
+          { '@type': 'ListItem', position: 2, name: 'Productos', item: 'https://www.ebtools.com.ar/#productos' },
           { '@type': 'ListItem', position: 3, name: (typeof getCatLabel === 'function' ? getCatLabel(primaryCat(product)) : ''), item: url },
           { '@type': 'ListItem', position: 4, name: product.name, item: url }
         ]

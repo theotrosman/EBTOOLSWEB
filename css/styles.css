@@ -1572,3 +1572,13 @@ footer { background: #16181c; }
 }
 @media (max-width: 480px) { .why-grid { grid-template-columns: minmax(0, 1fr); } .solo-pc { display: none; } }
 @media (prefers-reduced-motion: reduce) { .product-card { animation: none; } }
+
+/* ===== RUBROS Y GUÍAS ===== */
+.rubros-section { padding: 72px 5%; background: #fff; }
+.rubros { list-style: none; margin: 26px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.rubros a { display: flex; align-items: center; min-height: 60px; padding: 0 18px; border-radius: 14px; background: #f6f6f6; color: var(--black); font-weight: 700; line-height: 1.3; text-decoration: none; transition: background .15s; }
+.rubros a:hover { background: #ffeedd; }
+.rubros-sub { margin: 36px 0 12px; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+.rubros-guias { list-style: none; margin: 0 0 24px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 28px; }
+.rubros-guias a { display: block; padding: 9px 0; color: #b4510a; font-weight: 600; text-underline-offset: 3px; }
+@media (max-width: 640px) { .rubros-section { padding: 48px 5%; } .rubros { grid-template-columns: 1fr 1fr; gap: 8px; } .rubros a { padding: 10px 14px; font-size: .92rem; } .rubros-guias { grid-template-columns: 1fr; } }
