@@ -97,13 +97,13 @@ class Navegador(unittest.TestCase):
     # ---------- la web ----------
     def test_inicio_buscar_y_filtrar(self):
         p = self.abrir(espera=".product-card")
-        self.assertEqual(p.locator(".product-card").count(), 2)
+        expect(p.locator(".product-card")).to_have_count(2)  # las escritas en la página se cambian por las de la base
         p.fill("#search-input", "picadora")
         expect(p.locator(".product-card")).to_have_count(1)
         p.fill("#search-input", "")
         expect(p.locator(".product-card")).to_have_count(2)
         p.click(".filter-pill[data-cat=agro]")
-        self.assertEqual(p.locator(".product-card .product-name").all_inner_texts(), ["Tijera de poda"])
+        expect(p.locator(".product-card .product-name")).to_have_text(["Tijera de poda"])
         self.sin_fallas()
 
     def test_ficha(self):

@@ -10,7 +10,7 @@ PALABRAS = {
     "automatico": "Automático", "trifasico": "Trifásico", "manometro": "Manómetro", "metalico": "Metálico",
     "plastico": "Plástico", "plastica": "Plástica", "succion": "Succión", "dosificacion": "Dosificación",
     "carniceria": "Carnicería", "gomeria": "Gomería", "matriceria": "Matricería", "citricos": "Cítricos",
-    "camara": "Cámara", "pertiga": "Pértiga", "recoleccion": "Recolección",
+    "camara": "Cámara", "pertiga": "Pértiga", "pertigas": "Pértigas", "recoleccion": "Recolección",
     "vias": "Vías", "deposito": "Depósito", "baston": "Bastón",
     "hvlp": "HVLP", "tpu": "TPU", "pvc": "PVC", "ebtools": "EBTOOLS", "inox": "Inoxidable",
     "incluid": "Incluido", "univers": "Universal", "flex": "Flexible", "enc": "Encastre", "p": "para", "c": "con",
@@ -50,6 +50,11 @@ def lindo(nombre):
         return w
     n = re.sub(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]+", palabra, n)
     return re.sub(r"\s+", " ", n).strip(" ,.-–")
+
+
+def tildes(texto):
+    """Solo repone las tildes que faltan ("Sierras Electricas"); el resto queda como vino."""
+    return re.sub(r"[A-Za-z]{5,}", lambda m: PALABRAS.get(m[0].lower(), m[0]) if m[0][0].isupper() else m[0], str(texto or ""))
 
 
 def slug(s):

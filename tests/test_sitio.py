@@ -96,9 +96,13 @@ class Paginas(unittest.TestCase):
         vistas = {}
         for pag, t in PAGINAS.items():
             for archivo, v in re.findall(r'(?:src|href)="/?((?:js|css)/[\w-]+\.(?:js|css))\?v=(\d+)"', t):
-                if archivo != "js/config.js":
-                    vistas.setdefault(archivo, {}).setdefault(v, pag)
+                vistas.setdefault(archivo, {}).setdefault(v, pag)
         self.assertEqual({k: v for k, v in vistas.items() if len(v) > 1}, {})
+
+    def test_todos_llevan_version(self):
+        """El navegador los guarda un día: sin ?v= un cambio tarda en verse."""
+        for pag, t in PAGINAS.items():
+            self.assertEqual(re.findall(r'(?:src|href)="/?((?:js|css)/[\w-]+\.(?:js|css))"', t), [], pag)
 
     def test_mapa_del_sitio(self):
         mapa = re.findall(r"<loc>([^<]+)</loc>", (RAIZ / "sitemap.xml").read_text(encoding="utf-8"))
