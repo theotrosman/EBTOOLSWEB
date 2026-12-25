@@ -122,11 +122,14 @@ class Repo(unittest.TestCase):
             for nombre, r in self.CLAVES.items():
                 self.assertIsNone(re.search(r, t), f"{nombre} en {f}")
 
-    def test_la_base_nueva_arranca_cerrada(self):
+    def test_permisos_de_la_base(self):
         t = re.sub(r"--.*", "", (RAIZ / "db/schema.sql").read_text(encoding="utf-8"))
-        for tabla in re.findall(r"create table if not exists (\w+)", t):
-            self.assertRegex(t, rf"alter table {tabla}\s+enable row level security")
-        self.assertNotRegex(t, r"(?i)for (?:all|insert|update|delete)\b")
+        cerradas = set(re.findall(r"'(\w+)'", re.search(r"foreach t in array array\[([^\]]*'admins'[^\]]*)\]", t)[1]))
+        self.assertEqual(set(re.findall(r"create table if not exists (\w+)", t)), cerradas, "toda tabla nueva tiene que quedar cerrada")
+        for regla in re.findall(r"create policy (.*?);", t.replace("'')", ")"), re.S):
+            if re.search(r"for (?:all|insert|update|delete)\b", regla) and "analytics public insert" not in regla:
+                self.assertIn("is_admin()", regla)
+            self.assertNotRegex(regla, r"on pr_|on %I.*pr_")
 
 
 class Nombres(unittest.TestCase):

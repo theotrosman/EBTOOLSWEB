@@ -15,7 +15,7 @@ from tests import RAIZ
 
 try:
     from axe_playwright_python.sync_playwright import Axe
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 except ImportError:
     if os.environ.get("CI"):
         raise
@@ -49,6 +49,8 @@ TRAMPA = {"categories": [{"key": "gastronomia", "label": MALO, "sort": 1, "icon"
 
 
 class Navegador(unittest.TestCase):
+    maxDiff = None
+
     @classmethod
     def setUpClass(cls):
         cls.servidor = subprocess.Popen([sys.executable, str(RAIZ / "scripts/dev_server.py")], env={**os.environ, "PORT": PUERTO}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -97,9 +99,9 @@ class Navegador(unittest.TestCase):
         p = self.abrir(espera=".product-card")
         self.assertEqual(p.locator(".product-card").count(), 2)
         p.fill("#search-input", "picadora")
-        p.wait_for_function("document.querySelectorAll('.product-card').length === 1")
+        expect(p.locator(".product-card")).to_have_count(1)
         p.fill("#search-input", "")
-        p.wait_for_function("document.querySelectorAll('.product-card').length === 2")
+        expect(p.locator(".product-card")).to_have_count(2)
         p.click(".filter-pill[data-cat=agro]")
         self.assertEqual(p.locator(".product-card .product-name").all_inner_texts(), ["Tijera de poda"])
         self.sin_fallas()
@@ -158,12 +160,12 @@ class Navegador(unittest.TestCase):
                     p = self.abrir(ruta, ancho=ancho, espera=espera)
                     p.wait_for_timeout(900)  # que terminen las apariciones: a media transparencia el contraste da mal
                     r = Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response
-                    self.assertEqual([f"{v['id']}: {n['target'][0]} {(n['any'] or [{}])[0].get('message', '')[:150]}" for v in r["violations"] for n in v["nodes"][:4]], [])
+                    self.assertEqual([f"{v['id']}: {n['target'][0]} {(n['any'] or [{}])[0].get('message', '')[:150]}" for v in r["violations"] for n in v["nodes"][:12]], [])
 
     # ---------- el panel ----------
     def panel(self):
         p = self.abrir("/panel")
-        p.wait_for_function("typeof collectProduct === 'function' && !!sb")
+        p.wait_for_load_state("load")
         p.evaluate("d => { state.cats = d.categories; state.subcats = d.subcategories; state.products = d.products; }", BUENO)
         return p
 

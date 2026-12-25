@@ -1978,7 +1978,7 @@ async function deleteSearchTerm(norm) {
 
   const { error } = await sb.from('analytics_events').delete().in('id', ids);
   if (error) {
-    toast('No se pudo borrar. Falta el permiso en Supabase (ver db/migrations/2026-12-03-seguridad.sql).', true);
+    toast('No se pudo borrar. Falta el permiso en Supabase (ver db/schema.sql).', true);
     return;
   }
   toast(`Búsqueda “${norm}” borrada (${ids.length} evento${ids.length === 1 ? '' : 's'}).`);

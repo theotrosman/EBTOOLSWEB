@@ -1,6 +1,6 @@
 /* ===== EBTOOLS — DATOS SEGUROS =====
    Un solo lugar decide qué textos, links e íconos se aceptan. Lo usan la web (al leer la base) y el panel (al guardar).
-   La base repite estas reglas en db/migrations/2026-12-25-datos-validos.sql: si cambian acá, cambian allá. */
+   La base repite estas reglas en db/schema.sql (DATOS VÁLIDOS): si cambian acá, cambian allá. */
 const Seguro = (() => {
   const SVG = 'http://www.w3.org/2000/svg';
   const FORMAS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);

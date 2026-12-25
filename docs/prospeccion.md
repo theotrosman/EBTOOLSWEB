@@ -14,7 +14,7 @@ herramienta no está en los archivos públicos del sitio: se descarga recién co
 | Teclado del PIN (único archivo público) | `js/prospector-gate.js` + estilos en `css/panel.css` |
 | API (Python, sin dependencias, Vercel) | `api/prospector.py` → `api/_lib/*.py` |
 | Interfaz (se entrega solo con PIN) | `api/_lib/ui/prospector.js` / `.css` |
-| Tablas en Supabase | `db/migrations/2026-12-21-prospector.sql` |
+| Tablas en Supabase | `db/schema.sql` |
 | Recolección automática cada 2 h | `.github/workflows/prospector.yml` |
 | Clicks de los mails en la web | `js/analytics.js` (links con `?m=empresa`) + pestaña **📧 Mail** |
 
@@ -23,7 +23,7 @@ misma base. No hay copias.
 
 ## Puesta en marcha (una sola vez)
 
-1. **Supabase** → SQL Editor → pegar y correr `db/migrations/2026-12-21-prospector.sql`.
+1. **Supabase** → SQL Editor → pegar y correr `db/schema.sql`.
 2. **Vercel** → Project → Settings → Environment Variables:
 
    | Variable | Para qué |

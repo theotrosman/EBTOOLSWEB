@@ -73,7 +73,8 @@ Panel de administración con login, pensado para que cualquier persona del equip
 | `producto/` `categoria/` `equipamiento/` `guias/` `fotos/` | Páginas y fotos que **genera** `scripts/prerender.py`. No se editan a mano |
 | `js/` `css/` | Código y estilos. `js/seguro.js` revisa todo lo que entra o sale de la base |
 | `api/` | Prospección, detrás del PIN del panel. Ver [docs/prospeccion.md](docs/prospeccion.md) |
-| `db/` | `schema.sql` arma una base nueva; cada cambio va en un archivo de `migrations/` |
+| `db/` | `schema.sql` es la base completa: tablas, reglas y permisos |
+| `tests/` | Pruebas del sitio, la API y el panel. Corren solas en cada cambio; en tu compu, `python3 -m unittest discover tests` |
 | `scripts/` | Generar las páginas, avisar a los buscadores y el servidor local |
 
 Para verlo en tu compu: `python3 scripts/dev_server.py` y abrir `http://localhost:8787`.

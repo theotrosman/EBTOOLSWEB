@@ -418,6 +418,419 @@ GUIAS = [
 <p>Pasale alcohol al 70 % entre planta y planta para no llevar enfermedades. Al terminar, limpiá la savia, secala y poné una gota de aceite en el eje. En los cortes grandes se puede aplicar [[p:145|pasta cicatrizante]].</p>
 """,
     },
+    {
+        "slug": "cuanto-aire-necesita-cada-herramienta-neumatica",
+        "h1": "Cuánto aire necesita cada herramienta neumática",
+        "title": "Qué compresor necesita cada herramienta neumática | EBTOOLS",
+        "meta": "Tabla con el consumo y la presión de llaves de impacto, amoladoras, lijadoras, pistolas y más, y cómo saber si tu compresor alcanza.",
+        "corto": "Tabla de consumo y presión, y cómo saber si tu compresor alcanza.",
+        "fecha": "2026-12-25", "tipos": ["llaves-pistola-de-impacto", "amoladoras", "pistolas-para-pintar", "kit-aire-comprimido"],
+        "cuerpo": """
+<p class="resumen">Mirá dos datos: los litros por minuto que consume la herramienta y los que entrega tu compresor. El compresor tiene que entregar más de lo que la herramienta gasta, con un margen de alrededor del 30 %. El tamaño del tanque ayuda en trabajos cortos, pero no fabrica aire.</p>
+<h2>Consumo de cada herramienta</h2>
+<p>Son los datos de los modelos que vendemos. 1 CFM equivale a unos 28 litros por minuto.</p>
+<div class="tabla"><table><thead><tr><th>Herramienta</th><th>Consumo</th><th>Presión</th><th>Uso</th></tr></thead><tbody>
+<tr><td>[[p:30|Lijadora roto orbital]]</td><td>4 CFM (113 l/min)</td><td>90 PSI</td><td>Continuo</td></tr>
+<tr><td>[[p:25|Amoladora recta]]</td><td>4 CFM (113 l/min)</td><td>90 PSI</td><td>Continuo</td></tr>
+<tr><td>[[p:116|Engrasadora]]</td><td>150 l/min</td><td>30 a 150 PSI</td><td>Por golpes</td></tr>
+<tr><td>[[p:132|Cizalla cortachapa]]</td><td>6 CFM (170 l/min)</td><td>90 PSI</td><td>Continuo</td></tr>
+<tr><td>[[p:127|Pistola HVLP]]</td><td>119 a 201 l/min</td><td>29 a 51 PSI</td><td>Continuo</td></tr>
+<tr><td>[[p:124|Pistola arenadora]]</td><td>7 CFM (198 l/min)</td><td>90 PSI</td><td>Continuo</td></tr>
+<tr><td>[[p:131|Llave de impacto de gomería]]</td><td>8 CFM (227 l/min)</td><td>90 PSI</td><td>Por golpes</td></tr>
+<tr><td>[[p:34|Pistola con tolva]]</td><td>240 l/min</td><td>50 a 70 PSI</td><td>Continuo</td></tr>
+<tr><td>[[p:29|Llave de impacto para camión]]</td><td>14 CFM (396 l/min)</td><td>90 a 115 PSI</td><td>Por golpes</td></tr>
+<tr><td>[[p:28|Amoladora de corte de 3"]]</td><td>16 CFM (453 l/min)</td><td>90 PSI</td><td>Continuo</td></tr>
+</tbody></table></div>
+<h2>Uso continuo o por golpes</h2>
+<p>Una llave de impacto trabaja unos segundos y descansa. Ahí el tanque alcanza a recuperar presión. Una amoladora o una lijadora gastan todo el tiempo: si el compresor entrega menos de lo que piden, la presión cae y la herramienta pierde fuerza, por más grande que sea el tanque.</p>
+<h2>Cuidado con el dato del compresor</h2>
+<p>Muchos compresores publican el aire <b>aspirado</b>, que es mayor que el que de verdad sale por la manguera. Buscá el caudal <b>entregado</b> o efectivo. Si solo figura el aspirado, contá con bastante menos.</p>
+<h2>Si la herramienta no rinde</h2>
+<ul>
+<li><b>Medí la presión con la herramienta funcionando</b>, no en reposo. Si baja mucho, falta caudal.</li>
+<li><b>Revisá la manguera.</b> Una muy fina o muy larga frena el aire. Lo explicamos en [[g:que-manguera-y-acople-lleva-mi-compresor|qué manguera y acople lleva tu compresor]].</li>
+<li><b>Buscá pérdidas</b> con agua y jabón en los acoples.</li>
+<li><b>Lubricala.</b> En [[g:como-lubricar-herramientas-neumaticas|esta guía]] contamos cómo y cada cuánto.</li>
+</ul>
+""",
+    },
+    {
+        "slug": "que-manguera-y-acople-lleva-mi-compresor",
+        "h1": "Qué manguera y acople lleva tu compresor",
+        "title": "Qué manguera y acople lleva mi compresor de aire | EBTOOLS",
+        "meta": "Acople tipo americano, roscas de 1/4, manguera espiralada o recta y qué diámetro interior usar para que la herramienta no pierda fuerza.",
+        "corto": "Tipo americano, roscas de 1/4 y qué diámetro usar.",
+        "fecha": "2026-12-25", "tipos": ["acoples", "mangueras"],
+        "cuerpo": """
+<p class="resumen">En la Argentina lo más común es el acople rápido tipo americano con rosca de 1/4". Para sopletear, inflar o retocar alcanza con una manguera de 5 mm de diámetro interior. Para llaves de impacto, amoladoras y martillos conviene una de 8 a 10 mm, porque una más fina frena el aire.</p>
+<h2>Cómo reconocer el acople</h2>
+<p>El acople rápido tiene dos partes. La hembra lleva el anillo que se corre y va del lado del compresor, porque cierra el paso cuando desconectás. El macho es la punta y va en cada herramienta. Hay varios sistemas que se parecen pero no encajan entre sí, así que no mezcles tipos: si el macho entra flojo o pierde, son de sistemas distintos.</p>
+<h2>Rosca macho o rosca hembra</h2>
+<p>Además de ser macho o hembra como acople, cada pieza tiene una rosca del otro lado. Fijate cómo termina la herramienta:</p>
+<ul>
+<li>Si la herramienta tiene la rosca por dentro, necesitás un acople con <b>rosca macho</b>.</li>
+<li>Si la rosca sobresale, necesitás uno con <b>rosca hembra</b>.</li>
+</ul>
+<p>El [[p:39|kit de acoples de 1/4"]] trae de los dos tipos. En todas las roscas poné cinta de teflón, en el sentido en que se enrosca, sin tapar el agujero.</p>
+<h2>Espiralada o recta</h2>
+<p>La espiralada se recoge sola y no queda en el piso: es cómoda en un banco de trabajo. La recta tiene menos resistencia al paso del aire y va mejor para distancias largas y herramientas que gastan mucho.</p>
+<div class="tabla"><table><thead><tr><th>Trabajo</th><th>Manguera</th></tr></thead><tbody>
+<tr><td>Inflar, sopletear, retocar pintura</td><td>[[s:mangueras|Espiralada]] de 5 mm interior</td></tr>
+<tr><td>Llave de impacto, martillo, amoladora</td><td>Recta de 8 a 10 mm interior</td></tr>
+<tr><td>Revocadora</td><td>[[p:51|Reforzada de 10 x 16 mm]] con terminales de 1/2"</td></tr>
+</tbody></table></div>
+<h2>Varias herramientas a la vez</h2>
+<p>Un [[p:107|bifurcador]] convierte una salida en tres. Sirve para tener todo conectado, pero el aire es el mismo: para usar dos herramientas juntas, el compresor tiene que cubrir la suma de los consumos.</p>
+<h2>Antes de desconectar</h2>
+<p>Cortá el aire, descargá la presión apretando el gatillo y recién ahí soltá el acople. Con presión, la manguera puede pegar un latigazo.</p>
+""",
+    },
+    {
+        "slug": "como-lubricar-herramientas-neumaticas",
+        "h1": "Cómo lubricar herramientas neumáticas y cada cuánto",
+        "title": "Cómo lubricar herramientas neumáticas y cada cuánto | EBTOOLS",
+        "meta": "Cuántas gotas de aceite poner, cuándo conviene un lubricador de línea, en qué orden van filtro, regulador y lubricador, y qué no se lubrica.",
+        "corto": "Unas gotas antes de usarla, o un lubricador en la línea.",
+        "fecha": "2026-12-25", "tipos": ["filtros", "llaves-pistola-de-impacto", "amoladoras"],
+        "cuerpo": """
+<p class="resumen">Poné unas gotas de aceite para herramientas neumáticas en la entrada de aire antes de empezar a trabajar, y otra vez si la usás varias horas. Si la herramienta trabaja todo el día, conviene un lubricador en la línea, que lo hace solo.</p>
+<h2>Por qué hace falta</h2>
+<p>Adentro de una llave o una amoladora hay un motor con paletas que giran a miles de vueltas. El aire comprimido trae humedad, y sin aceite esas piezas se oxidan y se gastan. Una herramienta seca pierde fuerza de a poco, y muchas veces se la cambia cuando solo le faltaba aceite.</p>
+<h2>A mano, paso a paso</h2>
+<ol>
+<li>Cortá el aire y desconectá la manguera.</li>
+<li>Poné de 3 a 5 gotas en la entrada de aire.</li>
+<li>Conectá y hacela funcionar unos segundos, sin carga, para que el aceite se reparta.</li>
+<li>Va a salir algo de aceite por el escape. Apuntalo hacia un trapo.</li>
+</ol>
+<p>Usá aceite liviano para herramientas neumáticas. El de motor es más espeso, tiene aditivos y puede pegotear las paletas.</p>
+<h2>Con lubricador de línea</h2>
+<p>El [[p:38|mini lubricador]] suma aceite en neblina al aire. Tiene un depósito de 30 ml y un tornillo para regular la dosis. Si el escape larga una niebla visible, está dando de más.</p>
+<h2>En qué orden se arma</h2>
+<p>Desde el compresor hacia la herramienta: primero el <b>filtro</b>, después el <b>regulador</b> y al final el <b>lubricador</b>. Así el aire llega seco, a la presión justa y recién ahí toma aceite. Hay [[p:130|unidades]] que traen las funciones juntas.</p>
+<h2>Qué no se lubrica</h2>
+<ul>
+<li><b>Las pistolas de pintar.</b> El aceite en el aire deja cráteres en la pintura. Usá una manguera aparte, que nunca haya pasado por un lubricador.</li>
+<li><b>Las pistolas para inflar y sopletear</b>, porque el aceite termina en lo que estás limpiando.</li>
+</ul>
+<p>En una engrasadora lo que se lubrica es el cabezal, no la grasa. Seguí el manual.</p>
+""",
+    },
+    {
+        "slug": "que-clip-lleva-cada-abrochadora",
+        "h1": "Qué clip lleva cada abrochadora, clipeadora y atadora",
+        "title": "Qué clip lleva cada abrochadora o clipeadora | EBTOOLS",
+        "meta": "Tabla para saber qué clip comprar según tu pinza, abrochadora neumática, clipeadora de embutidos o atadora de plantas, con medidas y cantidades.",
+        "corto": "Tabla para no equivocarse de clip.",
+        "fecha": "2026-12-25", "tipos": ["abrochadoras", "abrochadoras-neumaticas", "clipeadoras", "atado-injerto"],
+        "cuerpo": """
+<p class="resumen">Cada herramienta usa un solo tipo de clip. Uno parecido puede entrar en el cargador y trabarse o cerrar mal. Buscá tu herramienta en la tabla y, si no estás seguro, mandanos una foto del clip por WhatsApp.</p>
+<h2>Tabla de clips</h2>
+<div class="tabla"><table><thead><tr><th>Herramienta</th><th>Clip</th><th>Cierre o medida</th><th>Caja</th></tr></thead><tbody>
+<tr><td>[[p:1|Pinza para paneles de telgopor y malla]]</td><td>[[p:154|Para paneles y jaulas]]</td><td>4,7 mm</td><td>1.000</td></tr>
+<tr><td>[[p:4|Abrochadora neumática para paneles]]</td><td>[[p:159|HR23]]</td><td>4,7 mm</td><td>10.000</td></tr>
+<tr><td>[[p:137|Pinza para cercos y alambrados]]</td><td>[[p:160|Tipo C, en tiras de 50]]</td><td>8 mm</td><td>2.500</td></tr>
+<tr><td>Engrampadora A-20 para jaulas y concertinas</td><td>[[p:155|A-20]]</td><td>7 mm interior</td><td>1.000</td></tr>
+<tr><td>[[p:139|Abrochadora de gaviones]]</td><td>Clip de alambre de 3 mm, en tiras de 50</td><td>13 mm interior</td><td>1.600</td></tr>
+<tr><td>[[p:6|Pinza A-16 para tripa]]</td><td>[[p:61|A-16]]</td><td>4,7 mm</td><td>Consultar</td></tr>
+<tr><td>[[p:5|Clipeadora de embutidos]]</td><td>[[p:57|C506]]</td><td>Patitas de 11,5 mm</td><td>4.400</td></tr>
+<tr><td>[[p:14|Clipeadora de bolsas y redes]]</td><td>[[p:161|Para bolsas y redes]]</td><td>11 x 7 x 1,5 mm</td><td>2.000</td></tr>
+<tr><td>[[p:16|Atadora de vides y tomates]]</td><td>[[p:143|Para atadora]]</td><td>Van con cinta</td><td>10.000</td></tr>
+</tbody></table></div>
+<h2>Cómo identificar un clip que no tiene caja</h2>
+<ul>
+<li><b>Mirá la forma.</b> Los de abrochadora cierran en anillo. Los de clipeadora tienen forma de U.</li>
+<li><b>Medí el alambre</b> con un calibre.</li>
+<li><b>Medí el ancho y el largo de las patas</b> antes de cerrarlo.</li>
+<li><b>Fijate cómo viene.</b> Suelto, en tiras de 50 o en rollo.</li>
+</ul>
+<h2>Si el clip no cierra bien</h2>
+<p>Revisá primero el material: si el alambre o la malla son más gruesos de lo que admite el anillo, no va a cerrar aunque el clip sea el correcto. Después limpiá el cargador. En una neumática, controlá que la presión esté dentro de lo indicado: con poco aire queda abierto.</p>
+<h2>Cuántos comprar</h2>
+<p>Hacé una prueba en un metro de trabajo, contá los clips y multiplicá. Sumá un 10 % por los que se pierden o se doblan. En obra conviene tener una caja de más: es barata al lado de una jornada parada.</p>
+""",
+    },
+    {
+        "slug": "que-clipeadora-comprar",
+        "h1": "Qué clipeadora comprar: manual, neumática o eléctrica",
+        "title": "Qué clipeadora comprar: manual, neumática o eléctrica | EBTOOLS",
+        "meta": "Diferencias entre clipeadoras manuales, neumáticas y eléctricas para embutidos, bolsas y redes, y cuál conviene según lo que cerrás por día.",
+        "corto": "Según qué cerrás y cuántas unidades hacés por día.",
+        "fecha": "2026-12-25", "tipos": ["clipeadoras", "pinzas-manuales"],
+        "cuerpo": """
+<p class="resumen">Primero definí qué vas a cerrar: para bolsas y redes se usa una clipeadora distinta que para embutidos. Después mirá la cantidad. Si cerrás de a ratos, alcanza una manual. Si es tu trabajo de todos los días, conviene una neumática o una eléctrica.</p>
+<h2>Según lo que cerrás</h2>
+<div class="tabla"><table><thead><tr><th>Qué cerrás</th><th>Modelo</th><th>Cómo trabaja</th></tr></thead><tbody>
+<tr><td>Chorizo, salamín y salchicha</td><td>[[p:6|Pinza para tripa]]</td><td>A mano, un clip por vez</td></tr>
+<tr><td>Embutidos de 50 a 120 mm de diámetro</td><td>[[p:5|Clipeadora manual]]</td><td>A palanca, sobre la mesa</td></tr>
+<tr><td>Embutidos, bolsas de hielo y de red, con dos clips</td><td>[[p:54|Clipeadora doble manual]]</td><td>A palanca, sobre la mesa</td></tr>
+<tr><td>Embutidos y envases flexibles, en cantidad</td><td>[[p:55|Clipeadora neumática con mesa]]</td><td>Con pedal, las dos manos libres</td></tr>
+<tr><td>Bolsas y redes de verdura, fruta o alimentos</td><td>[[p:14|Manual]] o [[p:56|eléctrica]]</td><td>A mano o con motor</td></tr>
+<tr><td>Bolsas que se dosifican y se cortan</td><td>[[p:179|Doble eléctrica con tolva]]</td><td>Pone 2 clips y corta en la misma acción</td></tr>
+</tbody></table></div>
+<h2>Uno o dos clips</h2>
+<p>Con un clip cerrás una punta. Con dos clips y un corte en el medio, terminás una pieza y dejás empezada la siguiente. Si hacés tiras largas de embutido, el doble clip ahorra la mitad de los movimientos.</p>
+<h2>Cuándo pasar de la manual</h2>
+<ul>
+<li>Cuando una persona dedica horas seguidas solo a cerrar.</li>
+<li>Cuando el cierre sale distinto a la mañana que a la tarde: es cansancio.</li>
+<li>Cuando la embutidora espera a la clipeadora.</li>
+</ul>
+<p>La neumática necesita un compresor. Si no tenés, la eléctrica se enchufa y listo.</p>
+<h2>El clip importa tanto como la máquina</h2>
+<p>Cada clipeadora usa su medida. Antes de comprar una caja, mirá [[g:que-clip-lleva-cada-abrochadora|qué clip lleva cada una]]. Para un cierre hermético, la tripa o la bolsa tiene que estar limpia y seca en la zona del clip, y bien fruncida.</p>
+""",
+    },
+    {
+        "slug": "que-mezcladora-de-carne-comprar",
+        "h1": "Qué mezcladora de carne comprar: litros, manual o eléctrica",
+        "title": "Qué mezcladora de carne comprar: 20 a 60 litros | EBTOOLS",
+        "meta": "Cuántos kilos entran en una mezcladora de 20, 30, 40, 50 o 60 litros, cuándo conviene con motor y cómo mezclar para que el chorizo ligue bien.",
+        "corto": "Cuántos kilos entran por carga y cuándo sumar el motor.",
+        "fecha": "2026-12-25", "tipos": ["mezcladoras-de-carne", "embutidos"],
+        "cuerpo": """
+<p class="resumen">Calculá que la mezcla ocupe como mucho tres cuartos de la batea: una de 20 litros trabaja cómoda con unos 15 kilos y una de 60, con unos 45. Hasta 15 o 20 kilos se mezcla bien a mano. De ahí para arriba, conviene el motor.</p>
+<h2>Cuántos kilos entran</h2>
+<div class="tabla"><table><thead><tr><th>Capacidad</th><th>Mezcla por carga</th><th>Modelos</th></tr></thead><tbody>
+<tr><td>20 litros</td><td>unos 15 kg</td><td>[[p:86|Manual]]</td></tr>
+<tr><td>30 litros</td><td>unos 22 kg</td><td>[[p:85|Manual]] o [[p:91|con motor]]</td></tr>
+<tr><td>40 litros</td><td>unos 30 kg</td><td>[[p:78|Manual]] o [[p:92|con motor]]</td></tr>
+<tr><td>50 litros</td><td>unos 37 kg</td><td>[[p:96|Con motor]]</td></tr>
+<tr><td>60 litros</td><td>unos 45 kg</td><td>[[p:88|Con motor]]</td></tr>
+</tbody></table></div>
+<p>Es una referencia: una masa seca pesa y se comporta distinto que una con mucho líquido. Tampoco conviene cargarla de menos, porque las paletas giran sin levantar la mezcla.</p>
+<h2>Manual o con motor</h2>
+<p>Las que traen motor de 550 W también se pueden usar a mano: el motor es externo y se acopla. Es una buena opción si hoy producís poco y pensás crecer, o si algún día te quedás sin luz a mitad de una tanda.</p>
+<h2>Cómo mezclar para que ligue</h2>
+<ol>
+<li>Trabajá con la carne bien fría. Si se calienta, la grasa se unta y el chorizo queda seco.</li>
+<li>Poné primero la carne con la sal y mezclá hasta que se ponga pegajosa: es la señal de que va a ligar.</li>
+<li>Sumá los condimentos disueltos en el líquido frío, así se reparten parejo.</li>
+<li>Agregá el tocino al final y mezclá lo justo.</li>
+</ol>
+<h2>Limpieza</h2>
+<p>Los ejes se desmontan. Sacalos y lavá batea y paletas apenas terminás, antes de que la grasa se endurezca. Desenchufá el motor y retiralo antes de mojar la máquina.</p>
+<h2>Qué sigue después</h2>
+<p>La mezcla pasa a la [[s:embutidos|embutidora]]. Para que ninguna de las dos máquinas espere, mirá [[g:que-embutidora-comprar|qué embutidora comprar]].</p>
+""",
+    },
+    {
+        "slug": "que-formadora-de-hamburguesas-comprar",
+        "h1": "Qué formadora de hamburguesas comprar: 100 o 150 mm",
+        "title": "Formadora de hamburguesas de 100 o 150 mm: cuál elegir | EBTOOLS",
+        "meta": "Cuántos gramos lleva una hamburguesa de 100 o 150 mm según el espesor, qué medida va con cada pan y cómo formar sin que la carne se pegue.",
+        "corto": "Gramos según diámetro y espesor, y cuál va con cada pan.",
+        "fecha": "2026-12-25", "tipos": ["formador-de-hamburguesas", "picadoras-de-carne-manuales-y-electricas"],
+        "cuerpo": """
+<p class="resumen">Para el pan común de hamburguesa, el molde de 100 mm. Para sándwiches grandes o al plato, el de 150 mm. Si vendés los dos tamaños, hay una formadora doble que trae ambos.</p>
+<h2>Cuántos gramos entran</h2>
+<p>El molde define el diámetro. El peso lo decidís vos con la cantidad de carne, que cambia el espesor:</p>
+<div class="tabla"><table><thead><tr><th>Espesor</th><th>Molde de 100 mm</th><th>Molde de 150 mm</th></tr></thead><tbody>
+<tr><td>1 cm</td><td>unos 80 g</td><td>unos 180 g</td></tr>
+<tr><td>1,5 cm</td><td>unos 120 g</td><td>unos 270 g</td></tr>
+<tr><td>2 cm</td><td>unos 160 g</td><td>unos 350 g</td></tr>
+</tbody></table></div>
+<p>La carne se achica al cocinarse, así que elegí un pan apenas más chico que el molde.</p>
+<h2>Qué modelo conviene</h2>
+<ul>
+<li>[[p:69|Formadora de 100 mm]]: para el que vende una sola medida.</li>
+<li>[[p:95|Formadora doble de 100 y 150 mm]]: para tener dos productos en la carta con una sola máquina.</li>
+</ul>
+<p>Con las dos se pueden formar más de 100 hamburguesas por hora.</p>
+<h2>Cómo formar sin problemas</h2>
+<ol>
+<li><b>Pesá las bolitas antes.</b> Es lo que hace que todas salgan iguales y sepas el costo.</li>
+<li><b>Usá la carne fría.</b> Tibia se pega y se desarma.</li>
+<li><b>Poné un separador de papel o film</b> abajo y arriba. Además sirve para apilarlas.</li>
+<li><b>Bajá la palanca una sola vez, con firmeza.</b> Si apretás muchas veces queda dura.</li>
+</ol>
+<h2>Qué picado usar</h2>
+<p>El disco de 8 mm da una hamburguesa con textura. El de 6 mm, una más lisa. Está explicado en [[g:que-disco-de-picadora-usar|qué disco de picadora usar]].</p>
+""",
+    },
+    {
+        "slug": "que-churrera-comprar",
+        "h1": "Qué churrera comprar y cuántos churros rinde",
+        "title": "Qué churrera comprar: 3, 5, 10 o 15 litros | EBTOOLS",
+        "meta": "Cuántos churros salen de una churrera de 3, 5, 10 o 15 litros, qué boquilla usar, y por qué conviene la estrellada para freír con seguridad.",
+        "corto": "Cuántos churros salen por carga y qué boquilla usar.",
+        "fecha": "2026-12-25", "tipos": ["churreras"],
+        "cuerpo": """
+<p class="resumen">Para probar recetas o vender en ferias chicas alcanza una de 3 o 5 litros. Para un local o un puesto de temporada, una de 10 o 15, que evita parar a recargar cuando hay cola.</p>
+<h2>Cuánto rinde cada tamaño</h2>
+<p>Un litro de cilindro lleva alrededor de un kilo de masa. Si cada churro usa unos 50 gramos, la cuenta da así:</p>
+<div class="tabla"><table><thead><tr><th>Churrera</th><th>Masa por carga</th><th>Churros por carga</th></tr></thead><tbody>
+<tr><td>[[p:80|3 litros]]</td><td>unos 3 kg</td><td>unos 60</td></tr>
+<tr><td>[[p:73|5 litros]]</td><td>unos 5 kg</td><td>unos 100</td></tr>
+<tr><td>[[p:89|10 litros]]</td><td>unos 10 kg</td><td>unos 200</td></tr>
+<tr><td>[[p:94|15 litros]]</td><td>unos 15 kg</td><td>unos 300</td></tr>
+</tbody></table></div>
+<p>Pesá uno de los tuyos y rehacé la cuenta: el tamaño cambia mucho de una receta a otra.</p>
+<h2>Por qué la boquilla es estrellada</h2>
+<p>No es solo por la forma. Las estrías hacen que la masa se cocine pareja y dejan salir el vapor. Una masa lisa y gruesa puede cerrar por fuera con el vapor adentro y <b>reventar en el aceite caliente</b>. Usá siempre boquilla estrellada para freír.</p>
+<h2>Churros rellenos</h2>
+<p>Estas churreras traen una boquilla para hacerlos huecos. Se fríen primero y se rellenan después, cuando están tibios: si están calientes, el dulce de leche se afloja y se cae.</p>
+<h2>Cómo cargarla</h2>
+<ul>
+<li>Dejá descansar la masa unos minutos para que baje la temperatura.</li>
+<li>Cargala de a poco y apretala, así no quedan bolsas de aire. El aire atrapado corta el churro y salpica en el aceite.</li>
+<li>Usá el avance lento de la manija para que salga parejo, y el otro para volver a cargar.</li>
+</ul>
+<h2>También sirve para embutir</h2>
+<p>Por dentro es una embutidora vertical. Los modelos de [[p:65|3 litros]] y [[p:68|5 litros]] que traen los dos juegos de boquillas hacen churros y chorizos con la misma máquina, lavándola bien entre un uso y otro.</p>
+""",
+    },
+    {
+        "slug": "que-corte-de-papas-usar",
+        "h1": "Papas fritas: qué corte usar, de 8, 10 o 14 mm",
+        "title": "Papas bastón de 8, 10 o 14 mm: qué corte usar | EBTOOLS",
+        "meta": "Diferencias entre cortar las papas en bastones de 8, 10 o 14 mm o en cuñas, cómo se fríe cada una y qué cortadora de papas conviene.",
+        "corto": "Más finas y crocantes, o más gruesas y cremosas.",
+        "fecha": "2026-12-25", "tipos": ["peladoras-y-cortadoras-de-papas", "multiprocesadoras"],
+        "cuerpo": """
+<p class="resumen">El de 8 mm da papas finas y crocantes, que salen rápido. El de 10 mm es el clásico de bar y rotisería. El de 14 mm queda cremoso por dentro y aguanta mejor el delivery. La cuña es para papas rústicas, con cáscara.</p>
+<h2>Comparación</h2>
+<div class="tabla"><table><thead><tr><th>Corte</th><th>Cómo queda</th><th>Para qué va bien</th></tr></thead><tbody>
+<tr><td>8 mm</td><td>Crocante, se enfría rápido</td><td>Hamburguesería, porción al momento</td></tr>
+<tr><td>10 mm</td><td>Equilibrada</td><td>Bar, rotisería, guarnición</td></tr>
+<tr><td>14 mm</td><td>Dorada afuera y cremosa adentro</td><td>Papas con salsa, delivery</td></tr>
+<tr><td>Cuña</td><td>Rústica</td><td>Al horno o fritas con cáscara</td></tr>
+</tbody></table></div>
+<h2>Qué cortadora conviene</h2>
+<p>La [[p:7|cortadora de 3 cuchillas]] hace los tres bastones. La de [[p:81|4 cortes]] suma la cuña. Las cuchillas se cambian, así que con una sola máquina podés tener varios productos en la carta.</p>
+<h2>Cómo freír para que queden crocantes</h2>
+<ol>
+<li><b>Lavá los bastones</b> en agua fría hasta que salga clara. Eso saca el almidón que las pega.</li>
+<li><b>Secalas muy bien.</b> El agua baja la temperatura y salpica.</li>
+<li><b>Primera fritura a unos 150 °C</b>, hasta que estén tiernas y sin color. Escurrilas y dejalas enfriar.</li>
+<li><b>Segunda fritura a unos 180 °C</b>, hasta que doren.</li>
+</ol>
+<p>Cuanto más grueso el bastón, más tarda la primera fritura. La segunda es corta en todos.</p>
+<h2>Consejos para cortar</h2>
+<ul>
+<li>Apoyá la papa parada para que los bastones salgan largos. Si es muy grande, partila al medio.</li>
+<li>Bajá la palanca de un golpe firme, no de a poco.</li>
+<li>Para cambiar o lavar la cuchilla, tomala por el marco.</li>
+</ul>
+<h2>Si pelás muchos kilos</h2>
+<p>Cuando pelar a mano se lleva la mañana, mirá [[g:que-peladora-de-papas-comprar|qué peladora de papas conviene]]. La máquina pela, y con la cortadora terminás en minutos.</p>
+""",
+    },
+    {
+        "slug": "injertos-corte-u-v-u-omega",
+        "h1": "Injertos: cuándo usar corte en U, en V u omega",
+        "title": "Tijera de injertar: corte en U, V u omega | EBTOOLS",
+        "meta": "Diferencias entre los cortes de injerto en U, V y omega, cómo injertar con tijera paso a paso y cómo proteger la unión para que prenda.",
+        "corto": "Diferencias entre los tres cortes y cómo hacerlo paso a paso.",
+        "fecha": "2026-12-25", "tipos": ["injertadora", "poda"],
+        "cuerpo": """
+<p class="resumen">El corte omega traba las dos partes como un rompecabezas y es el más usado en vid. El corte en V es el más simple y sirve para la mayoría de los frutales. El corte en U da más contacto en varas finas y tiernas. En los tres, lo que decide si prende es que las cortezas coincidan.</p>
+<h2>Los tres cortes</h2>
+<div class="tabla"><table><thead><tr><th>Corte</th><th>Ventaja</th><th>Para qué se usa</th></tr></thead><tbody>
+<tr><td>Omega</td><td>Queda trabado, casi no se mueve</td><td>Vid y varas de madera del año</td></tr>
+<tr><td>V</td><td>Simple y fácil de repetir</td><td>Frutales en general</td></tr>
+<tr><td>U</td><td>Mucha superficie de contacto</td><td>Varas finas y tiernas</td></tr>
+</tbody></table></div>
+<p>La [[p:17|tijera injertadora]] trae las tres cuchillas, un estuche y las herramientas para cambiarlas.</p>
+<h2>Cuándo injertar</h2>
+<p>El injerto de púa se hace cuando la planta está por brotar, entre fines del invierno y el comienzo de la primavera. La vara que se injerta tiene que estar todavía dormida: se corta en invierno y se guarda húmeda y en frío.</p>
+<h2>Paso a paso</h2>
+<ol>
+<li><b>Elegí dos varas del mismo grosor.</b> Es lo más importante. Si no son iguales, hacé coincidir la corteza de un solo lado.</li>
+<li><b>Desinfectá la cuchilla</b> con alcohol, y repetilo al pasar de una planta a otra.</li>
+<li><b>Hacé los dos cortes</b> con la misma cuchilla, de un solo movimiento.</li>
+<li><b>Encastrá enseguida</b>, sin tocar la zona cortada. No tiene que quedar luz entre las partes.</li>
+<li><b>Atá firme</b> con [[p:141|cinta para injertos]].</li>
+<li><b>Sellá</b> la unión y la punta de la vara con [[p:145|pasta cicatrizante]], para que no se seque ni entre agua.</li>
+</ol>
+<h2>Por qué falla un injerto</h2>
+<ul>
+<li>Las cortezas no coincidieron.</li>
+<li>La vara se secó antes de unirla.</li>
+<li>La atadura quedó floja y se movió con el viento.</li>
+<li>Las plantas no son compatibles: se injerta entre especies emparentadas.</li>
+</ul>
+<h2>Cuidado de la tijera</h2>
+<p>No la uses en madera seca o vieja, porque marca el filo. Limpiala, secala y guardala con una gota de aceite. Para trabajos de yema o de corteza se usa una [[p:146|navaja de injertar]].</p>
+""",
+    },
+    {
+        "slug": "como-usar-una-pistola-arenadora",
+        "h1": "Cómo usar una pistola arenadora y qué abrasivo ponerle",
+        "title": "Pistola arenadora: cómo se usa y qué abrasivo lleva | EBTOOLS",
+        "meta": "Para qué sirve una pistola arenadora, qué compresor necesita, qué abrasivo usar y por qué no conviene la arena común. Con cuidados de seguridad.",
+        "corto": "Compresor, abrasivo y los cuidados que no se negocian.",
+        "fecha": "2026-12-25", "tipos": ["pistolas-arenadoras", "filtros"],
+        "cuerpo": """
+<p class="resumen">Una pistola arenadora saca óxido, pintura vieja y carbón proyectando un abrasivo con aire, y también sirve para grabar vidrio. Necesita unos 200 litros por minuto a 90 PSI. No uses arena común: el polvo de sílice que larga enferma los pulmones.</p>
+<h2>Succión o gravedad</h2>
+<ul>
+<li><b>De succión:</b> aspira el abrasivo con una manguera desde un balde o una bolsa. Permite trabajar más tiempo sin recargar. Son la de [[p:31|manguera de 95 cm]] y la de [[p:123|manguera de 1,80 m con 3 boquillas]].</li>
+<li><b>De gravedad:</b> lleva el [[p:124|depósito arriba]], de 600 cc. Es más cómoda para retoques y piezas chicas.</li>
+</ul>
+<h2>Qué abrasivo usar</h2>
+<div class="tabla"><table><thead><tr><th>Abrasivo</th><th>Para qué</th></tr></thead><tbody>
+<tr><td>Óxido de aluminio</td><td>Óxido y pintura en acero, grabado de vidrio</td></tr>
+<tr><td>Granate</td><td>Limpieza general, con menos polvo</td></tr>
+<tr><td>Microesferas de vidrio</td><td>Aluminio y piezas que no se tienen que marcar</td></tr>
+<tr><td>Bicarbonato</td><td>Superficies delicadas</td></tr>
+</tbody></table></div>
+<p>El grano tiene que pasar holgado por la boquilla, estar seco y tamizado. La mayoría de los atascos son por humedad o por grano sucio.</p>
+<h2>El compresor</h2>
+<p>El arenado es un trabajo continuo. Con un compresor chico vas a trabajar de a ratos, esperando que recupere. Poné siempre un [[p:37|filtro trampa de agua]]: con aire húmedo el abrasivo se apelmaza. En [[g:cuanto-aire-necesita-cada-herramienta-neumatica|esta tabla]] podés comparar consumos.</p>
+<h2>Cómo trabajar</h2>
+<ol>
+<li>Desengrasá la pieza y tapá con cinta lo que no quieras arenar.</li>
+<li>Probá en un pedazo de descarte para ajustar presión y distancia.</li>
+<li>Mantené la pistola a unos 15 o 20 cm, inclinada y siempre en movimiento.</li>
+<li>Pintá o protegé el metal el mismo día: recién arenado se oxida muy rápido.</li>
+</ol>
+<h2>Seguridad</h2>
+<ul>
+<li>Usá respirador con filtro para polvo, antiparras cerradas, guantes y ropa que cubra.</li>
+<li>Trabajá al aire libre o en una cabina, lejos de otras personas.</li>
+<li>Si la pintura es vieja puede tener plomo. En ese caso no la arenes en seco.</li>
+<li>Nunca apuntes a la piel: el chorro lastima.</li>
+</ul>
+""",
+    },
+    {
+        "slug": "atadora-de-plantas-como-funciona",
+        "h1": "Atadora de vides y tomates: cómo funciona y cuánto rinde",
+        "title": "Atadora de vides y tomates: cómo funciona y cuánto rinde | EBTOOLS",
+        "meta": "Cómo se usa una atadora de plantas, qué cinta y clips lleva, cuántas ataduras salen de cada rollo y cuándo conviene frente a atar a mano.",
+        "corto": "Cinta, clips y cuántas ataduras salen de un rollo.",
+        "fecha": "2026-12-25", "tipos": ["atado-injerto", "poda"],
+        "cuerpo": """
+<p class="resumen">La atadora rodea el tallo con una cinta, la corta y la cierra con un clip en un solo movimiento. Con una mano libre para acomodar la planta, una persona hace el trabajo de varias atando con totora. Se usa en vid, tomate, pimiento, berenjena, kiwi y chaucha.</p>
+<h2>Cómo se usa</h2>
+<ol>
+<li>Cerrá un poco la pinza para enganchar la punta de la cinta.</li>
+<li>Abrila y pasala por detrás del tallo y del alambre o tutor.</li>
+<li>Apretá hasta el fondo: pone el clip y corta la cinta.</li>
+</ol>
+<p>Dejá la atadura floja, como para que entre un dedo. El tallo engorda durante la temporada y una cinta ajustada lo estrangula.</p>
+<h2>Cuánto rinde un rollo</h2>
+<p>Los [[p:158|rollos]] son de 50 metros. La cantidad de ataduras depende de la vuelta que des:</p>
+<div class="tabla"><table><thead><tr><th>Cinta por atadura</th><th>Ataduras por rollo</th><th>Con 20 rollos</th></tr></thead><tbody>
+<tr><td>10 cm</td><td>unas 500</td><td>unas 10.000</td></tr>
+<tr><td>15 cm</td><td>unas 330</td><td>unas 6.600</td></tr>
+<tr><td>20 cm</td><td>unas 250</td><td>unas 5.000</td></tr>
+</tbody></table></div>
+<p>Cada atadura lleva un clip. La [[p:143|caja de clips]] trae 10.000, así que con ataduras de 10 cm una caja alcanza justo para un tubo de 20 rollos.</p>
+<h2>Qué pasa con la cinta después</h2>
+<p>La cinta se degrada con el sol, entre 6 y 12 meses según la zona. Alcanza para la temporada. De todos modos, juntá los restos que queden en el suelo al terminar la cosecha.</p>
+<h2>Cuándo conviene</h2>
+<p>Si atás unas pocas plantas en casa, el hilo alcanza. La [[p:16|atadora]] se paga sola cuando hay cientos de plantas y varias pasadas por temporada, como en un viñedo o un invernadero de tomate.</p>
+<h2>Si se traba</h2>
+<ul>
+<li>Limpiá los restos de cinta y savia de la zona de corte.</li>
+<li>Revisá que los clips estén bien alineados en el cargador.</li>
+<li>Usá cinta y clips de la medida indicada: los más gruesos la fuerzan.</li>
+</ul>
+<p>Antes de atar, conviene podar. En [[g:tijera-de-podar-bypass-o-yunque|esta guía]] explicamos qué tijera va para cada rama.</p>
+""",
+    },
 ]
 
 

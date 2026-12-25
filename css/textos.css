@@ -1,0 +1,45 @@
+/* ===== EBTOOLS — PÁGINAS DE TEXTO =====
+   Términos, privacidad, arrepentimiento y preguntas frecuentes. La barra, el pie legal y el botón de WhatsApp están en chrome.css. */
+:root { --naranja: #b4510a; --negro: #0f0f0f; --gris: #5f5f5f; --linea: #e8e8e8; }  /* el naranja del logo no se lee como texto: este es el mismo, más oscuro */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', system-ui, sans-serif; color: var(--negro); background: #f6f6f6; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+
+.doc { max-width: 780px; margin: 0 auto; padding: 56px 6vw 80px; }
+.doc h1 { font-size: clamp(2rem, 5vw, 2.6rem); font-weight: 900; line-height: 1.15; letter-spacing: -.03em; margin-bottom: 10px; }
+.doc h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.3; letter-spacing: -.02em; margin: 34px 0 10px; }
+.doc p, .doc li { color: #333; margin-bottom: 12px; }
+.doc ul { padding-left: 22px; }
+.doc a { color: var(--naranja); font-weight: 600; }
+.doc strong { color: var(--negro); }
+.doc .upd { color: var(--gris); font-size: .88rem; margin-bottom: 36px; }
+.doc .lede { color: var(--gris); font-size: 1.05rem; margin-bottom: 40px; }
+
+/* preguntas frecuentes */
+.faq { border-top: 1px solid var(--linea); }
+.faq details { border-bottom: 1px solid var(--linea); }
+.faq summary { list-style: none; cursor: pointer; padding: 20px 40px 20px 0; font-weight: 700; font-size: 1.08rem; line-height: 1.5; position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; position: absolute; right: 6px; top: 16px; font-size: 1.5rem; font-weight: 400; color: var(--naranja); transition: transform .2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq .a { padding: 0 0 22px; color: #333; }
+.doc .cta { margin-top: 44px; background: #fff; border-radius: 16px; padding: 28px; text-align: center; }
+.doc .cta h2 { font-size: 1.3rem; margin: 0 0 8px; }
+.doc .cta p { color: var(--gris); margin-bottom: 18px; }
+.doc .cta a { display: inline-block; background: var(--negro); color: #fff; text-decoration: none; font-weight: 700; padding: 13px 26px; border-radius: 10px; transition: background .15s; }
+.doc .cta a:hover { background: var(--naranja); }
+
+/* botón de arrepentimiento */
+.arrep { background: #fff; border: 1px solid var(--linea); border-radius: 14px; padding: 24px; margin: 26px 0; display: grid; gap: 16px; }
+.arrep label { display: grid; gap: 6px; font-weight: 600; font-size: .95rem; }
+.arrep input, .arrep select { font: inherit; font-weight: 400; padding: 12px; border: 1px solid #8a8a8a; border-radius: 9px; background: #fff; color: var(--negro); width: 100%; min-width: 0; }
+.arrep [aria-invalid=true] { border-color: #b3261e; }
+.arrep-botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.arrep button { font: inherit; font-weight: 700; padding: 13px 20px; border-radius: 9px; border: 1px solid var(--negro); background: var(--negro); color: #fff; cursor: pointer; }
+.arrep button.sec { background: #fff; color: var(--negro); }
+.doc .arrep-nota { font-size: .88rem; color: var(--gris); margin: 0; }
+.doc .arrep-error { color: #b3261e; font-weight: 600; margin: 0; }
+:is(.doc, footer) :is(a, button, input, select, summary):focus-visible { outline: 3px solid var(--naranja); outline-offset: 2px; border-radius: 4px; }
+
+footer { border-top: 1px solid var(--linea); padding: 28px 6vw; color: var(--gris); font-size: .85rem; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+footer a { color: var(--gris); }
+@media (prefers-reduced-motion: reduce) { .faq summary::after, .doc .cta a { transition: none; } }
