@@ -1,0 +1,144 @@
+"""Las páginas publicadas: que no haya links rotos, textos legales que falten, datos mal armados ni claves a la vista."""
+import html
+import json
+import re
+import subprocess
+import unittest
+from html.parser import HTMLParser
+
+from tests import RAIZ
+import nombres
+
+PRIVADAS = {"panel.html", "404.html"}
+PAGINAS = {str(p.relative_to(RAIZ)): p.read_text(encoding="utf-8") for d in ("", "producto", "categoria", "equipamiento", "guias")
+           for p in (RAIZ / d).glob("**/*.html" if d else "*.html")}
+PUBLICAS = {k: v for k, v in PAGINAS.items() if k not in PRIVADAS}
+SITIO = "https://www.ebtools.com.ar"
+
+
+class Lector(HTMLParser):
+    def __init__(self, t):
+        super().__init__()
+        self.tags = []
+        self.feed(t)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+LEIDAS = {k: Lector(v).tags for k, v in PAGINAS.items()}
+
+
+def existe(ruta):
+    p = RAIZ / ruta.lstrip("/")
+    return ruta in ("", "/") or p.is_file() or p.with_name(p.name + ".html").is_file()
+
+
+class Paginas(unittest.TestCase):
+    def test_hay_paginas(self):
+        self.assertGreater(len(PUBLICAS), 200)
+
+    def test_links_internos(self):
+        rotos = set()
+        for pag, tags in LEIDAS.items():
+            carpeta = pag.rpartition("/")[0]
+            for tag, a in tags:
+                for u in (a.get("href"), a.get("src")):
+                    if u is None or re.match(r"(?:[a-z]+:|//|#|\?)", u) or tag == "base":
+                        continue
+                    u = html.unescape(u).split("#")[0].split("?")[0]
+                    if u and not existe(u if u.startswith("/") else f"{carpeta}/{u}"):
+                        rotos.add((pag, u))
+        self.assertEqual(rotos, set())
+
+    def test_titulo_descripcion_y_un_solo_h1(self):
+        for pag, t in PUBLICAS.items():
+            with self.subTest(pag):
+                if pag != "producto.html":  # la arma el navegador
+                    self.assertRegex(t, r"<title>[^<]{10,}</title>")
+                    self.assertRegex(t, r'<meta name="description" content="[^"]{40,}')
+                    self.assertEqual(sum(x == "h1" for x, _ in LEIDAS[pag]), 1)
+                    self.assertIn('rel="canonical"', t)
+
+    def test_accesibilidad_basica(self):
+        for pag, tags in LEIDAS.items():
+            ids = [a["id"] for _, a in tags if a.get("id")]
+            with self.subTest(pag):
+                self.assertIn(("html", "es"), [(x, (a.get("lang") or "")[:2]) for x, a in tags])
+                self.assertEqual([a.get("src") for x, a in tags if x == "img" and "alt" not in a], [], "fotos sin alt")
+                self.assertEqual({i for i in ids if ids.count(i) > 1}, set(), "id repetidos")
+
+    def test_datos_estructurados(self):
+        for pag, t in PUBLICAS.items():
+            for x in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', t, re.S):
+                if x.strip():
+                    with self.subTest(pag):
+                        json.loads(x)
+
+    def test_legales_en_todas(self):
+        for pag, t in PUBLICAS.items():
+            with self.subTest(pag):
+                self.assertIn('class="btn-arrepentimiento" href="/arrepentimiento"', t)
+                self.assertIn("El Bahiense S.A.I.C. · CUIT 30-53918840-9", t)
+                if pag not in ("terminos.html", "privacidad.html", "arrepentimiento.html"):
+                    self.assertNotIn("Enrique Martínez", t, "el domicilio va solo en los legales")
+
+    def test_scripts_y_estilos_de_afuera(self):
+        for pag, tags in LEIDAS.items():
+            for tag, a in tags:
+                if tag == "script" and (a.get("src") or "").startswith("http"):
+                    with self.subTest(pag, src=a["src"]):
+                        self.assertIn("integrity", a)
+            self.assertNotRegex(PAGINAS[pag], r'(?:src|href)="http://', pag)
+
+    def test_misma_version_en_todas(self):
+        """Si un archivo cambia de ?v= en una página y no en otra, alguien ve la versión vieja."""
+        vistas = {}
+        for pag, t in PAGINAS.items():
+            for archivo, v in re.findall(r'(?:src|href)="/?((?:js|css)/[\w-]+\.(?:js|css))\?v=(\d+)"', t):
+                if archivo != "js/config.js":
+                    vistas.setdefault(archivo, {}).setdefault(v, pag)
+        self.assertEqual({k: v for k, v in vistas.items() if len(v) > 1}, {})
+
+    def test_mapa_del_sitio(self):
+        mapa = re.findall(r"<loc>([^<]+)</loc>", (RAIZ / "sitemap.xml").read_text(encoding="utf-8"))
+        self.assertEqual(len(mapa), len(set(mapa)))
+        for u in mapa:
+            self.assertTrue(u.startswith(SITIO) and existe(u[len(SITIO):]), u)
+        for u in ("terminos", "privacidad", "arrepentimiento"):
+            self.assertIn(f"{SITIO}/{u}", mapa)
+
+
+class Repo(unittest.TestCase):
+    CLAVES = {"Google": r"AIza[0-9A-Za-z_-]{35}", "Groq": r"gsk_[0-9A-Za-z]{30,}", "Supabase": r"sb_secret_[\w-]{10,}", "GitHub": r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}",
+              "Telegram": r"\b\d{9,10}:AA[\w-]{30,}", "clave privada": r"BEGIN [A-Z ]*PRIVATE KEY"}
+
+    def test_sin_claves_a_la_vista(self):
+        archivos = subprocess.run(["git", "ls-files", "-z"], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.split("\0")
+        for f in filter(None, archivos):
+            if f.endswith((".webp", ".png", ".jpg")) or f.startswith("tests/") or not (RAIZ / f).is_file():
+                continue
+            t = (RAIZ / f).read_text(encoding="utf-8", errors="ignore")
+            for nombre, r in self.CLAVES.items():
+                self.assertIsNone(re.search(r, t), f"{nombre} en {f}")
+
+    def test_la_base_nueva_arranca_cerrada(self):
+        t = re.sub(r"--.*", "", (RAIZ / "db/schema.sql").read_text(encoding="utf-8"))
+        for tabla in re.findall(r"create table if not exists (\w+)", t):
+            self.assertRegex(t, rf"alter table {tabla}\s+enable row level security")
+        self.assertNotRegex(t, r"(?i)for (?:all|insert|update|delete)\b")
+
+
+class Nombres(unittest.TestCase):
+    def test_prolijar(self):
+        for antes, despues in {"Peladora P/ Papas 10litros Electica": "Peladora para Papas 10 litros Eléctrica", "Martillo C/cinceles 190mm": "Martillo con Cinceles 190 mm",
+                               "Picadora Carne Eléctrica N32 Discos De 6 Y 8mm": "Picadora de Carne Eléctrica N° 32 Discos de 6 y 8 mm"}.items():
+            self.assertEqual(nombres.lindo(antes), despues)
+            self.assertEqual(nombres.lindo(despues), despues, "prolijar dos veces no cambia nada")
+
+    def test_slug(self):
+        self.assertEqual(nombres.slug("Válvula N° 32 – Ø50"), "valvula-n-32-50")
+
+
+if __name__ == "__main__":
+    unittest.main()

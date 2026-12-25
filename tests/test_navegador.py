@@ -1,0 +1,197 @@
+"""La web y el panel en un navegador de verdad, con un catálogo inventado en lugar de la base.
+
+    pip install -r tests/requisitos.txt && playwright install chromium
+    python3 -m unittest tests.test_navegador"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import unittest
+import urllib.request
+
+from tests import RAIZ
+
+try:
+    from axe_playwright_python.sync_playwright import Axe
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    if os.environ.get("CI"):
+        raise
+    raise unittest.SkipTest("falta Playwright (ver tests/requisitos.txt)")
+
+PUERTO = "8791"
+WEB = f"http://localhost:{PUERTO}"
+FOTO = "https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/prueba.jpg"
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>'
+PIXEL = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000" "1f15c4890000000d49444154789c6360606060000000050001a5f645400000000049454e44ae426082")
+
+
+def producto(i, **k):
+    return {"id": i, "name": f"Producto {i}", "slug": f"producto-{i}", "cats": ["gastronomia"], "subcats": ["picadoras"], "img": FOTO, "images": [], "videos": [], "related_ids": [], "short": "Corta",
+            "descr": "Uno\nDos", "featured": False, "featured_sort": 0, "badge": "", "badge_color": "green", "badge_enabled": False, "availability": "available", "sort": i, "cat_order": {},
+            "subcat_order": {}, "active": True, **k}
+
+
+BUENO = {"categories": [{"key": "gastronomia", "label": "Gastronomía", "icon": SVG, "sort": 1}, {"key": "agro", "label": "Agro", "icon": SVG, "sort": 2}],
+         "subcategories": [{"key": "picadoras", "cat": "gastronomia", "label": "Picadoras", "sort": 1}],
+         "products": [producto(7, name="Picadora N° 22"), producto(8, name="Tijera de poda", cats=["agro"], subcats=[])], "banner": []}
+
+MALO = "<img src=x onerror=window.__x=1>\"'><script>window.__x=2</script>"
+TRAMPA = {"categories": [{"key": "gastronomia", "label": MALO, "sort": 1, "icon": '<svg xmlns="http://www.w3.org/2000/svg" onload="window.__x=3"><script>window.__x=4</script>'
+                          '<foreignObject><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="window.__x=5"/></foreignObject><path d="M0 0h9" onclick="window.__x=6"/></svg>'},
+                         {"key": "x');window.__x=7;//", "label": "clave", "icon": MALO, "sort": 2}],
+          "subcategories": [{"key": "picadoras", "cat": "gastronomia", "label": MALO, "sort": 1}],
+          "products": [producto(7, name=MALO, short=MALO, descr=MALO, badge=MALO, badge_enabled=True, badge_color="red;x", availability=MALO, img=FOTO + "?a'),window.__x=8,('",
+                                images=["javascript:window.__x=9", "data:text/html,x"], videos=["javascript:window.__x=10//youtu.be/aaaaaaaaaaa"])],
+          "banner": [{"id": 1, "text": MALO, "active": True}]}
+
+
+class Navegador(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.servidor = subprocess.Popen([sys.executable, str(RAIZ / "scripts/dev_server.py")], env={**os.environ, "PORT": PUERTO}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.addClassCleanup(cls.servidor.kill)
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(WEB + "/robots.txt", timeout=1).close()
+                break
+            except OSError:
+                time.sleep(.2)
+        cls.pw = sync_playwright().start()
+        cls.addClassCleanup(cls.pw.stop)
+        cls.chrome = cls.pw.chromium.launch()
+        cls.addClassCleanup(cls.chrome.close)
+
+    def abrir(self, ruta="/", base=BUENO, ancho=1280, alto=900, espera=None):
+        """Una página nueva con la base simulada. `base=None`: la base no responde."""
+        ctx = self.chrome.new_context(viewport={"width": ancho, "height": alto}, reduced_motion="reduce")
+        self.addCleanup(ctx.close)
+        p = ctx.new_page()
+        p.set_default_timeout(15000)
+        self.fallas = []
+        p.on("pageerror", lambda e: self.fallas.append(str(e)))
+        p.on("console", lambda m: self.fallas.append(m.text) if m.type == "error" and "Content Security Policy" in m.text else None)
+
+        def datos(ruta_):
+            tabla = re.search(r"/rest/v1/(\w+)", ruta_.request.url)[1]
+            if base is None:
+                return ruta_.abort()
+            filas = base.get(tabla, [])
+            uno = "vnd.pgrst.object" in (ruta_.request.headers.get("accept") or "")
+            ruta_.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps((filas[0] if filas else None) if uno else filas))
+        p.route("**/*.supabase.co/storage/**", lambda r: r.fulfill(status=200, content_type="image/png", headers={"access-control-allow-origin": "*"}, body=PIXEL))
+        p.route("**/*.supabase.co/rest/**", datos)
+        p.route(re.compile(r"ipwho\.is|ipapi\.co|mercadolibre|google\.com/maps"), lambda r: r.abort())
+        p.goto(WEB + ruta, wait_until="domcontentloaded")
+        if espera:
+            p.wait_for_selector(espera)
+        return p
+
+    def sin_fallas(self):
+        self.assertEqual(self.fallas, [])
+
+    # ---------- la web ----------
+    def test_inicio_buscar_y_filtrar(self):
+        p = self.abrir(espera=".product-card")
+        self.assertEqual(p.locator(".product-card").count(), 2)
+        p.fill("#search-input", "picadora")
+        p.wait_for_function("document.querySelectorAll('.product-card').length === 1")
+        p.fill("#search-input", "")
+        p.wait_for_function("document.querySelectorAll('.product-card').length === 2")
+        p.click(".filter-pill[data-cat=agro]")
+        self.assertEqual(p.locator(".product-card .product-name").all_inner_texts(), ["Tijera de poda"])
+        self.sin_fallas()
+
+    def test_ficha(self):
+        p = self.abrir("/producto?id=7", espera="#product-name:has-text('Picadora')")
+        self.assertIn("Picadora N° 22", p.title())
+        self.assertEqual(p.locator("#product-desc br").count(), 1)
+        self.sin_fallas()
+
+    def test_producto_que_no_existe(self):
+        p = self.abrir("/producto?id=99999", espera="#sin-producto:visible")
+        self.assertIn("noindex", p.get_attribute("meta[name=robots]", "content"))
+
+    def test_datos_maliciosos_no_se_ejecutan(self):
+        for ruta, espera in (("/", ".product-card"), ("/producto?id=7", "#product-name:not(:empty)")):
+            with self.subTest(ruta):
+                p = self.abrir(ruta, TRAMPA, espera=espera)
+                p.wait_for_timeout(700)
+                p.evaluate("document.querySelectorAll('.cat-card path, .filter-pill path').forEach(x => x.dispatchEvent(new MouseEvent('click', {bubbles: true})))")
+                self.assertIsNone(p.evaluate("window.__x ?? null"))
+
+    def test_si_la_base_no_responde(self):
+        p = self.abrir("/", None, espera="#products-grid .no-results")
+        self.assertGreaterEqual(p.locator("#products-grid .no-results a[href^='/categoria/']").count(), 5)
+        p = self.abrir("/producto?id=7", None)
+        p.wait_for_url("**/producto/7")
+
+    def test_arrepentimiento(self):
+        p = self.abrir("/arrepentimiento")
+        p.evaluate("window.open = u => { window.__abrio = u; return null; }")
+        p.click("button[value=wa]")
+        self.assertTrue(p.is_visible("#arrep-error"))
+        self.assertIsNone(p.evaluate("window.__abrio ?? null"))
+        for k, v in {"nombre": "Ana & Cía #1", "contacto": "ana@ejemplo.com", "producto": "Picadora"}.items():
+            p.fill(f"[name={k}]", v)
+        p.click("button[value=wa]")
+        texto = p.evaluate("new URL(window.__abrio).searchParams.get('text')")
+        self.assertRegex(texto, r"derecho de arrepentimiento[\s\S]*ARR-\d{8}-\w{4}[\s\S]*Ana & Cía #1")
+        self.sin_fallas()
+
+    def test_nada_se_sale_de_la_pantalla(self):
+        for ancho in (360, 768, 1280):
+            for ruta in ("/", "/producto?id=7", "/producto/7", "/categoria/gastronomia", "/guias", "/equipamiento", "/preguntas-frecuentes", "/terminos", "/privacidad", "/arrepentimiento"):
+                with self.subTest(ruta, ancho=ancho):
+                    p = self.abrir(ruta, ancho=ancho)
+                    p.wait_for_load_state("load")
+                    self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+
+    def test_accesibilidad(self):
+        """Contraste, etiquetas, orden de títulos y teclado, con las reglas de axe (WCAG 2 AA)."""
+        for ancho in (390, 1280):
+            for ruta, espera in (("/", ".product-card"), ("/producto?id=7", "#product-name:not(:empty)"), ("/producto/7", None), ("/categoria/gastronomia", None), ("/guias", None), ("/equipamiento", None),
+                                 ("/preguntas-frecuentes", None), ("/terminos", None), ("/privacidad", None), ("/arrepentimiento", None), ("/404", None), ("/panel", None)):
+                with self.subTest(ruta, ancho=ancho):
+                    p = self.abrir(ruta, ancho=ancho, espera=espera)
+                    p.wait_for_timeout(900)  # que terminen las apariciones: a media transparencia el contraste da mal
+                    r = Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response
+                    self.assertEqual([f"{v['id']}: {n['target'][0]} {(n['any'] or [{}])[0].get('message', '')[:150]}" for v in r["violations"] for n in v["nodes"][:4]], [])
+
+    # ---------- el panel ----------
+    def panel(self):
+        p = self.abrir("/panel")
+        p.wait_for_function("typeof collectProduct === 'function' && !!sb")
+        p.evaluate("d => { state.cats = d.categories; state.subcats = d.subcategories; state.products = d.products; }", BUENO)
+        return p
+
+    def test_el_panel_frena_datos_invalidos(self):
+        p = self.panel()
+        p.evaluate("newProduct()")
+        def probar(**campos):
+            return p.evaluate("""c => { const f = $('modal-form'); $('modal-msg').textContent = '';
+              for (const [k, v] of Object.entries({ name: 'Algo', img: '', short: '', descr: '', ...c })) f.elements[k].value = v;
+              const r = collectProduct(); return [r, $('modal-msg').textContent]; }""", campos)
+        self.assertIn("obligatorio", probar(name="  ")[1])
+        for malo in ("javascript:alert(1)", "data:text/html,x", "foto.jpg", "https://usuario:clave@x.com/a.jpg"):
+            self.assertIn("no es válido", probar(img=malo)[1], malo)
+        self.assertIn("muy largo", probar(short="x" * 301)[1])
+        bien = probar(name=" Pico\u202e  de\u200b prueba ", img="http://ejemplo.com/a.jpg", descr="Uno\r\nDos\x00")[0]
+        self.assertEqual((bien["name"], bien["slug"], bien["img"], bien["descr"]), ("Pico de prueba", "pico-de-prueba", "https://ejemplo.com/a.jpg", "Uno\nDos"))
+
+    def test_el_panel_solo_sube_fotos_y_videos(self):
+        p = self.panel()
+        self.assertEqual(p.evaluate("Promise.all(['image/svg+xml', 'text/html', 'application/pdf', '', 'constructor'].map(type => subir(new File(['x'], 'foto.jpg', { type }))))"), [None] * 5)
+
+    def test_iconos(self):
+        p = self.panel()
+        self.assertEqual(p.evaluate("Seguro.svg('<img src=x onerror=1>') + Seguro.svg('<svg') + Seguro.svg(null)"), "")
+        limpio = p.evaluate("s => Seguro.svg(s)", TRAMPA["categories"][0]["icon"])
+        self.assertNotRegex(limpio, "script|on[a-z]+=|foreign|img")
+        self.assertIn("<path", limpio)
+
+
+if __name__ == "__main__":
+    unittest.main()

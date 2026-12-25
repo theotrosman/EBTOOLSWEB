@@ -1,0 +1,32 @@
+name: Pruebas
+
+# Corre en cada cambio. Si algo falla, GitHub avisa por mail y queda una cruz roja al lado del commit.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tests/requisitos.txt
+      - name: Sitio y API
+        run: python3 -m unittest tests.test_sitio tests.test_api
+      - name: Instalar el navegador
+        run: pip install -q -r tests/requisitos.txt && playwright install --with-deps chromium
+      - name: Web y panel en el navegador
+        run: python3 -m unittest -v tests.test_navegador
