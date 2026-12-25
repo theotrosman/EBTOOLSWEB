@@ -158,3 +158,12 @@ body.has-navbar > footer { padding-bottom: 104px; }
   .product-img-wrap.img-loaded::after, .card::after, .related-card::after { background-size: 19px auto; background-position: right 9px bottom 9px; }
   .ph::after, .modal-img-side::after, .carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid):not(.carousel-slide--error)::after { background-size: 88px auto; background-position: right 14px bottom 14px; }
 }
+
+/* Datos legales y botón de arrepentimiento: van en el footer de todas las páginas. */
+.pie-legal { flex: 1 0 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 18px; font-size: .84rem; line-height: 1.55; color: #a5a5aa; }
+.pie-legal a { color: inherit; }
+.pie-legal .btn-arrepentimiento { display: inline-block; padding: 9px 16px; margin-bottom: 4px; border: 1px solid currentColor; border-radius: 9px; font-size: .92rem; font-weight: 600; text-decoration: none; color: #fff; }
+.pie-legal .btn-arrepentimiento:hover { background: #F47B20; border-color: #F47B20; color: #fff; }
+.pie-claro .pie-legal { color: #666; }
+.pie-claro .pie-legal .btn-arrepentimiento { color: #0f0f0f; }
+.pie-claro .pie-legal .btn-arrepentimiento:hover { color: #fff; }
