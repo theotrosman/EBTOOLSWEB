@@ -55,7 +55,9 @@ function productoNoEncontrado() {
   robots.content = 'noindex, follow';  // que Google no guarde esta página
   document.querySelectorAll('#breadcrumb, #product-hero, #videos-section, .cta-final').forEach(el => { el.style.display = 'none'; });
   document.getElementById('sin-producto').hidden = false;
+}
 
+function renderDestacados() {
   const destacados = PRODUCTS.filter(p => p.featured && p.img).sort((a, b) => a.featured_sort - b.featured_sort).slice(0, 4);
   if (!destacados.length) { document.getElementById('related-section').style.display = 'none'; return; }
   document.getElementById('related-title').textContent = 'Productos destacados';
@@ -68,7 +70,8 @@ function renderProduct() {
   const product = getProductById(id);
 
   if (!product) {
-    return productoNoEncontrado();
+    productoNoEncontrado();
+    return null;
   }
 
   window.__EB_PRODUCT_ID = product.id;
@@ -82,10 +85,6 @@ function renderProduct() {
   // Breadcrumb
   document.getElementById('breadcrumb-cat').textContent  = getCatLabel(primaryCat(product));
   document.getElementById('breadcrumb-name').textContent = product.name;
-
-  // Fallback img (mismo elemento que antes, oculto pero accesible si algo lo usa)
-  const img = document.getElementById('product-img');
-  if (img) { img.src = product.img; img.alt = product.name; }
 
   document.getElementById('product-cat').textContent  = productCatLabels(product).join(' · ');
   document.getElementById('product-name').textContent = product.name;
@@ -105,9 +104,7 @@ function renderProduct() {
 
   // Carrusel: fotos + videos integrados en el mismo carrete
   initCarousel(product);
-
-  // Related
-  renderRelated(product);
+  return product;
 }
 
 /* ─── SEO: OG/Twitter dinámicos + datos estructurados del producto ─── */
@@ -410,7 +407,15 @@ function relatedCardHTML(p) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
-  const cargo = await loadDataFromSupabase().catch(() => false), id = Number(new URLSearchParams(location.search).get('id'));
-  if (!cargo && Number.isInteger(id) && id > 0) return void location.replace(`/producto/${id}`);  // la base no respondió: la página fija no depende de ella
-  renderProduct();
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  const datos = await loadProductoFromSupabase(id).catch(() => null);
+  if (!datos && Number.isInteger(id) && id > 0) return void location.replace(`/producto/${id}`);  // la base no respondió: la página fija no depende de ella
+  if (datos?.producto) PRODUCTS = [datos.producto];
+  const producto = renderProduct();
+
+  // los relacionados están más abajo: llegan después y no demoran la ficha
+  const otros = await datos?.resto || [];
+  PRODUCTS = otros.map(p => (p.id === producto?.id ? producto : p));
+  if (producto && !PRODUCTS.includes(producto)) PRODUCTS.unshift(producto);
+  if (producto) renderRelated(producto); else renderDestacados();
 });

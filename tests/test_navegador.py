@@ -10,6 +10,7 @@ import sys
 import time
 import unittest
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 from tests import RAIZ
 
@@ -72,7 +73,7 @@ class Navegador(unittest.TestCase):
         self.addCleanup(ctx.close)
         p = ctx.new_page()
         p.set_default_timeout(15000)
-        self.fallas = []
+        self.fallas, self.pedidos = [], []
         p.on("pageerror", lambda e: self.fallas.append(str(e)))
         p.on("console", lambda m: self.fallas.append(m.text) if m.type == "error" and "Content Security Policy" in m.text else None)
 
@@ -80,7 +81,13 @@ class Navegador(unittest.TestCase):
             tabla = re.search(r"/rest/v1/(\w+)", ruta_.request.url)[1]
             if base is None:
                 return ruta_.abort()
+            q = parse_qs(urlsplit(ruta_.request.url).query)
+            self.pedidos.append((tabla, q))
             filas = base.get(tabla, [])
+            if "id" in q and tabla == "products":
+                filas = [f for f in filas if f"eq.{f['id']}" == q["id"][0]]
+            if q.get("select", ["*"])[0] != "*":
+                filas = [{c: f.get(c) for c in q["select"][0].split(",")} for f in filas]
             uno = "vnd.pgrst.object" in (ruta_.request.headers.get("accept") or "")
             ruta_.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps((filas[0] if filas else None) if uno else filas))
         p.route("**/*.supabase.co/storage/**", lambda r: r.fulfill(status=200, content_type="image/png", headers={"access-control-allow-origin": "*"}, body=PIXEL))
@@ -111,6 +118,15 @@ class Navegador(unittest.TestCase):
         self.assertIn("Picadora N° 22", p.title())
         self.assertEqual(p.locator("#product-desc br").count(), 1)
         self.sin_fallas()
+
+    def test_ficha_pide_solo_lo_suyo(self):
+        base = {**BUENO, "products": BUENO["products"] + [producto(9, name="Picadora N° 32"), producto(10, name="Destacado", featured=True)]}
+        p = self.abrir("/producto?id=7", base, espera="#product-name:has-text('Picadora')")
+        expect(p.locator("#related-grid .related-card-name")).to_have_text(["Picadora N° 32", "Destacado"])
+        enteros = [q for t, q in self.pedidos if t == "products" and q["select"] == ["*"]]
+        self.assertEqual([q["id"] for q in enteros], [["eq.7"]], "la ficha no tiene que bajar el catálogo entero")
+        p = self.abrir("/producto?id=99999", base, espera="#sin-producto:visible")
+        expect(p.locator("#related-grid .related-card-name")).to_have_text(["Destacado"])
 
     def test_producto_que_no_existe(self):
         p = self.abrir("/producto?id=99999", espera="#sin-producto:visible")
