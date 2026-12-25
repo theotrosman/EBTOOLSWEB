@@ -214,7 +214,7 @@ function renderCategories() {
     });
     return `
     <button type="button" class="cat-card" data-cat="${cat.key}" onclick="filterByCat('${cat.key}')">
-      <span class="cat-top"><span class="cat-icon">${cat.icon}</span><span><span class="cat-name">${cat.label}</span><span class="cat-count">${suyos.length} producto${suyos.length === 1 ? '' : 's'}</span></span></span>
+      <span class="cat-top"><span class="cat-icon">${cat.icon}</span><span><span class="cat-name">${esc(cat.label)}</span><span class="cat-count">${suyos.length} producto${suyos.length === 1 ? '' : 's'}</span></span></span>
       <span class="cat-fotos">${fotos.map(p => `<img${cors(p.img)} src="${esc(optimizeImgUrl(p.img, 200, 80))}" alt="" loading="lazy" decoding="async" width="200" height="200" onerror="this.style.visibility='hidden'">`).join('')}</span>
     </button>`;
   }).join('');
@@ -304,17 +304,16 @@ function productCardHTML(p) {
   const thumb   = optimizeImgUrl(p.img, 480, 82);
   const srcset  = imgSrcset(p.img, 480, 82);
   const isOpt   = thumb !== p.img;
-  const onErr   = `onProductImgError(this, ${isOpt ? `'${esc(p.img)}'` : 'null'})`;
   const avail   = p.availability || 'available';
-  const availChip = avail !== 'available'
-    ? `<span class="avail-chip avail-chip--${avail}">${AVAIL[avail]?.label || avail}</span>`
+  const availChip = avail !== 'available' && AVAIL[avail]
+    ? `<span class="avail-chip avail-chip--${avail}">${AVAIL[avail].label}</span>`
     : '';
   return `<div class="product-card" data-id="${p.id}" onclick="openModal(${p.id})">
     <div class="product-img-wrap">
       <img${cors(p.img)} src="${esc(thumb)}"${srcset ? ` srcset="${esc(srcset)}"` : ''} alt="${esc(p.name)}"
-           loading="lazy" decoding="async"
+           loading="lazy" decoding="async"${isOpt ? ` data-original="${esc(p.img)}"` : ''}
            onload="this.closest('.product-img-wrap')?.classList.add('img-loaded')"
-           onerror="${onErr}">
+           onerror="onProductImgError(this, this.dataset.original)">
       ${(p.badge && p.badge_enabled) ? `<span class="product-badge" style="background:${BADGE_COLORS[p.badge_color]||BADGE_COLORS.green}">${esc(p.badge)}</span>` : ''}
       ${availChip}
     </div>
@@ -454,7 +453,7 @@ function buildFilterPills() {
   if (!wrap) return;
   const all = [{ key: 'all', label: `Todos <small>${PRODUCTS.length}</small>` }, ...categoriasConProductos().map(c => ({
     key: c.key,
-    label: `<span class="fp-i" aria-hidden="true">${c.icon || ''}</span>${c.label} <small>${PRODUCTS.filter(p => productHasCat(p, c.key)).length}</small>`
+    label: `<span class="fp-i" aria-hidden="true">${c.icon || ''}</span>${esc(c.label)} <small>${PRODUCTS.filter(p => productHasCat(p, c.key)).length}</small>`
   }))];
   wrap.innerHTML = all.map(c =>
     `<button class="filter-pill ${c.key==='all'?'active':''}" data-cat="${c.key}" onclick="filterByCat('${c.key}')">${c.label}</button>`
@@ -474,7 +473,7 @@ function buildSubcatPills() {
 
   const total = PRODUCTS.filter(p => productHasCat(p, currentCat)).length;
   const pills = [{ key:'all', label: `Todas <small>${total}</small>` }, ...subs.map(s => ({
-    key: s.key, label: `${s.label} <small>${s.count}</small>`
+    key: s.key, label: `${esc(s.label)} <small>${s.count}</small>`
   }))];
   wrap.classList.add('visible');
   wrap.classList.remove('abierto');
@@ -525,7 +524,6 @@ let modalOpen = false;
 function openModal(id) {
   const p = getProductById(id);
   if (!p) return;
-  if (typeof trackProductClick === 'function') trackProductClick(id);
   window.__EB_PRODUCT_ID = id;
   if (window.EBTrack) window.EBTrack.productView(id, { meta: { source: 'modal', name: p.name, cats: p.cats || [] } });
 
@@ -648,6 +646,13 @@ function acomodarAncla() {
   window.scrollTo({ top: Math.max(0, destino.getBoundingClientRect().top + window.scrollY - barra), behavior: 'instant' });
 }
 
+/* La base no respondió: se avisa y se ofrecen las páginas fijas de cada categoría, que no dependen de ella. */
+function catalogoCaido() {
+  initBanner();
+  const links = [...document.querySelectorAll('.footer-cats a[href^="/categoria/"]')].map(a => `<a href="${esc(a.getAttribute('href'))}">${esc(a.textContent)}</a>`).join(' · ');
+  document.getElementById('products-grid').innerHTML = `<div class="no-results">No pudimos cargar el buscador de productos. Probá recargar la página o entrá por categoría:<br>${links}</div>`;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
   initHeroFrases();
@@ -658,10 +663,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   initScrollTop();
   renderProductSkeletons(PAGE_SIZE);  // mantiene el alto mientras llegan los productos
 
-  if (typeof loadDataFromSupabase !== 'function') { renderAllDataDependent(); initBanner(); return; }
-  // Si la base tarda más de 2,8 s se muestra la copia guardada y se actualiza cuando responde.
-  const sb = loadDataFromSupabase().catch(() => false);
-  const raced = await Promise.race([sb, new Promise(r => setTimeout(() => r('timeout'), 2800))]);
-  renderAllDataDependent(); initBanner(); acomodarAncla();
-  if (raced === 'timeout') sb.then(ok => { if (ok) { renderAllDataDependent(); initBanner(); acomodarAncla(); } });
+  const mostrar = () => { renderAllDataDependent(); initBanner(); acomodarAncla(); };
+  const carga = loadDataFromSupabase().catch(() => false);
+  if (await Promise.race([carga, new Promise(r => setTimeout(r, 10000))])) return mostrar();
+  catalogoCaido();
+  carga.then(ok => { if (ok) mostrar(); });  // respondió tarde: se muestra igual
 });

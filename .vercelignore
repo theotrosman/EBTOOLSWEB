@@ -1,6 +1,6 @@
 # Archivos de trabajo: están en el repo pero no tienen por qué poder abrirse desde la web
-/*.sql
-/migrations
+/db
+/docs
 /scripts
 /*.md
 /.github

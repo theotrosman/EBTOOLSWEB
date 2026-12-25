@@ -1418,7 +1418,6 @@ a:focus-visible, button:focus-visible, .cat-card:focus-visible, .product-card:fo
 .product-card { border: 0; border-radius: 16px; box-shadow: var(--borde); animation: eb-sube .3s ease-out both; }
 .product-card:hover .product-name { color: inherit; }
 .product-img-wrap { background: #fff !important; }
-.product-cat-tags { display: none; }  /* la categoría va escrita abajo, sin tapar la foto */
 .product-body { padding: 14px 16px 16px; border-top: 1px solid #f0f0f0; }
 .product-cat { font-size: .82rem; color: #666; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product-name { font-size: 1rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.35; min-height: calc(1rem * 1.35 * 2); }

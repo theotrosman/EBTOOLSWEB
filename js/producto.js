@@ -182,16 +182,16 @@ const YT_BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 function buildSlideHtml(item, i, productName) {
   if (item.type === 'yt') {
     const poster = `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`;
-    return `<div class="carousel-slide carousel-slide--yt" data-idx="${i}" data-yt="${escAttr(item.id)}">
-      <img src="${escAttr(poster)}" alt="Video ${i + 1} — ${escAttr(productName)}" loading="lazy"
-           onerror="this.src='https://i.ytimg.com/vi/${escAttr(item.id)}/mqdefault.jpg'">
+    return `<div class="carousel-slide carousel-slide--yt" data-idx="${i}" data-yt="${esc(item.id)}">
+      <img src="${esc(poster)}" alt="Video ${i + 1} — ${esc(productName)}" loading="lazy"
+           onerror="this.src='https://i.ytimg.com/vi/${esc(item.id)}/mqdefault.jpg'">
       <div class="slide-play-btn">${PLAY_SVG_LG}</div>
       <span class="slide-yt-badge">${YT_BADGE_SVG} YouTube</span>
     </div>`;
   }
   if (item.type === 'vid') {
     return `<div class="carousel-slide carousel-slide--vid" data-idx="${i}">
-      <video src="${escAttr(item.url)}" playsinline preload="metadata"
+      <video src="${esc(item.url)}" playsinline preload="metadata"
              onerror="this.parentElement.style.display='none'"></video>
       <div class="slide-play-btn">${PLAY_SVG_LG}</div>
     </div>`;
@@ -199,9 +199,9 @@ function buildSlideHtml(item, i, productName) {
   // img
   const src = optimizeImgUrl(item.url, 900, 85);
   return `<div class="carousel-slide" data-idx="${i}">
-    <img${cors(item.url)} src="${escAttr(src)}" alt="${escAttr(productName)} — imagen ${i + 1}"
+    <img${cors(item.url)} src="${esc(src)}" alt="${esc(productName)} — imagen ${i + 1}"
          loading="${i === 0 ? 'eager' : 'lazy'}" decoding="async"
-         onerror="onProductImgError(this, ${src !== item.url ? `'${escAttr(item.url)}'` : 'null'}, el => el.parentElement.classList.add('carousel-slide--error'))">
+         ${src !== item.url ? `data-original="${esc(item.url)}" ` : ''}onerror="onProductImgError(this, this.dataset.original, el => el.parentElement.classList.add('carousel-slide--error'))">
   </div>`;
 }
 
@@ -209,7 +209,7 @@ function buildThumbHtml(item, i) {
   if (item.type === 'yt') {
     const poster = `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`;
     return `<button class="gallery-thumb gallery-thumb--yt ${i === 0 ? 'active' : ''}" data-go="${i}" aria-label="Video ${i + 1}">
-      <img src="${escAttr(poster)}" alt="" loading="lazy">
+      <img src="${esc(poster)}" alt="" loading="lazy">
       <span class="thumb-play-icon">${PLAY_SVG_SM}</span>
     </button>`;
   }
@@ -220,8 +220,8 @@ function buildThumbHtml(item, i) {
   }
   const thumbSrc = optimizeImgUrl(item.url, 120, 75);
   return `<button class="gallery-thumb ${i === 0 ? 'active' : ''}" data-go="${i}" aria-label="Imagen ${i + 1}">
-    <img${cors(item.url)} src="${escAttr(thumbSrc)}" alt="" loading="lazy"
-         onerror="onProductImgError(this, ${thumbSrc !== item.url ? `'${escAttr(item.url)}'` : 'null'}, el => el.parentElement.style.display='none')">
+    <img${cors(item.url)} src="${esc(thumbSrc)}" alt="" loading="lazy"
+         ${thumbSrc !== item.url ? `data-original="${esc(item.url)}" ` : ''}onerror="onProductImgError(this, this.dataset.original, el => el.parentElement.style.display='none')">
   </button>`;
 }
 
@@ -258,7 +258,7 @@ function initCarousel(product) {
       if (slide.classList.contains('playing')) return;
       const id = slide.dataset.yt;
       slide.classList.add('playing');
-      slide.innerHTML = `<iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0"
+      slide.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0"
         title="Video del producto" frameborder="0" allowfullscreen
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>`;
     });
@@ -332,10 +332,6 @@ function initCarousel(product) {
   bindCarouselSwipe(trackEl);
 
   goCarouselTo(0);
-}
-
-function escAttr(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
 function goCarousel(delta) {
@@ -414,8 +410,7 @@ function relatedCardHTML(p) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
-  if (typeof loadDataFromSupabase === 'function') {
-    try { await loadDataFromSupabase(); } catch (e) { /* keep fallback */ }
-  }
+  const cargo = await loadDataFromSupabase().catch(() => false), id = Number(new URLSearchParams(location.search).get('id'));
+  if (!cargo && Number.isInteger(id) && id > 0) return void location.replace(`/producto/${id}`);  // la base no respondió: la página fija no depende de ella
   renderProduct();
 });

@@ -1,8 +1,7 @@
 /* ===== EBTOOLS — SUPABASE DATA LAYER =====
    Inicializa el cliente Supabase y carga categorías, subcategorías y
-   productos desde la base. Si Supabase no está configurado o falla la
-   conexión, el sitio sigue funcionando con los datos bundleados de
-   products-data.js (PRODUCTS / CATEGORIES / SUBCATEGORIES). */
+   productos desde la base. Todo pasa por js/seguro.js antes de usarse.
+   Si la base no responde, cada página avisa y ofrece las páginas fijas. */
 
 const SB_CFG = window.EBTOOLS_CONFIG || {};
 const SB_READY = SB_CFG.SUPABASE_URL &&
@@ -19,8 +18,7 @@ function getSupabase() {
   return supabaseClient;
 }
 
-/* Carga los datos desde Supabase y reemplaza los globals.
-   Devuelve true si cargó desde la base, false si usa fallback. */
+/* Trae el catálogo. Devuelve true si cargó y false si la base no respondió. */
 async function loadDataFromSupabase() {
   const sb = getSupabase();
   if (!sb) return false;
@@ -34,25 +32,26 @@ async function loadDataFromSupabase() {
     ]);
 
     if (cats.error || subs.error || prods.error) {
-      console.warn('[EBTOOLS] Error leyendo Supabase, uso datos locales.',
+      console.warn('[EBTOOLS] Error leyendo Supabase.',
         cats.error || subs.error || prods.error);
       return false;
     }
     if (!cats.data?.length || !prods.data?.length) {
-      console.warn('[EBTOOLS] Supabase sin datos, uso datos locales.');
+      console.warn('[EBTOOLS] Supabase sin datos.');
       return false;
     }
 
-    CATEGORIES = cats.data.map(c => ({ key: c.key, label: c.label, icon: c.icon || '' }));
-    SUBCATEGORIES = subs.data.map(s => ({ key: s.key, cat: s.cat, label: s.label }));
+    const links = v => (Array.isArray(v) ? v : []).map(Seguro.url).filter(Boolean);
+    const claves = v => (Array.isArray(v) ? v : []).filter(Seguro.clave);
+    CATEGORIES = cats.data.filter(c => Seguro.clave(c.key)).map(c => ({ key: c.key, label: c.label, icon: Seguro.svg(c.icon) }));
+    SUBCATEGORIES = subs.data.filter(s => Seguro.clave(s.key)).map(s => ({ key: s.key, cat: s.cat, label: s.label }));
     PRODUCTS = prods.data.map(p => ({
-      id: p.id, name: p.name, slug: p.slug,
-      cats: Array.isArray(p.cats) ? p.cats : (p.cat ? [p.cat] : []),
-      subcats: Array.isArray(p.subcats) ? p.subcats : (p.subcat ? [p.subcat] : []),
-      img: p.img, short: p.short || '', desc: p.descr || '',
-      images:        Array.isArray(p.images)      ? p.images.filter(Boolean)      : [],
-      videos:        Array.isArray(p.videos)      ? p.videos.filter(Boolean)      : [],
-      related_ids:   Array.isArray(p.related_ids) ? p.related_ids                : [],
+      id: Number(p.id), name: p.name || '', slug: p.slug,
+      cats: claves(p.cats), subcats: claves(p.subcats),
+      img: Seguro.url(p.img), short: p.short || '', desc: p.descr || '',
+      images:        links(p.images),
+      videos:        links(p.videos),
+      related_ids:   (p.related_ids || []).map(Number),
       featured:        !!p.featured,
       featured_sort:   p.featured_sort   || 0,
       sort:            p.sort || 0,
@@ -68,15 +67,7 @@ async function loadDataFromSupabase() {
 
     return true;
   } catch (err) {
-    console.warn('[EBTOOLS] Supabase no disponible, uso datos locales.', err);
+    console.warn('[EBTOOLS] Supabase no disponible.', err);
     return false;
   }
-}
-
-/* Registra una vista de producto. Fire-and-forget: no bloquea la UI.
-   Llamar desde openModal() en main.js. */
-function trackProductClick(productId) {
-  const sb = getSupabase();
-  if (!sb || !productId) return;
-  sb.from('product_events').insert({ product_id: productId });
 }

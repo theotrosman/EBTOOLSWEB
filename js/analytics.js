@@ -4,7 +4,7 @@
    clicks a WhatsApp / redes, scroll, tiempo en página y el recorrido completo.
 
    Todo va a una sola tabla `analytics_events` en Supabase (ver
-   analytics-schema.sql). Es 100% fire-and-forget: si Supabase falla o no está
+   db/schema.sql). Es 100% fire-and-forget: si Supabase falla o no está
    configurado, el sitio sigue andando exactamente igual. Nunca tira errores
    hacia la UI.
 

@@ -65,6 +65,21 @@ Panel de administración con login, pensado para que cualquier persona del equip
 
 ---
 
+## Cómo está ordenado
+
+| Carpeta | Qué hay |
+|---|---|
+| `/*.html` | Inicio, ficha, panel, preguntas frecuentes y legales |
+| `producto/` `categoria/` `equipamiento/` `guias/` `fotos/` | Páginas y fotos que **genera** `scripts/prerender.py`. No se editan a mano |
+| `js/` `css/` | Código y estilos. `js/seguro.js` revisa todo lo que entra o sale de la base |
+| `api/` | Prospección, detrás del PIN del panel. Ver [docs/prospeccion.md](docs/prospeccion.md) |
+| `db/` | `schema.sql` arma una base nueva; cada cambio va en un archivo de `migrations/` |
+| `scripts/` | Generar las páginas, avisar a los buscadores y el servidor local |
+
+Para verlo en tu compu: `python3 scripts/dev_server.py` y abrir `http://localhost:8787`.
+
+---
+
 ## Contacto
 
 - **WhatsApp:** +54 9 11 7134-9389
@@ -73,4 +88,6 @@ Panel de administración con login, pensado para que cualquier persona del equip
 
 ---
 
-© EBTOOLS Herramientas — Importadores y distribuidores · Argentina.
+## Licencia
+
+© 2026 El Bahiense S.A.I.C. (EBTOOLS). Todos los derechos reservados: el repositorio es público, pero no es código abierto. Ver [LICENSE](LICENSE) y [AVISOS-DE-TERCEROS.md](AVISOS-DE-TERCEROS.md).

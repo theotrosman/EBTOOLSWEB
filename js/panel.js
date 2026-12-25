@@ -42,6 +42,9 @@ const _ordenAntes = new Map();  // id → cómo estaba el orden antes de tocarlo
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
+// Un dato adentro de un onclick="…": primero como texto de JavaScript y después como atributo.
+const enJs = v => esc(JSON.stringify(v));
+
 // Genera una "clave" interna a partir del nombre (el empleado nunca la ve).
 const slugify = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // Íconos listos para elegir al crear una categoría (el empleado solo toca uno).
@@ -245,9 +248,9 @@ function renderCats() {
   wrap.innerHTML = '<div class="c-grid">' + list.map(c => {
     const suyos = state.products.filter(p => pcats(p).includes(c.key)), lugar = visibles.indexOf(c.key) + 1;
     return `<article class="c-card">
-      <div class="c-top"><div class="row-icon">${c.icon || ''}</div><div><h3>${esc(c.label)}</h3><p>${nProd(suyos.length)}</p></div></div>
+      <div class="c-top"><div class="row-icon">${Seguro.svg(c.icon)}</div><div><h3>${esc(c.label)}</h3><p>${nProd(suyos.length)}</p></div></div>
       <div class="c-fotos">${suyos.filter(p => p.img).slice(0, 4).map(p => `<img src="${esc(mini(p.img, 200))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</div>
-      <div class="c-pie"><span>${lugar ? `Sale en el lugar ${lugar}` : 'No se ve: no tiene productos visibles'}</span><button class="icon-btn" onclick="editCat('${esc(c.key)}')">Editar</button><button class="icon-btn danger" onclick="delCat('${esc(c.key)}')" title="Borrar" aria-label="Borrar ${esc(c.label)}">${TACHO}</button></div>
+      <div class="c-pie"><span>${lugar ? `Sale en el lugar ${lugar}` : 'No se ve: no tiene productos visibles'}</span><button class="icon-btn" onclick="editCat(${enJs(c.key)})">Editar</button><button class="icon-btn danger" onclick="delCat(${enJs(c.key)})" title="Borrar" aria-label="Borrar ${esc(c.label)}">${TACHO}</button></div>
     </article>`;
   }).join('') + '</div>';
 }
@@ -582,9 +585,9 @@ function renderSubcats() {
   }
   if (!list.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ninguna subcategoría con eso.</div></div>'; return; }
   const grupos = [...state.cats.map(c => [c, list.filter(s => s.cat === c.key)]), [{ label: 'Sin categoría' }, list.filter(s => !state.cats.some(c => c.key === s.cat))]].filter(g => g[1].length);
-  wrap.innerHTML = grupos.map(([c, subs]) => `<h3 class="sec-t"><span class="row-icon">${c.icon || ''}</span>${esc(c.label)} <small>${subs.length} subcategoría${subs.length === 1 ? '' : 's'}</small></h3><div class="s-grid">` + subs.map(s => `
+  wrap.innerHTML = grupos.map(([c, subs]) => `<h3 class="sec-t"><span class="row-icon">${Seguro.svg(c.icon)}</span>${esc(c.label)} <small>${subs.length} subcategoría${subs.length === 1 ? '' : 's'}</small></h3><div class="s-grid">` + subs.map(s => `
     <div class="s-item"><div><b>${esc(s.label)}</b><small>${nProd(state.products.filter(p => psubs(p).includes(s.key)).length)}</small></div>
-      <button class="icon-btn" onclick="editSubcat('${esc(s.key)}')">Editar</button><button class="icon-btn danger" onclick="delSubcat('${esc(s.key)}')" title="Borrar" aria-label="Borrar ${esc(s.label)}">${TACHO}</button></div>`).join('') + '</div>').join('');
+      <button class="icon-btn" onclick="editSubcat(${enJs(s.key)})">Editar</button><button class="icon-btn danger" onclick="delSubcat(${enJs(s.key)})" title="Borrar" aria-label="Borrar ${esc(s.label)}">${TACHO}</button></div>`).join('') + '</div>').join('');
 }
 
 /* ---------- MODAL ---------- */
@@ -754,8 +757,14 @@ function extraVidRow(url = '') {
 async function uploadMediaFile(file) {
   file = await achicar(file);
   if (!file) return null;
-  if (file.size > 50 * 1024 * 1024) { toast('El archivo supera los 50MB.', true); return null; }
-  const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  return subir(file);
+}
+/** Sube el archivo si es una foto o un video. El nombre y la extensión los pone el panel según el tipo, no el que traiga. */
+const EXTENSION = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+async function subir(file) {
+  const ext = Object.hasOwn(EXTENSION, file.type) && EXTENSION[file.type];
+  if (!ext) { toast('Ese archivo no se puede subir. Usá una foto JPG, PNG o WEBP, o un video MP4.', true); return null; }
+  if (file.size > 50 * 1024 * 1024) { toast('El archivo supera los 50 MB.', true); return null; }
   const id  = crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
   const path = `products/${id}.${ext}`;
   const { error } = await sb.storage.from(IMG_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
@@ -914,7 +923,7 @@ function bindProductForm() {
     const f = $('extra-img-file'), link = $('extra-img-link');
     addImgBtn.addEventListener('click', () => f.click());
     f.addEventListener('change', async () => { const l = [...f.files]; f.value = ''; await sumarFotos(l); });
-    const pegar = () => { const u = link.value.trim(); if (!/^https?:\/\//.test(u)) return void toast('Pegá el link completo, con https://', true); $('extra-imgs').insertAdjacentHTML('beforeend', extraImgRow(u)); link.value = ''; };
+    const pegar = () => { const u = link.value.trim(); if (!Seguro.url(u)) return void toast('Pegá el link completo, con https://', true); $('extra-imgs').insertAdjacentHTML('beforeend', extraImgRow(u)); link.value = ''; };
     $('extra-img-link-btn').addEventListener('click', pegar);
     link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pegar(); } });
   }
@@ -967,7 +976,7 @@ async function handleImageFile(file) {
   dz?.classList.add('uploading');
   if (txt) txt.textContent = 'Subiendo...';
   file = await achicar(file);
-  const url = !file ? null : file.size > 5 * 1024 * 1024 ? (toast('La imagen no puede superar los 5 MB.', true), null) : await uploadImage(file);
+  const url = !file ? null : file.size > 5 * 1024 * 1024 ? (toast('La imagen no puede superar los 5 MB.', true), null) : await subir(file);
   dz?.classList.remove('uploading');
   if (txt) txt.textContent = 'Tocá para elegir una foto o arrastrala acá';
   if (url) {
@@ -975,21 +984,6 @@ async function handleImageFile(file) {
     refreshThumb();
     toast('Imagen subida');
   }
-}
-
-async function uploadImage(file) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  const id  = crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
-  const path = `products/${id}.${ext}`;
-  const { error } = await sb.storage.from(IMG_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-  if (error) {
-    const msg = /bucket/i.test(error.message)
-      ? `Falta crear el bucket "${IMG_BUCKET}" en Supabase (corré el SQL de Storage).`
-      : 'Error al subir: ' + error.message;
-    toast(msg, true);
-    return null;
-  }
-  return sb.storage.from(IMG_BUCKET).getPublicUrl(path).data?.publicUrl || null;
 }
 
 function newProduct() {
@@ -1013,34 +1007,55 @@ function editProduct(id) {
   });
   bindProductForm();
 }
-function collectProduct() {
-  const name = formVal('name').trim();
-  if (!name) { $('modal-msg').textContent = 'El nombre es obligatorio.'; return null; }
-  const cats = checkedVals('cats');
-  if (!cats.length) { $('modal-msg').textContent = 'Elegí al menos una categoría.'; return null; }
-  const subcats = checkedVals('subcats');
-
-  if ($('modal-form').querySelector('.foto-t.subiendo, .dropzone.uploading')) { $('modal-msg').textContent = 'Esperá a que terminen de subir las fotos.'; return null; }
-  if ($('extra-img-link')?.value.trim()) $('extra-img-link-btn').click();
-  const images = [...$('modal-form').querySelectorAll('.extra-img-input')]
-    .map(i => i.value.trim()).filter(Boolean);
-  const videos = [...$('modal-form').querySelectorAll('.extra-vid-input')]
-    .map(i => i.value.trim()).filter(Boolean);
-  const related_ids = checkedVals('related_ids').map(Number);
-
+/* ---------- LO QUE SE ESCRIBE EN LOS FORMULARIOS ----------
+   Antes de guardar, cada dato se limpia y se revisa con js/seguro.js. Si algo está mal se avisa y no se guarda nada. */
+const LARGOS = { nombre: 120, corta: 300, descripcion: 8000, etiqueta: 40, categoria: 80, banner: 300 };
+const AVISAR = 'aviso';  // marca los errores que son para la persona, no fallas del programa
+const frenar = m => { throw Object.assign(new Error(m), { name: AVISAR }); };
+function textoDe(v, cual, max, renglones) {
+  const t = Seguro.texto(v, renglones);
+  if (t.length > max) frenar(`${cual}: el texto es muy largo (${t.length} letras, el máximo es ${max}).`);
+  return t;
+}
+function linkDe(v, cual) {
+  const s = String(v ?? '').trim(), u = Seguro.url(s);
+  if (s && !u) frenar(`${cual}: el link no es válido. Tiene que empezar con https://`);
+  return u;
+}
+const uno = (v, lista, si_no) => (lista.some(o => o.value === v) ? v : si_no);
+const soloClaves = (v, lista) => [...new Set(v)].filter(k => lista.some(x => x.key === k));
+/** Corre `f` y, si frena por un dato mal escrito, muestra el motivo en la ventana. */
+function revisar(f) {
+  try { return f(); } catch (e) { if (e.name !== AVISAR) throw e; $('modal-msg').textContent = e.message; return null; }
+}
+/** Lo que se guarda de un producto, venga del formulario o de la importación. */
+function productoLimpio(p) {
+  const name = textoDe(p.name, 'Nombre', LARGOS.nombre) || frenar('El nombre es obligatorio.');
+  const cats = soloClaves(p.cats, state.cats);
+  if (!cats.length) frenar('Elegí al menos una categoría.');
   return {
-    name, slug: slugify(name),
-    cats, subcats,
-    img: formVal('img').trim(),
-    images, videos, related_ids,
-    short: formVal('short').trim(),
-    descr: formVal('descr').trim(),
-    active: $('modal-form').elements['active'].checked,
-    availability: formVal('availability') || 'available',
-    badge: formVal('badge').trim(),
-    badge_color: formVal('badge_color') || 'green',
-    badge_enabled: !!$('modal-form').elements['badge_enabled']?.checked,
+    name, slug: slugify(name), cats, subcats: soloClaves(p.subcats, state.subcats),
+    img: linkDe(p.img, 'Foto principal'),
+    short: textoDe(p.short, 'Descripción corta', LARGOS.corta),
+    descr: textoDe(p.descr, 'Descripción', LARGOS.descripcion, true),
+    active: p.active !== false,
   };
+}
+function collectProduct() {
+  const form = $('modal-form');
+  if (form.querySelector('.foto-t.subiendo, .dropzone.uploading')) { $('modal-msg').textContent = 'Esperá a que terminen de subir las fotos.'; return null; }
+  if ($('extra-img-link')?.value.trim()) $('extra-img-link-btn').click();
+  const links = (sel, cual) => [...form.querySelectorAll(sel)].map((i, n) => linkDe(i.value, `${cual} ${n + 1}`)).filter(Boolean);
+  return revisar(() => ({
+    ...productoLimpio({ name: formVal('name'), cats: checkedVals('cats'), subcats: checkedVals('subcats'), img: formVal('img'),
+      short: formVal('short'), descr: formVal('descr'), active: form.elements['active'].checked }),
+    images: links('.extra-img-input', 'Foto'), videos: links('.extra-vid-input', 'Video'),
+    related_ids: checkedVals('related_ids').map(Number).filter(n => n > 0),
+    availability: uno(formVal('availability'), AVAIL_OPTIONS, 'available'),
+    badge: textoDe(formVal('badge'), 'Etiqueta', LARGOS.etiqueta),
+    badge_color: uno(formVal('badge_color'), BADGE_COLOR_OPTIONS, 'green'),
+    badge_enabled: !!form.elements['badge_enabled']?.checked,
+  }));
 }
 async function delProduct(id) {
   const p = state.products.find(x => x.id === id);
@@ -1093,13 +1108,9 @@ async function doBulkImport() {
     const subs = Array.isArray(p.subcats) ? p.subcats : (p.subcat ? [p.subcat] : []);
     const badSub = subs.find(s => !validSubs.has(s));
     if (badSub) { msg.textContent = `${n} (${p.name}): subcategoría inexistente "${badSub}".`; return; }
-    rows.push({
-      name: String(p.name).trim(),
-      slug: String(p.slug || p.name).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-      cats, subcats: subs,
-      img: p.img || '', short: p.short || '', descr: p.descr || '',
-      active: p.active !== false,
-    });
+    const fila = revisar(() => productoLimpio({ ...p, cats, subcats: subs }));
+    if (!fila) { msg.textContent = `${n} (${p.name}): ${msg.textContent}`; return; }
+    rows.push(fila);
   }
   const { error } = await sb.from('products').insert(rows);
   if (error) { msg.textContent = 'Error: ' + error.message; toast('Error al importar', true); return; }
@@ -1236,13 +1247,20 @@ function bindCatForm() {
     }
   });
 }
+const nombreDe = cual => revisar(() => textoDe(formVal('label'), 'Nombre', LARGOS.categoria) || frenar(`Escribí el nombre de ${cual}.`));
+/** El ícono elegido. Los de la lista van como están; uno pegado a mano se redibuja solo con formas. */
+function iconoDe(actual) {
+  const v = formVal('iconCustom').trim() || formVal('icon').trim() || actual;
+  return PRESET_ICONS.some(i => i.svg === v) ? v : revisar(() => Seguro.svg(v) || frenar('El ícono no es un dibujo SVG válido. Elegí uno de la lista.'));
+}
 function newCat() {
   openModal('Nueva categoría', catForm(null, true), async () => {
-    const label = formVal('label').trim();
-    if (!label) { $('modal-msg').textContent = 'Escribí el nombre de la categoría.'; return; }
+    const label = nombreDe('la categoría');
+    if (!label) return;
     const key = slugify(label);
     if (!key) { $('modal-msg').textContent = 'Ese nombre no es válido, probá con otro.'; return; }
-    const icon = formVal('iconCustom').trim() || formVal('icon').trim() || DEFAULT_CAT_ICON;
+    const icon = iconoDe(DEFAULT_CAT_ICON);
+    if (!icon) return;
     const sort = Math.max(0, ...state.cats.map(c => c.sort || 0)) + 1;
     const { error } = await sb.from('categories').insert({ key, label, icon, sort });
     afterSave(error, 'Categoría creada');
@@ -1252,9 +1270,10 @@ function newCat() {
 function editCat(key) {
   const c = state.cats.find(x => x.key === key);
   openModal('Editar categoría', catForm(c, false), async () => {
-    const label = formVal('label').trim();
-    if (!label) { $('modal-msg').textContent = 'Escribí el nombre de la categoría.'; return; }
-    const icon = formVal('iconCustom').trim() || formVal('icon').trim() || c.icon || DEFAULT_CAT_ICON;
+    const label = nombreDe('la categoría');
+    if (!label) return;
+    const icon = iconoDe(c.icon || DEFAULT_CAT_ICON);
+    if (!icon) return;
     const sort = parseInt(formVal('sort') || '0', 10);
     const { error } = await sb.from('categories').update({ label, icon, sort }).eq('key', key);
     if (error) { afterSave(error, ''); return; }
@@ -1325,8 +1344,8 @@ function subcatForm(s, isNew) {
 }
 function newSubcat() {
   openModal('Nueva subcategoría', subcatForm(null, true), async () => {
-    const label = formVal('label').trim();
-    if (!label) { $('modal-msg').textContent = 'Escribí el nombre de la subcategoría.'; return; }
+    const label = nombreDe('la subcategoría');
+    if (!label) return;
     const cat = formVal('cat');
     if (!cat) { $('modal-msg').textContent = 'Elegí a qué categoría pertenece.'; return; }
     const key = slugify(label);
@@ -1339,8 +1358,8 @@ function newSubcat() {
 function editSubcat(key) {
   const s = state.subcats.find(x => x.key === key);
   openModal('Editar subcategoría', subcatForm(s, false), async () => {
-    const label = formVal('label').trim();
-    if (!label) { $('modal-msg').textContent = 'Escribí el nombre de la subcategoría.'; return; }
+    const label = nombreDe('la subcategoría');
+    if (!label) return;
     const sort = parseInt(formVal('sort') || '0', 10);
     const { error } = await sb.from('subcategories').update({ cat: formVal('cat'), label, sort }).eq('key', key);
     if (error) { afterSave(error, ''); return; }
@@ -1402,7 +1421,7 @@ async function saveBanner() {
   const activeToggle = $('banner-active');
   if (!textInput || !activeToggle) return;
   const { error } = await sb.from('banner')
-    .upsert({ id: 1, text: textInput.value.trim(), active: activeToggle.checked });
+    .upsert({ id: 1, text: Seguro.texto(textInput.value).slice(0, LARGOS.banner), active: activeToggle.checked });
   if (error) { toast('Error: ' + error.message, true); return; }
   _bannerAntes = bannerAhora();
   toast(activeToggle.checked ? 'Listo, el banner ya se ve en la web' : 'Banner guardado. Está apagado, no se ve en la web');
@@ -1557,7 +1576,7 @@ function statsSetupMessage(msg) {
     <div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">Falta activar las estadísticas</div>
     <p style="color:var(--g700);max-width:560px;margin:0 auto 14px;line-height:1.5">
       Todavía no existe la tabla de eventos en Supabase. Corré una sola vez el archivo
-      <code style="background:var(--g200);padding:2px 6px;border-radius:5px">analytics-schema.sql</code>
+      <code style="background:var(--g200);padding:2px 6px;border-radius:5px">db/schema.sql</code>
       en <strong>Supabase → SQL Editor</strong> y volvé a entrar. A partir de ahí se registra
       automáticamente todo lo que hacen los visitantes.
     </p>
@@ -1959,7 +1978,7 @@ async function deleteSearchTerm(norm) {
 
   const { error } = await sb.from('analytics_events').delete().in('id', ids);
   if (error) {
-    toast('No se pudo borrar. Falta la política de DELETE en Supabase (ver analytics-schema.sql).', true);
+    toast('No se pudo borrar. Falta el permiso en Supabase (ver db/migrations/2026-12-03-seguridad.sql).', true);
     return;
   }
   toast(`Búsqueda “${norm}” borrada (${ids.length} evento${ids.length === 1 ? '' : 's'}).`);

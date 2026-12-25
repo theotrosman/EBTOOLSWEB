@@ -376,7 +376,6 @@ VIEWS.inicio = async () => {
 const PALETTE = ['#F47B20', '#2E86DE', '#27AE60', '#8E44AD', '#E74C3C', '#16A085', '#D35400', '#2C3E50', '#C0392B', '#1ABC9C'];
 const hashColor = t => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
 const initials = n => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(w => w.length > 2 || /^\d/.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
-const scoreColor = s => s >= 75 ? '#27AE60' : s >= 60 ? '#F47B20' : '#9a9a9a';
 
 /** Lo arma el servidor con la numeración oficial: vacío si es un fijo o si ya probaste y no tiene WhatsApp. */
 const waNumber = l => l.wa_num || '';
