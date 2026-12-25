@@ -1,7 +1,7 @@
 /* ===== EBTOOLS — SUPABASE DATA LAYER =====
    Inicializa el cliente Supabase y carga categorías, subcategorías y
    productos desde la base. Todo pasa por js/seguro.js antes de usarse.
-   La portada trae el catálogo entero; la ficha, solo su producto y una lista corta.
+   La portada trae primero lo que muestra y después las descripciones y demás fotos; la ficha, solo su producto y una lista corta.
    Si la base no responde, cada página avisa y ofrece las páginas fijas. */
 
 const SB_CFG = window.EBTOOLS_CONFIG || {};
@@ -80,7 +80,8 @@ async function loadDataFromSupabase() {
     const [cats, subs, prods, bannerRes] = await Promise.all([
       sb.from('categories').select('*').order('sort', { ascending: true }),
       sb.from('subcategories').select('*').order('sort', { ascending: true }),
-      sb.from('products').select('*').eq('active', true).order('sort', { ascending: true }),
+      sb.from('products').select('id,name,slug,cats,subcats,img,short,featured,featured_sort,sort,cat_order,subcat_order,badge,badge_color,badge_enabled,availability')
+        .eq('active', true).order('sort', { ascending: true }),
       sb.from('banner').select('text, active').eq('id', 1).maybeSingle(),
     ]);
 
@@ -104,4 +105,14 @@ async function loadDataFromSupabase() {
     console.warn('[EBTOOLS] Supabase no disponible.', err);
     return false;
   }
+}
+
+/* Portada: descripciones (para buscar y para la vista rápida) y demás fotos. Se pide cuando los productos ya se ven. */
+async function loadDetallesFromSupabase() {
+  const { data } = await getSupabase().from('products').select('id,descr,images').eq('active', true);
+  const porId = new Map((data || []).map(d => [Number(d.id), d]));
+  PRODUCTS.forEach(p => {
+    const d = porId.get(p.id);
+    if (d) { p.desc = d.descr || ''; p.images = links(d.images); }
+  });
 }

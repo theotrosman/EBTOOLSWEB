@@ -543,7 +543,7 @@ function openModal(id) {
   imgEl.alt = p.name;
   document.getElementById('modal-tag').textContent  = productCatLabels(p).join(' · ');
   document.getElementById('modal-name').textContent = p.name;
-  document.getElementById('modal-desc').innerHTML   = descToHtml(p.desc);
+  document.getElementById('modal-desc').innerHTML   = descToHtml(p.desc || p.short);
   document.getElementById('modal-wa-btn').href      = waMsg(p.name, p.id);
   document.getElementById('modal-page-btn').href    = `producto?id=${p.id}`;
   const consultBtn = document.getElementById('modal-consult-btn');
@@ -669,7 +669,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   initScrollTop();
   renderProductSkeletons(PAGE_SIZE);  // mantiene el alto mientras llegan los productos
 
-  const mostrar = () => { renderAllDataDependent(); initBanner(); acomodarAncla(); };
+  const mostrar = () => {
+    renderAllDataDependent(); initBanner(); acomodarAncla();
+    loadDetallesFromSupabase().then(() => {
+      if (searchQuery) renderProducts();  // ya estaba buscando: ahora también cuenta la descripción
+      if (modalOpen) document.getElementById('modal-desc').innerHTML = descToHtml(getProductById(window.__EB_PRODUCT_ID)?.desc);
+    }).catch(() => {});  // sin esto igual se busca por nombre
+  };
   const carga = loadDataFromSupabase().catch(() => false);
   if (await Promise.race([carga, new Promise(r => setTimeout(r, 10000))])) return mostrar();
   catalogoCaido();

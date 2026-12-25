@@ -47,8 +47,10 @@ function getRelated(product, limit = 12) {
       .filter(Boolean)
       .slice(0, limit);
   }
-  const cats = productCats(product);
-  return PRODUCTS
-    .filter(p => p.id !== product.id && productCats(p).some(c => cats.includes(c)))
-    .slice(0, limit);
+  // primero los del mismo tipo (subcategoría) y después el resto de la categoría
+  const comparte = (a, b) => a.some(x => b.includes(x));
+  const otros = PRODUCTS.filter(p => p.id !== product.id);
+  const tipo = otros.filter(p => comparte(productSubcats(p), productSubcats(product)));
+  const resto = otros.filter(p => !tipo.includes(p) && comparte(productCats(p), productCats(product)));
+  return [...tipo, ...resto].slice(0, limit);
 }

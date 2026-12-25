@@ -113,6 +113,25 @@ class Navegador(unittest.TestCase):
         expect(p.locator(".product-card .product-name")).to_have_text(["Tijera de poda"])
         self.sin_fallas()
 
+    def test_portada_liviana(self):
+        """Primero lo que se ve; la descripción llega después y sirve para buscar y para la vista rápida."""
+        base = {**BUENO, "products": [producto(7, name="Picadora N° 22", descr="Boca de hierro fundido"), producto(8, name="Tijera de poda")]}
+        p = self.abrir("/", base, espera=".product-card")
+        expect(p.locator(".product-card")).to_have_count(2)
+        p.wait_for_load_state("networkidle")
+        pedidos = [q["select"][0].split(",") for t, q in self.pedidos if t == "products"]
+        self.assertEqual([("descr" in s, "name" in s) for s in pedidos], [(False, True), (True, False)])
+        p.fill("#search-input", "hierro fundido")
+        expect(p.locator(".product-card .product-name")).to_have_text(["Picadora N° 22"])
+        p.click(".product-card .product-name")
+        expect(p.locator("#modal-desc")).to_have_text("Boca de hierro fundido")
+        self.sin_fallas()
+
+    def test_relacionados_del_mismo_tipo(self):
+        base = {**BUENO, "products": [producto(7), producto(8, name="Delantal", subcats=[]), producto(9, name="Otra picadora"), producto(10, name="Pala", cats=["agro"], subcats=[])]}
+        p = self.abrir("/producto?id=7", base, espera=".related-card")
+        expect(p.locator("#related-grid .related-card-name")).to_have_text(["Otra picadora", "Delantal"])
+
     def test_ficha(self):
         p = self.abrir("/producto?id=7", espera="#product-name:has-text('Picadora')")
         self.assertIn("Picadora N° 22", p.title())
