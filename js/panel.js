@@ -37,8 +37,6 @@ function fullTimestamp(iso) {
     hour: '2-digit', minute: '2-digit'
   });
 }
-const _featChanged    = new Set(); // IDs whose featured/featured_sort changed in the Destacados picker
-const _catalogChanged = new Set(); // IDs whose catalog_pinned/catalog_order changed in the Catálogo picker
 const _orderChanged   = new Set(); // IDs whose orden (sort / cat_order / subcat_order) changed en el tab Orden
 
 const $ = id => document.getElementById(id);
@@ -135,15 +133,14 @@ async function loadAll() {
   state.cats = c.data || [];
   state.subcats = s.data || [];
   state.products = p.data || [];
-  _featChanged.clear();
-  _catalogChanged.clear();
   _orderChanged.clear();
   populateSubcatCatFilter();
   populateOrderContext();
   renderProducts();
   renderCats();
   renderSubcats();
-  renderFeatured();
+  await cargarPortada();
+  if ($('tab-orden').classList.contains('active')) renderOrder();
 }
 
 const catLabel = k => state.cats.find(c => c.key === k)?.label || k;
@@ -243,98 +240,109 @@ function renderCats() {
     });
   }
   if (!list.length) { wrap.innerHTML = '<div class="c-grid"><div class="empty">No encontré ninguna categoría con eso.</div></div>'; return; }
-  wrap.innerHTML = '<div class="c-grid">' + list.map((c, i) => {
-    const suyos = state.products.filter(p => pcats(p).includes(c.key));
+  const visibles = state.cats.filter(c => state.products.some(p => p.active && pcats(p).includes(c.key))).map(c => c.key);
+  wrap.innerHTML = '<div class="c-grid">' + list.map(c => {
+    const suyos = state.products.filter(p => pcats(p).includes(c.key)), lugar = visibles.indexOf(c.key) + 1;
     return `<article class="c-card">
       <div class="c-top"><div class="row-icon">${c.icon || ''}</div><div><h3>${esc(c.label)}</h3><p>${nProd(suyos.length)}</p></div></div>
       <div class="c-fotos">${suyos.filter(p => p.img).slice(0, 4).map(p => `<img src="${esc(mini(p.img, 200))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</div>
-      <div class="c-pie"><span>${q ? '' : `Sale en el lugar ${i + 1}`}</span><button class="icon-btn" onclick="editCat('${esc(c.key)}')">Editar</button><button class="icon-btn danger" onclick="delCat('${esc(c.key)}')" title="Borrar" aria-label="Borrar ${esc(c.label)}">${TACHO}</button></div>
+      <div class="c-pie"><span>${lugar ? `Sale en el lugar ${lugar}` : 'No se ve: no tiene productos visibles'}</span><button class="icon-btn" onclick="editCat('${esc(c.key)}')">Editar</button><button class="icon-btn danger" onclick="delCat('${esc(c.key)}')" title="Borrar" aria-label="Borrar ${esc(c.label)}">${TACHO}</button></div>
     </article>`;
   }).join('') + '</div>';
 }
 
-/* ---------- ELEGIR PRODUCTOS: Destacados (inicio) y Primeros del catálogo ----------
-   Arriba los elegidos, en orden y con flechas; abajo el resto, para sumar. El número lo pone solo: 1, 2, 3… */
-const ELEGIR = {
-  featured: { on: 'featured', orden: 'featured_sort', cambios: () => _featChanged, titulo: 'En el inicio ahora' },
-  catalog: { on: 'catalog_pinned', orden: 'catalog_order', cambios: () => _catalogChanged, titulo: 'Se ven primero' },
-};
-const elegidos = k => state.products.filter(p => p[ELEGIR[k].on]).sort((a, b) => (a[ELEGIR[k].orden] || 0) - (b[ELEGIR[k].orden] || 0));
+/* ---------- PORTADA: los cuatro cuadros de arriba de todo ----------
+   Cada cuadro es una categoría y la foto de uno de sus productos. Se guarda en el producto elegido: featured = true y
+   featured_sort = lugar (1 a 4) × 100 + qué categoría suya es (0, 1…). Lo leen js/main.js y scripts/prerender.py: si cambia acá, cambia allá. */
 const kFoto = p => `<img src="${esc(mini(p.img))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
-
-function renderElegir(k) {
-  const c = ELEGIR[k], wrap = $(k + '-table');
-  if (!wrap) return;
-  const q = ($(k + '-search')?.value || '').trim().toLowerCase(), si = elegidos(k), n = c.cambios().size, btn = $(`save-${k}-btn`);
-  if (btn) { btn.classList.toggle('has-changes', n > 0); btn.textContent = 'Guardar cambios'; }
-  $(k + '-on').innerHTML = `<h3 class="sec-t">${c.titulo} <small>${si.length ? nProd(si.length) : ''}</small></h3>` + (si.length
-    ? '<div class="k-grid">' + si.map((p, i) => `<article class="k-card on"><span class="k-n">${i + 1}</span>${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p>
-        <div class="k-pie"><button class="icon-btn" onclick="moverElegido('${k}',${p.id},-1)" aria-label="Mover antes"${i ? '' : ' disabled'}>←</button><button class="icon-btn" onclick="moverElegido('${k}',${p.id},1)" aria-label="Mover después"${i < si.length - 1 ? '' : ' disabled'}>→</button><button class="icon-btn" onclick="elegir('${k}',${p.id},false)">Sacar</button></div></article>`).join('') + '</div>'
-    : '<div class="p-grid"><div class="empty">Todavía no elegiste ninguno. Agregalos desde acá abajo.</div></div>');
-  const resto = state.products.filter(p => !p[c.on] && coincide(p, q)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  if (!resto.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ningún producto con eso.</div></div>'; return; }
-  porPartes(wrap, 'k-grid', q, resto, p => `<article class="k-card">${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p><div class="k-pie"><button class="icon-btn sumar" onclick="elegir('${k}',${p.id},true)">+ Agregar</button></div></article>`);
+let _portada = [], _portadaAntes = '', _cuadro = -1;  // lo que se está armando, lo guardado y el cuadro al que se le elige la foto
+function cuadroDe(p) {
+  const v = p.featured ? p.featured_sort || 0 : 0, n = Math.floor(v / 100), cs = pcats(p);
+  return n >= 1 && n <= 4 && cs.length ? { n, cat: cs[v % 100] || cs[0] } : null;
 }
-function numerar(k, lista) {
-  const c = ELEGIR[k];
-  lista.forEach((p, i) => { if (p[c.orden] !== i + 1) { p[c.orden] = i + 1; c.cambios().add(p.id); } });
-  renderElegir(k);
+const prodDe = id => state.products.find(p => p.id === id);
+const deCategoria = cat => listaOrden({ type: 'cat', key: cat }).filter(p => p.active && p.img);
+
+/** Lo que muestra hoy la web, para los cuadros que nunca se eligieron desde acá. */
+async function portadaWeb() {
+  try {
+    const d = new DOMParser().parseFromString(await (await fetch('/index.html', { cache: 'no-cache' })).text(), 'text/html');
+    return [...d.querySelectorAll('.hero-cat')].map(a => ({ cat: a.getAttribute('href').split('/').pop(), id: Number(a.dataset.p) }));
+  } catch (_) { return []; }
 }
-function elegir(k, id, si) {
-  const c = ELEGIR[k], p = state.products.find(x => x.id === id);
-  if (!p) return;
-  const antes = elegidos(k).filter(x => x !== p);
-  p[c.on] = si; if (!si) p[c.orden] = 0;
-  c.cambios().add(id);
-  numerar(k, si ? [...antes, p] : antes);
-  toast(si ? `Quedó en el lugar ${antes.length + 1}. Falta guardar.` : 'Lo saqué. Falta guardar.');
+async function cargarPortada() {
+  const l = [null, null, null, null];
+  state.products.forEach(p => { const c = cuadroDe(p); if (c && p.active && !l.some(x => x && x.cat === c.cat)) l[c.n - 1] = { cat: c.cat, id: p.id }; });
+  if (l.includes(null)) {
+    const porTamano = [...state.cats].sort((a, b) => deCategoria(b.key).length - deCategoria(a.key).length).map(c => ({ cat: c.key }));
+    for (const x of [...await portadaWeb(), ...porTamano]) {
+      const libre = l.indexOf(null), p = prodDe(x.id) || deCategoria(x.cat)[0];
+      if (libre < 0) break;
+      if (p && p.active && !l.some(y => y && (y.cat === x.cat || y.id === p.id))) l[libre] = { cat: x.cat, id: p.id };
+    }
+  }
+  _portada = l.filter(Boolean); _portadaAntes = JSON.stringify(_portada); _cuadro = -1;
+  renderPortada();
 }
-function moverElegido(k, id, d) {
-  const l = elegidos(k), i = l.findIndex(p => p.id === id), j = i + d;
-  if (i < 0 || !l[j]) return;
-  [l[i], l[j]] = [l[j], l[i]];
-  numerar(k, l);
+function renderPortada() {
+  const cambio = JSON.stringify(_portada) !== _portadaAntes;
+  $('save-portada-btn').classList.toggle('has-changes', cambio);
+  $('portada-cuadros').innerHTML = _portada.map((x, i) => {
+    const p = prodDe(x.id), n = state.products.filter(q => q.active && pcats(q).includes(x.cat)).length;
+    return `<article class="port-card${i === _cuadro ? ' on' : ''}">
+      <div class="port-foto"><span class="k-n">${i + 1}</span>${p ? kFoto(p) : ''}</div>
+      <div class="port-datos">
+        <label class="field"><span>Categoría</span><select onchange="portadaCat(${i},this.value)" aria-label="Categoría del cuadro ${i + 1}">${state.cats.filter(c => c.key === x.cat || deCategoria(c.key).length).map(c => `<option value="${esc(c.key)}"${c.key === x.cat ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+        <p title="${esc(p?.name)}">${esc(p?.name || 'Sin foto elegida')}<small>${nProd(n)} en la categoría</small></p>
+        <div class="k-pie"><button class="icon-btn sumar" onclick="portadaElegir(${i})">Cambiar foto</button><button class="icon-btn" onclick="portadaMover(${i},-1)" aria-label="Mover antes"${i ? '' : ' disabled'}>←</button><button class="icon-btn" onclick="portadaMover(${i},1)" aria-label="Mover después"${i < _portada.length - 1 ? '' : ' disabled'}>→</button></div>
+      </div></article>`;
+  }).join('') || '<div class="p-grid"><div class="empty">Todavía no hay categorías con productos y fotos.</div></div>';
+  renderPortadaFotos();
 }
-const renderFeatured = () => renderElegir('featured'), renderCatalogPicker = () => renderElegir('catalog');
-
-async function saveFeatured() {
-  if (!_featChanged.size) { toast('Sin cambios que guardar'); return; }
-  const btn = $('save-featured-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
-
-  const toUpdate = state.products.filter(p => _featChanged.has(p.id));
-  const results = await Promise.all(toUpdate.map(p =>
-    sb.from('products').update({ featured: !!p.featured, featured_sort: p.featured_sort || 0 }).eq('id', p.id)
-  ));
-
-  if (btn) { btn.disabled = false; btn.textContent = 'Guardar cambios'; }
-
-  const firstError = results.find(r => r.error);
-  if (firstError?.error) { toast('Error: ' + firstError.error.message, true); return; }
-
-  _featChanged.clear();
-  toast(`${toUpdate.length} producto(s) actualizado(s)`);
-  renderFeatured();
+/** Abajo, los productos de la categoría del cuadro que se está cambiando. */
+function renderPortadaFotos() {
+  const x = _portada[_cuadro], wrap = $('portada-fotos');
+  $('portada-elegir').hidden = !x;
+  if (!x) { wrap.innerHTML = ''; return; }
+  $('portada-titulo').innerHTML = `Elegí la foto para ${esc(catLabel(x.cat))} <small>cuadro ${_cuadro + 1}</small>`;
+  const q = $('portada-search').value.trim().toLowerCase(), otros = new Set(_portada.filter(y => y !== x).map(y => y.id));
+  const lista = deCategoria(x.cat).filter(p => !otros.has(p.id) && coincide(p, q));
+  if (!lista.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ningún producto con eso.</div></div>'; return; }
+  porPartes(wrap, 'k-grid', x.cat + q, lista, p => `<article class="k-card${p.id === x.id ? ' on' : ''}">${kFoto(p)}<p title="${esc(p.name)}">${esc(p.name)}</p><div class="k-pie"><button class="icon-btn sumar" onclick="portadaFoto(${p.id})"${p.id === x.id ? ' disabled' : ''}>${p.id === x.id ? 'Es la de ahora' : 'Usar esta'}</button></div></article>`);
 }
-
-async function saveCatalogPins() {
-  if (!_catalogChanged.size) { toast('Sin cambios que guardar'); return; }
-  const btn = $('save-catalog-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
-
-  const toUpdate = state.products.filter(p => _catalogChanged.has(p.id));
-  const results = await Promise.all(toUpdate.map(p =>
-    sb.from('products').update({ catalog_pinned: !!p.catalog_pinned, catalog_order: p.catalog_order || 0 }).eq('id', p.id)
-  ));
-
-  if (btn) { btn.disabled = false; btn.textContent = 'Guardar cambios'; }
-
-  const firstError = results.find(r => r.error);
-  if (firstError?.error) { toast('Error: ' + firstError.error.message, true); return; }
-
-  _catalogChanged.clear();
-  toast(`${toUpdate.length} producto(s) actualizado(s)`);
-  renderCatalogPicker();
+function portadaElegir(i) {
+  _cuadro = i; $('portada-search').value = '';
+  renderPortada(); $('portada-elegir').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function portadaFoto(id) {
+  _portada[_cuadro].id = id; _cuadro = -1;
+  renderPortada(); window.scrollTo({ top: 0, behavior: 'smooth' }); toast('Foto cambiada. Falta guardar.');
+}
+function portadaMover(i, d) {
+  [_portada[i], _portada[i + d]] = [_portada[i + d], _portada[i]]; _cuadro = -1;
+  renderPortada();
+}
+function portadaCat(i, cat) {
+  const j = _portada.findIndex(x => x.cat === cat);
+  if (j >= 0) [_portada[i], _portada[j]] = [_portada[j], _portada[i]];  // ya estaba en otro cuadro: cambian de lugar
+  else { const usados = new Set(_portada.map(x => x.id)), p = deCategoria(cat).find(q => !usados.has(q.id)); if (p) _portada[i] = { cat, id: p.id }; }
+  _cuadro = -1; renderPortada();
+}
+async function savePortada() {
+  if (JSON.stringify(_portada) === _portadaAntes) { toast('Sin cambios que guardar'); return; }
+  const btn = $('save-portada-btn'), va = new Map(_portada.map((x, i) => [x.id, (i + 1) * 100 + Math.max(0, pcats(prodDe(x.id)).indexOf(x.cat))]));
+  btn.disabled = true; btn.textContent = 'Guardando...';
+  // los que entran se marcan; los que estaban y salieron se limpian
+  const res = await Promise.all(state.products.filter(p => (p.featured ? p.featured_sort || 0 : -1) !== (va.get(p.id) ?? -1)).map(async p => {
+    const cambio = { featured: va.has(p.id), featured_sort: va.get(p.id) || 0 }, r = await sb.from('products').update(cambio).eq('id', p.id);
+    if (!r.error) Object.assign(p, cambio);
+    return r;
+  }));
+  btn.disabled = false; btn.textContent = 'Guardar cambios';
+  const mal = res.find(r => r.error);
+  if (mal) { toast('Error: ' + mal.error.message, true); return; }
+  _portadaAntes = JSON.stringify(_portada);
+  toast('Listo, ya se ve en la web'); renderPortada();
 }
 
 /* ---------- ORDEN POR CONTEXTO (general / categoría / subcategoría) ---------- */
@@ -390,13 +398,14 @@ function listaOrden(ctx) {
     return true;
   });
 
-  // Orden actual: primero los que tienen orden explícito (asc), después por nombre.
+  // Orden actual: primero los que tienen lugar en este contexto; después, el orden de todo el catálogo.
   list.sort((a, b) => {
     const oa = orderValOf(a, ctx), ob = orderValOf(b, ctx);
     if (oa > 0 && ob > 0) return oa - ob;
     if (oa > 0) return -1;
     if (ob > 0) return 1;
-    return a.name.localeCompare(b.name, 'es');
+    // sin lugar propio acá: como en todo el catálogo, igual que en la web
+    return (a.sort || Infinity) - (b.sort || Infinity) || a.name.localeCompare(b.name, 'es');
   });
   return list;
 }
@@ -745,7 +754,6 @@ function triggerExtraUpload(btn) {
 function productForm(p) {
   const selCats = p ? pcats(p) : (state.cats[0] ? [state.cats[0].key] : []);
   const selSubs = p ? psubs(p) : [];
-  const isFeatured = !!p?.featured;
   const relatedIds = new Set((p?.related_ids || []).map(Number));
   const extraImgs = Array.isArray(p?.images) ? p.images.filter(Boolean) : [];
   const extraVids = Array.isArray(p?.videos) ? p.videos.filter(Boolean) : [];
@@ -779,11 +787,6 @@ function productForm(p) {
     <div class="f-sec">
       <h4>¿Cómo se muestra?</h4>
       <label class="check-row"><input type="checkbox" name="active" ${(!p || p.active) ? 'checked' : ''}> <span>Visible en el sitio<small>Apagalo para esconderlo sin borrarlo.</small></span></label>
-      <label class="check-row"><input type="checkbox" name="featured" id="feat-cb" ${isFeatured ? 'checked' : ''}> <span>Destacado<small>Aparece arriba de todo en la página de inicio.</small></span></label>
-      <label class="field feat-sort-row" id="feat-sort-row" style="${isFeatured ? '' : 'display:none'}">
-        <span>¿En qué lugar? (1 es el primero)</span>
-        <input type="number" name="featured_sort" value="${p?.featured_sort || 0}" min="0" style="max-width:110px">
-      </label>
       <label class="check-row"><input type="checkbox" name="badge_enabled" id="badge-enabled-cb" ${p?.badge_enabled ? 'checked' : ''}> <span>Cartelito de color<small>Va sobre la foto. Por ejemplo: EN OFERTA o NUEVO.</small></span></label>
       <div id="badge-fields" class="f-par" style="${p?.badge_enabled ? '' : 'display:none'}">
         ${fieldText('badge', 'Qué dice el cartelito', p?.badge || '')}
@@ -854,15 +857,6 @@ function bindProductForm() {
   bindDropzone();
   syncSubcatVisibility();
   refreshThumb();
-
-  // Featured toggle → show/hide sort field
-  const featCb = $('feat-cb');
-  const featSortRow = $('feat-sort-row');
-  if (featCb && featSortRow) {
-    featCb.addEventListener('change', () => {
-      featSortRow.style.display = featCb.checked ? '' : 'none';
-    });
-  }
 
   // Badge enabled toggle
   const badgeCb = $('badge-enabled-cb');
@@ -971,6 +965,8 @@ function editProduct(id) {
   openModal('Editar producto', productForm(p), async () => {
     const payload = collectProduct();
     if (!payload) return;
+    const c = cuadroDe(p);  // está en la portada: si le sacaron esa categoría, deja el cuadro
+    if (c) { const i = payload.cats.indexOf(c.cat); Object.assign(payload, i < 0 ? { featured: false, featured_sort: 0 } : { featured_sort: c.n * 100 + i }); }
     const { error } = await sb.from('products').update(payload).eq('id', id);
     afterSave(error, 'Producto actualizado');
   });
@@ -991,10 +987,6 @@ function collectProduct() {
     .map(i => i.value.trim()).filter(Boolean);
   const related_ids = checkedVals('related_ids').map(Number);
 
-  const featCb = $('feat-cb');
-  const featured = featCb ? featCb.checked : false;
-  const featured_sort = parseInt(formVal('featured_sort') || '0', 10) || 0;
-
   return {
     name, slug: slugify(name),
     cats, subcats,
@@ -1003,7 +995,6 @@ function collectProduct() {
     short: formVal('short').trim(),
     descr: formVal('descr').trim(),
     active: $('modal-form').elements['active'].checked,
-    featured, featured_sort,
     availability: formVal('availability') || 'available',
     badge: formVal('badge').trim(),
     badge_color: formVal('badge_color') || 'green',
@@ -2292,7 +2283,8 @@ function abrirMenu(si) {
   $('menu').classList.toggle('abierta', si); $('velo').hidden = !si;
   $('barra-mas').setAttribute('aria-expanded', String(si)); document.body.classList.toggle('con-menu', si);
 }
-const pestana = k => /^[a-z]+$/.test(k || '') && document.querySelector(`.admin-tabs .tab[data-tab="${k}"]`);
+const ANTES = { destacados: 'portada', catalogo: 'orden' };  // pestañas que cambiaron: los links guardados siguen andando
+const pestana = k => /^[a-z]+$/.test(k || '') && document.querySelector(`.admin-tabs .tab[data-tab="${ANTES[k] || k}"]`);
 function initCelular() {
   document.querySelectorAll('#barra [data-ir]').forEach(b => b.addEventListener('click', () => {
     if (b.classList.contains('on') && !$('menu').classList.contains('abierta')) return void window.scrollTo({ top: 0, behavior: 'smooth' });  // ya estás ahí: vuelve arriba
@@ -2329,8 +2321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('tab-' + t.dataset.tab).classList.add('active');
     window.scrollTo(0, 0); abrirMenu(false); marcarBarra(t.dataset.tab);
     if (location.hash !== '#' + t.dataset.tab) history.pushState(null, '', '#' + t.dataset.tab);
-    if (t.dataset.tab === 'destacados') renderFeatured();
-    if (t.dataset.tab === 'catalogo')   renderCatalogPicker();
+    if (t.dataset.tab === 'portada')    renderPortada();
     if (t.dataset.tab === 'orden')      renderOrder();
     if (t.dataset.tab === 'estadisticas') renderStats();
     if (t.dataset.tab === 'banner')     renderBannerTab();
@@ -2380,10 +2371,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('cat-search')?.addEventListener('input', e => { state.catsearch = e.target.value; renderCats(); });
   $('subcat-search')?.addEventListener('input', e => { state.scsearch = e.target.value; renderSubcats(); });
   $('subcat-cat-filter')?.addEventListener('change', e => { state.sccat = e.target.value; renderSubcats(); });
-  $('featured-search')?.addEventListener('input', renderFeatured);
-  $('save-featured-btn')?.addEventListener('click', saveFeatured);
-  $('catalog-search')?.addEventListener('input', renderCatalogPicker);
-  $('save-catalog-btn')?.addEventListener('click', saveCatalogPins);
+  $('portada-search').addEventListener('input', renderPortadaFotos);
+  $('save-portada-btn').addEventListener('click', savePortada);
+  document.querySelectorAll('[data-lleva]').forEach(b => b.addEventListener('click', () => pestana(b.dataset.lleva).click()));
   $('order-context')?.addEventListener('change', e => { state.orderCtx = e.target.value; renderOrder(); });
   $('order-search')?.addEventListener('input', e => { state.ordersearch = e.target.value; renderOrder(); });
   $('save-order-btn')?.addEventListener('click', saveOrder);

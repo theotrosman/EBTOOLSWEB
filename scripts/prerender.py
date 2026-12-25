@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -47,12 +48,10 @@ IG = "https://www.instagram.com/Ebtools"
 TODAY = date.today().isoformat()
 YEAR = date.today().year
 
-# Categorías que muestra el hero de la home (en este orden). Si alguna no
-# existe o quedó vacía, se completa con las que más productos tienen.
+# Los cuatro cuadros de la portada se eligen en el panel (Portada). Esto es para los que nadie eligió: qué categorías van
+# (en este orden) y con qué producto. Si alguna no existe o quedó vacía, se completa con las que más productos tienen.
 HERO_CATS = ["gastronomia", "neumaticas", "construccion", "agro"]
-# Producto cuya foto representa a la categoría en el hero (id). Si falta o el
-# producto ya no está activo, se elige un destacado de la categoría.
-HERO_IMG = {"gastronomia": 12, "agro": 16}
+HERO_IMG = {"gastronomia": 12, "neumaticas": 21, "construccion": 4, "agro": 16}
 
 
 def render_img(url, width):
@@ -61,6 +60,27 @@ def render_img(url, width):
     if not m:
         return url
     return f"{m.group(1)}render/image/{m.group(2)}?width={width}&resize=contain&format=webp&quality=82"
+
+
+def en_orden(items, campo=None, key=None):
+    """Como se eligió en el panel (Orden): los que tienen lugar propio primero; el resto, como en todo el catálogo. Igual que enOrden en js/main.js."""
+    sin_tilde = lambda s: unicodedata.normalize("NFD", s.lower()).encode("ascii", "ignore")
+    return sorted(items, key=lambda p: (((p.get(campo) or {}).get(key) if campo else 0) or 10**9, p.get("sort") or 10**9, sin_tilde(p["name"])))
+
+
+def cuadros_elegidos(prods, by_cat):
+    """{lugar 0-3: (categoría, producto)} según el panel: featured_sort = lugar (1 a 4) * 100 + qué categoría del producto es.
+    La misma cuenta está en js/panel.js y js/main.js."""
+    out = {}
+    for p in prods:
+        v, suyas = (p.get("featured_sort") or 0) if p.get("featured") else 0, p.get("cats") or []
+        lugar = v // 100 - 1
+        if not 0 <= lugar <= 3 or not suyas or not p.get("img"):
+            continue
+        k = suyas[v % 100] if v % 100 < len(suyas) else suyas[0]
+        if by_cat.get(k) and k not in [c for c, _ in out.values()]:
+            out[lugar] = (k, p)
+    return out
 
 
 def hero_img(items):
@@ -415,7 +435,7 @@ def main():
     print("Descargando catálogo de Supabase...")
     cats = fetch("categories?select=key,label,sort&order=sort,key")
     subs = fetch("subcategories?select=key,cat,label,sort&order=sort,key")
-    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,videos,availability,sort,featured,featured_sort&active=eq.true&order=sort,id")
+    prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,videos,availability,sort,cat_order,subcat_order,featured,featured_sort&active=eq.true&order=sort,id")
     if not prods or not cats:
         sys.exit("Supabase devolvió el catálogo vacío; no se toca nada.")
     # corre sola: si de golpe falta más de la mitad del catálogo, es más probable un error que una decisión
@@ -425,7 +445,8 @@ def main():
 
     cat_map = {c["key"]: c for c in cats}
     sub_map = {s["key"]: s for s in subs}
-    by_cat = {c["key"]: [p for p in prods if c["key"] in (p.get("cats") or [])] for c in cats}
+    prods = en_orden(prods)
+    by_cat = {c["key"]: en_orden([p for p in prods if c["key"] in (p.get("cats") or [])], "cat_order", c["key"]) for c in cats}
     cats = [c for c in cats if by_cat[c["key"]]]  # sin categorías vacías
     bajar_fotos(prods)
 
@@ -437,7 +458,7 @@ def main():
     for s in subs:
         if s["cat"] in by_cat:
             tipos[s["key"]] = {"key": s["key"], "cat": s["cat"], "label": s["label"], "extra": False,
-                               "items": [p for p in by_cat[s["cat"]] if s["key"] in (p.get("subcats") or [])]}
+                               "items": en_orden([p for p in by_cat[s["cat"]] if s["key"] in (p.get("subcats") or [])], "subcat_order", s["key"])}
     for k, x in tipos.items():
         x["txt"] = TIPOS.get(k, {})
         x["slug"] = x["txt"].get("slug") or slug(x["label"])
@@ -911,22 +932,21 @@ def main():
     new_idx = re.sub(r"<!-- RUBROS:START.*?<!-- RUBROS:END -->", lambda m: rub, new_idx, flags=re.S)
 
     # ------------------------------------------------------------ hero de la home
-    keys = [k for k in HERO_CATS if by_cat.get(k)]
-    for c in sorted(cats, key=lambda c: -len(by_cat[c["key"]])):
-        if len(keys) >= 4:
-            break
-        if c["key"] not in keys:
-            keys.append(c["key"])
+    elegidos = cuadros_elegidos(prods, by_cat)
+    usadas = [k for k, _ in elegidos.values()]
+    resto = [k for k in HERO_CATS if by_cat.get(k) and k not in usadas]
+    resto += [c["key"] for c in sorted(cats, key=lambda c: -len(by_cat[c["key"]])) if c["key"] not in resto + usadas]
+    keys = [elegidos[i][0] if i in elegidos else resto.pop(0) for i in range(4) if i in elegidos or resto]
     tiles = []
-    for i, k in enumerate(keys[:4]):
-        forced = [p for p in by_cat[k] if p["id"] == HERO_IMG.get(k) and p.get("img")]
+    for i, k in enumerate(keys):
+        forced = [p for c, p in elegidos.values() if c == k] or [p for p in by_cat[k] if p["id"] == HERO_IMG.get(k) and p.get("img")]
         img, pick = (forced[0]["img"], forced[0]) if forced else hero_img(by_cat[k])
         n = len(by_cat[k])
         src, grande = (foto(pick, 0, "c"), foto(pick)) if img == pick.get("img") else (render_img(img, 360), render_img(img, 720))
         srcset = f' srcset="{e(src)} 1x, {e(grande)} 2x"' if src != img else ""
         prio = ' fetchpriority="high"' if i == 0 else ""
         tiles.append(
-            f'    <a class="hero-cat" href="/categoria/{e(k)}">\n'
+            f'    <a class="hero-cat" href="/categoria/{e(k)}" data-p="{pick["id"]}">\n'
             f'      <span class="hero-cat-img"><img src="{e(src)}"{srcset} alt="{e(lindo(pick["name"]))}" width="360" height="360" loading="eager" decoding="async"{prio}></span>\n'
             f'      <span class="hero-cat-txt"><strong>{e(cat_map[k]["label"])}</strong><span>{n} producto{"s" if n != 1 else ""}</span></span>\n'
             f'    </a>\n')

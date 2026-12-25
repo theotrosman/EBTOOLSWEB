@@ -12,7 +12,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=27">
+  <link rel="stylesheet" href="css/panel.css?v=28">
 </head>
 <body>
 
@@ -50,8 +50,7 @@
           <button class="tab" data-tab="compra"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/></svg>Detalle de compra</button>
         </div>
         <div class="tab-g"><span>Cómo se ve la web</span>
-          <button class="tab" data-tab="destacados"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2 2 9.3l6.9-1z"/></svg>Destacados</button>
-          <button class="tab" data-tab="catalogo"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>Catálogo</button>
+          <button class="tab" data-tab="portada"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>Portada</button>
           <button class="tab" data-tab="orden"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/></svg>Orden</button>
           <button class="tab" data-tab="banner"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-6v14L3 13zM11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>Banner</button>
         </div>
@@ -63,7 +62,7 @@
           <button class="tab" data-tab="prospeccion"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Prospección</button>
         </div>
       </nav>
-      <div class="admin-pie"><span id="admin-user" class="admin-user"></span><button id="logout-btn" class="btn-ghost">Salir</button></div>
+      <div class="admin-pie"><span id="admin-user" class="admin-user"></span><a class="btn-ghost" href="/" target="_blank" rel="noopener">Ver la web</a><button id="logout-btn" class="btn-ghost">Salir</button></div>
     </aside>
 
   <main class="admin-main">
@@ -152,31 +151,23 @@
       <div id="cp-guardadas" data-privado></div>
     </section>
 
-    <section id="tab-destacados" class="tab-panel">
+    <section id="tab-portada" class="tab-panel">
       <div class="panel-head fija">
-        <div><h2>Destacados</h2><p>Los productos que van pasando arriba de todo en la página de inicio.</p></div>
-        <button class="btn-primary" id="save-featured-btn">Guardar cambios</button>
+        <div><h2>Portada</h2><p>Los cuatro cuadros que se ven apenas se entra a la web.</p></div>
+        <button class="btn-primary" id="save-portada-btn">Guardar cambios</button>
       </div>
-      <div id="featured-on"></div>
-      <h3 class="sec-t">Agregar otro</h3>
-      <div class="filter-bar"><input type="search" id="featured-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
-      <div id="featured-table"></div>
-    </section>
-
-    <section id="tab-catalogo" class="tab-panel">
-      <div class="panel-head fija">
-        <div><h2><span class="largo">Primeros del catálogo</span><span class="corto">Catálogo</span></h2><p>Lo primero que se ve al abrir el catálogo, antes de tocar “Ver más”.</p></div>
-        <button class="btn-primary" id="save-catalog-btn">Guardar cambios</button>
+      <div id="portada-cuadros" class="port-grid"></div>
+      <div id="portada-elegir" hidden>
+        <h3 class="sec-t" id="portada-titulo"></h3>
+        <div class="filter-bar"><input type="search" id="portada-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
+        <div id="portada-fotos"></div>
       </div>
-      <div id="catalog-on"></div>
-      <h3 class="sec-t">Agregar otro</h3>
-      <div class="filter-bar"><input type="search" id="catalog-search" class="admin-search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
-      <div id="catalog-table"></div>
+      <p class="port-nota">Más abajo, en “¿Qué estás buscando?”, cada categoría muestra las fotos de sus primeros productos. Eso se cambia en <button type="button" class="enlace" data-lleva="orden">Orden</button>.</p>
     </section>
 
     <section id="tab-orden" class="tab-panel">
       <div class="panel-head fija">
-        <div><h2>Orden<span class="largo"> de los productos</span></h2><p>Arrastralos, usá las flechas o tocá el número para elegir el lugar.</p></div>
+        <div><h2>Orden<span class="largo"> de los productos</span></h2><p>En qué lugar sale cada producto, en todo el catálogo o adentro de una categoría. Arrastralos, usá las flechas o tocá el número.</p></div>
         <button class="btn-primary" id="save-order-btn">Guardar cambios</button>
       </div>
       <div class="filter-bar">
@@ -332,9 +323,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="js/config.js?v=20"></script>
-<script src="js/panel.js?v=25"></script>
+<script src="js/panel.js?v=26"></script>
 <script src="js/compras.js?v=3"></script>
 <script src="js/prospector-gate.js?v=5"></script>
-<script src="js/guia.js?v=5"></script>
+<script src="js/guia.js?v=6"></script>
 </body>
 </html>

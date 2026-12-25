@@ -28,14 +28,13 @@
       { t: 'Buscá el producto, tocalo y escribí el precio. Con Enter volvés al buscador para sumar el siguiente.', ver: '#cp-buscar' },
       { t: 'Para cobrar un envío o algo que no está en el catálogo, usá Agregar otra cosa.', ver: '#cp-otro' },
     ],
-    destacados: () => [
-      { t: 'Estos son los productos que rotan arriba de todo en la página de inicio. Poné los que más querés vender.', ver: '#featured-table' },
-      { t: 'Cuando termines, tocá Guardar cambios. Si no, no se guarda.', ver: '#save-featured-btn' },
+    portada: () => [
+      { t: 'Estos son los cuatro cuadros que se ven apenas se entra a la web. En cada uno elegís la categoría y qué producto pone la foto.', ver: '#portada-cuadros' },
+      { t: 'Cuando termines, tocá Guardar cambios. Si no, no se guarda.', ver: '#save-portada-btn' },
     ],
-    catalogo: () => [{ t: 'Acá elegís lo primero que se ve al abrir el catálogo. Al terminar, tocá Guardar cambios.', ver: '#save-catalog-btn' }],
     orden: () => [{ t: 'Tocá el número de un producto y escribí en qué lugar lo querés. También podés arrastrarlo o usar las flechas. Al terminar, tocá Guardar cambios.', ver: '#order-table' }],
     estadisticas: () => [
-      { t: 'Si mirás una sola cosa, que sea qué productos consultan por WhatsApp. Esos van bien en Destacados.', ver: '#stats-wa-products' },
+      { t: 'Si mirás una sola cosa, que sea qué productos consultan por WhatsApp. Esos conviene ponerlos primeros en Orden.', ver: '#stats-wa-products' },
       { t: 'En Productos, adentro de Estadísticas, podés ver qué buscó la gente y no encontró. Puede ser algo para cargar.', ver: '[data-parte=productos]' },
     ],
     mail: () => [{ t: 'Estas son las empresas que entraron a la web desde un mail. Si alguna entró varias veces, es buen momento para llamarla.', ver: '#mail-leads' }],
@@ -44,8 +43,8 @@
   };
   const PREGUNTAS = {
     compra: ['¿Cómo armo un detalle?', '¿Sirve como factura?'],
-    productos: ['¿Cómo cargo un producto?', '¿Cómo lo saco sin borrarlo?'], categorias: ['¿Qué diferencia hay con las subcategorías?'], subcategorias: ['¿Para qué sirven?'], destacados: ['¿Dónde se ven estos productos?'],
-    catalogo: ['¿En qué se diferencia de Destacados?'], orden: ['¿Cómo cambio el orden?'], estadisticas: ['¿Qué tendría que mirar primero?', 'Explicame estos números'], mail: ['¿A quién conviene llamar?'], banner: ['¿Cómo lo apago?'],
+    productos: ['¿Cómo cargo un producto?', '¿Cómo lo saco sin borrarlo?'], categorias: ['¿Qué diferencia hay con las subcategorías?'], subcategorias: ['¿Para qué sirven?'], portada: ['¿Dónde se ven estos cuadros?'],
+    orden: ['¿Cómo cambio el orden?'], estadisticas: ['¿Qué tendría que mirar primero?', 'Explicame estos números'], mail: ['¿A quién conviene llamar?'], banner: ['¿Cómo lo apago?'],
     'pr-inicio': ['¿Qué hago hoy?', '¿Cómo viene la campaña?'], 'pr-agenda': ['¿A quién le escribo primero?', '¿Cómo hago una carpeta?'], 'pr-whatsapp': ['¿Cómo los mando?', '¿Por qué no salen solos?'], 'pr-mails': ['¿Se mandan solos?'],
     'pr-buscar': ['¿Tengo que buscar yo?'], 'pr-registro': ['Explicame estos números'], 'pr-estadisticas': ['¿Quién se interesó?'], 'pr-ajustes': ['¿Qué conviene tocar acá?'],
   };

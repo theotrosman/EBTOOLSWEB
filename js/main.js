@@ -166,15 +166,45 @@ function applyDynamicStats() {
   document.querySelectorAll('[data-stat]').forEach(el => { if (n[el.dataset.stat] != null) el.textContent = n[el.dataset.stat].toLocaleString('es-AR'); });
 }
 
+/** Ordena como se eligió en el panel: los que tienen lugar propio (valor > 0) primero; el resto, como en todo el catálogo. */
+function enOrden(list, valor) {
+  const v = p => valor(p) || Infinity, s = p => p.sort || Infinity;
+  const menor = (a, b) => (a === b ? 0 : a - b);  // Infinity - Infinity no es 0
+  return [...list].sort((a, b) => menor(v(a), v(b)) || menor(s(a), s(b)) || a.name.localeCompare(b.name, 'es'));
+}
+
+/* ─── PORTADA: los cuatro cuadros de arriba ───
+   Vienen escritos en index.html (scripts/prerender.py los rehace una vez por día). Si en el panel eligieron otra cosa, se cambia acá en el momento.
+   featured_sort = lugar (1 a 4) × 100 + qué categoría del producto es. Es la misma cuenta que en js/panel.js. */
+function renderPortada() {
+  const cuadros = document.querySelectorAll('.hero-cat');
+  PRODUCTS.forEach(p => {
+    const v = (p.featured && p.featured_sort) || 0, a = cuadros[Math.floor(v / 100) - 1];
+    if (!a || !p.img) return;
+    const suyas = productCats(p), cat = CATEGORIES.find(c => c.key === (suyas[v % 100] || suyas[0]));
+    if (!cat) return;
+    const href = `/categoria/${cat.key}`;
+    if (a.dataset.p === String(p.id) && a.getAttribute('href') === href) return;
+    a.href = href; a.dataset.p = p.id;
+    a.querySelector('strong').textContent = cat.label;
+    const img = a.querySelector('img');
+    img.srcset = imgSrcset(p.img, 360); img.src = optimizeImgUrl(p.img, 360); img.alt = p.name;
+  });
+  cuadros.forEach(a => {
+    const n = PRODUCTS.filter(p => productHasCat(p, a.getAttribute('href').split('/').pop())).length;
+    if (n) a.querySelector('.hero-cat-txt > span').textContent = `${n} producto${n === 1 ? '' : 's'}`;
+  });
+}
+
 /* ─── CATEGORIES ─── */
 function renderCategories() {
   const grid = document.getElementById('categories-grid');
   if (!grid) return;
   grid.innerHTML = categoriasConProductos().map(cat => {
-    const suyos = PRODUCTS.filter(p => productHasCat(p, cat.key));
-    // tres fotos de subcategorías distintas, para que se vea la variedad
+    const suyos = enOrden(PRODUCTS.filter(p => productHasCat(p, cat.key)), p => p.cat_order?.[cat.key]);
+    // las fotos de los primeros, de tres subcategorías distintas para que se vea la variedad
     const vistas = new Set(), fotos = [];
-    [...suyos].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)).forEach(p => {
+    suyos.forEach(p => {
       const sub = (p.subcats || [])[0] || p.subcat || p.id;
       if (fotos.length < 3 && p.img && optimizeImgUrl(p.img) !== p.img && !vistas.has(sub)) { vistas.add(sub); fotos.push(p); }
     });
@@ -243,25 +273,8 @@ function getFiltered() {
   //   categoría activa    → cat_order[cat]
   //   vista general       → sort
   // Los que tienen orden explícito (>0) van primero, ascendente; el resto
-  // conserva su orden natural (Array.sort es estable en JS moderno).
-  list = [...list].sort((a, b) => {
-    const oa = contextOrderVal(a), ob = contextOrderVal(b);
-    if (oa > 0 && ob > 0) return oa - ob;
-    if (oa > 0) return -1;
-    if (ob > 0) return 1;
-    return 0;
-  });
-
-  // Los "primeros en el catálogo" (pinned) flotan arriba de todo, pero solo en
-  // la vista general — dentro de una categoría manda el orden de esa categoría.
-  const hasPinned = currentCat === 'all' && list.some(p => p.catalog_pinned);
-  if (hasPinned) {
-    list = [
-      ...list.filter(p => p.catalog_pinned).sort((a, b) => (a.catalog_order || 0) - (b.catalog_order || 0)),
-      ...list.filter(p => !p.catalog_pinned),
-    ];
-  }
-  return list;
+  // sigue el orden de todo el catálogo.
+  return enOrden(list, contextOrderVal);
 }
 
 const CHEVRON_DOWN = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>`;
@@ -611,11 +624,23 @@ function dismissBanner() {
 /* ─── INIT ─── */
 // Todo lo que depende de los datos. Se puede llamar de nuevo si Supabase llega tarde.
 function renderAllDataDependent() {
+  renderPortada();
   renderCategories();
   buildFilterPills();
   buildSubcatPills();
   renderProducts();
   applyDynamicStats();
+}
+
+/* Al llegar desde otra página a #productos, #nosotros, etc., lo de arriba todavía no está dibujado y el navegador se queda corto:
+   cuando ya está todo se acomoda de una, salvo que la persona ya se haya movido. */
+let seMovio = false;
+['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(ev => window.addEventListener(ev, () => { seMovio = true; }, { once: true, passive: true }));
+function acomodarAncla() {
+  const destino = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (!destino || seMovio) return;
+  const barra = document.getElementById('navbar')?.offsetHeight || 0;
+  window.scrollTo({ top: Math.max(0, destino.getBoundingClientRect().top + window.scrollY - barra), behavior: 'instant' });
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -632,6 +657,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Si la base tarda más de 2,8 s se muestra la copia guardada y se actualiza cuando responde.
   const sb = loadDataFromSupabase().catch(() => false);
   const raced = await Promise.race([sb, new Promise(r => setTimeout(() => r('timeout'), 2800))]);
-  renderAllDataDependent(); initBanner();
-  if (raced === 'timeout') sb.then(ok => { if (ok) { renderAllDataDependent(); initBanner(); } });
+  renderAllDataDependent(); initBanner(); acomodarAncla();
+  if (raced === 'timeout') sb.then(ok => { if (ok) { renderAllDataDependent(); initBanner(); acomodarAncla(); } });
 });

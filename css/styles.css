@@ -1512,6 +1512,13 @@ footer { background: #16181c; }
 .product-hero-info { padding: 8px 0 0; }
 .product-hero-name { font-size: clamp(1.7rem, 2.6vw, 2.5rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.14; margin-bottom: 18px; text-wrap: balance; }
 .product-hero-desc { order: 3; font-size: 1.02rem; color: #444; max-width: 62ch; border: 0; padding: 0; margin: 28px 0 0; }
+/* producto que no existe */
+.sin-producto { max-width: 640px; margin: 0 auto; padding: 72px 5% 40px; text-align: center; background: none; }
+.sin-producto > img { width: 76px; height: auto; margin: 0 auto 28px; display: block; }
+.sin-producto h1 { font-size: clamp(1.8rem, 3.4vw, 2.7rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.1; text-wrap: balance; }
+.sin-producto p { margin: 16px auto 28px; max-width: 480px; color: #555; font-size: 1.05rem; line-height: 1.6; text-wrap: pretty; }
+.sin-producto-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
+.sin-producto-btns a { flex: 1 1 auto; margin: 0; white-space: nowrap; }
 .product-hero-cta { order: 2; max-width: 420px; }  /* el botón queda a la vista, antes de la descripción larga */
 .btn-consult-product { margin-top: 0; }
 .carousel-stage { border: 0; border-radius: 20px; box-shadow: var(--borde); }

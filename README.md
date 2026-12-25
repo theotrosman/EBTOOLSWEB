@@ -33,7 +33,7 @@ Algunos detalles de craft:
 - Cada producto puede pertenecer a múltiples categorías y subcategorías
 - Carrusel de imágenes + videos por producto
 - Página de detalle con descripción, imágenes, videos y productos relacionados
-- Sección de destacados en el hero de la landing, con orden configurable
+- Portada con cuatro cuadros (categoría + foto de un producto) que se eligen en el panel
 
 ---
 
@@ -57,9 +57,11 @@ Panel de administración con login, pensado para que cualquier persona del equip
 - Búsqueda por nombre de categoría/subcategoría **o por nombre de producto** — escribís un producto y ves en qué categorías aparece
 - Filtro de subcategorías por categoría padre
 
-**Destacados**
-- Selector para elegir qué productos aparecen en el carrusel del hero
-- Control del orden de aparición por número
+**Portada**
+- Los cuatro cuadros de arriba del inicio: qué categoría va en cada uno y qué producto pone la foto
+
+**Orden**
+- En qué lugar sale cada producto, en todo el catálogo, en una categoría o en una subcategoría
 
 ---
 

@@ -44,15 +44,28 @@ function initNavbar() {
   });
 }
 
+/* El link apunta a un producto que no existe o ya no está publicado: buscador, contacto y destacados en lugar de una ficha vacía */
+function productoNoEncontrado() {
+  document.title = 'Producto no encontrado — EBTOOLS';
+  let robots = document.querySelector('meta[name="robots"]');
+  if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.appendChild(robots); }
+  robots.content = 'noindex, follow';  // que Google no guarde esta página
+  document.querySelectorAll('#breadcrumb, #product-hero, #videos-section, .cta-final').forEach(el => { el.style.display = 'none'; });
+  document.getElementById('sin-producto').hidden = false;
+
+  const destacados = PRODUCTS.filter(p => p.featured && p.img).sort((a, b) => a.featured_sort - b.featured_sort).slice(0, 4);
+  if (!destacados.length) { document.getElementById('related-section').style.display = 'none'; return; }
+  document.getElementById('related-title').textContent = 'Productos destacados';
+  document.getElementById('related-grid').innerHTML = destacados.map(relatedCardHTML).join('');
+}
+
 function renderProduct() {
   const params  = new URLSearchParams(window.location.search);
   const id      = params.get('id');
   const product = getProductById(id);
 
   if (!product) {
-    document.getElementById('product-name').textContent = 'Producto no encontrado';
-    document.getElementById('product-desc').textContent = 'El producto que buscás no existe o fue eliminado.';
-    return;
+    return productoNoEncontrado();
   }
 
   window.__EB_PRODUCT_ID = product.id;
@@ -382,15 +395,18 @@ function renderRelated(product) {
     ? 'Productos recomendados'
     : `Más herramientas de ${getCatLabel(primaryCat(product))}`;
 
-  grid.innerHTML = related.map(p => `
+  grid.innerHTML = related.map(relatedCardHTML).join('');
+}
+
+function relatedCardHTML(p) {
+  return `
     <a href="producto?id=${Number(p.id)}" class="related-card">
       <img src="${esc(optimizeImgUrl(p.img, 480, 82))}" alt="${esc(p.name)}" loading="lazy" decoding="async">
       <div class="related-card-body">
         <div class="related-card-name">${esc(p.name)}</div>
         <div class="related-card-cat">${esc(getCatLabel(primaryCat(p)))}</div>
       </div>
-    </a>
-  `).join('');
+    </a>`;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
