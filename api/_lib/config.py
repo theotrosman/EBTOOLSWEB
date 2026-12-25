@@ -266,7 +266,7 @@ DEFAULT_SETTINGS = {
         "descripcion": ("Importadores directos de herramientas e insumos industriales en Argentina: "
                         "clipeadoras y clips para embutidos, embutidoras, picadoras, maquinaria gastronómica, "
                         "herramientas neumáticas, grampas y clavos, repuestos de compresor, herramientas para "
-                        "construcción y agro. Envíos a todo el país y precios de importador para mayoristas."),
+                        "construcción y agro. Envíos a todo el país."),
         "firma": "Equipo EBTOOLS\nwww.ebtools.com.ar · WhatsApp +54 9 11 7134-9389",
         "remitente": "EBTOOLS",
         "tono": "cercano y profesional, español rioplatense (vos)",

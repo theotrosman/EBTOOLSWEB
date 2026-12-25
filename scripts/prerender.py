@@ -735,7 +735,7 @@ def main():
         copy = CAT_COPY.get(key) or (
             f"{label}: " + (", ".join(s["label"] for s in csubs[:10]) or "productos seleccionados") + ".")
         lower = label.lower()
-        intro2 = (f"En EBTOOLS somos importadores y distribuidores directos, por eso trabajamos con precios de importador. "
+        intro2 = (f"En EBTOOLS somos importadores y distribuidores directos. "
                   f"Tenemos {len(items)} productos de {lower} y enviamos a toda Argentina. "
                   f"Consultá precio y stock por WhatsApp; también nos encontrás como El Bahiense en MercadoLibre.")
         title = cut(f"{label} en Argentina — Importador directo | EBTOOLS", 70)
