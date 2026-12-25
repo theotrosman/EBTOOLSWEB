@@ -316,14 +316,14 @@ def head(title, desc, url, image, og_type, ld_obj):
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=2">
+  <link rel="stylesheet" href="/css/chrome.css?v=3">
   <style>{CSS}</style>
   <script type="application/ld+json">{ld(ld_obj)}</script>
 </head>
 <body class="has-navbar">
 <nav class="navbar" id="navbar">
   <a class="nav-logo" href="/" aria-label="EBTOOLS inicio">
-    <img src="/assets/logo.png" alt="EBTOOLS Herramientas" width="202" height="70">
+    <img src="/assets/logo-ebtools.svg" alt="EBTOOLS Herramientas" width="175" height="36">
   </a>
   <ul class="nav-menu" id="nav-menu">
     <li><a href="/#inicio">Inicio</a></li>
