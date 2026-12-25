@@ -110,216 +110,214 @@
 
 ### Construcción
 
-- [Pinza Abrochadora para Paneles Diedra, Cassaforma y Concrehouse](https://www.ebtools.com.ar/producto/1): Para madera, cartón y chapas livianas.
-- [Gaviones](https://www.ebtools.com.ar/producto/2): Contención de suelos y paisajismo.
-- [Revocadora Neumática Pared](https://www.ebtools.com.ar/producto/3): Ideal para utilizar en paredes internas y externas, revoques finos y gruesos, medianeras y revocado 2 en 1
-- [Abrochadora Neumática para Paneles Cassaforma, Concrehouse](https://www.ebtools.com.ar/producto/4): Alta velocidad para obra continua.
-- [Manguera para Revocadoras Neumáticas, Terminales 1/2, PVC](https://www.ebtools.com.ar/producto/51): Hasta 20 bar. Reforzada 3 trenzas.
-- [Abrochadora Neumática, Jaulas, Colchones, Cadenas](https://www.ebtools.com.ar/producto/140): Abrochadora neumática para paneles Diedra, Cassaforma, Concrehouse y Eco-wall. También es utilizada para…
-- [Abrochadora Neumática para Armado de Gaviones](https://www.ebtools.com.ar/producto/139): Abrochadora neumática para armado y cierre de gaviones. Los clips se venden por separado en cajas de 1.600…
-- [Abrochadora Neumática Pico Largo, Jaulas, Colchones, Cadenas](https://www.ebtools.com.ar/producto/138): Abrochadora neumática para paneles Diedra, Cassaforma, Concrehouse y Eco-wall. También es utilizada para…
-- [Clips para Abrochadora de Cercos y Alambrados Tipo C](https://www.ebtools.com.ar/producto/160): Caja de 2.500u Diámetro de abrochado de 8mm (interior del anillo) Reemplaza la sujeción con precintos Los…
-- [Clips para Abrochadora de Paneles y Jaulas 1.000u](https://www.ebtools.com.ar/producto/154): Para pinza abrochadora
-- [Clips para Abrochadoras Neumáticas](https://www.ebtools.com.ar/producto/159): HR23
-- [Clips para Engrampadora A-20 para Jaulas y Concertinas](https://www.ebtools.com.ar/producto/155): Caja de 1.000 clips Diámetro interno del anillo 7mm.
-- [Pinza Abrochadora para Cercos y Alambrados con 2.500 Clips](https://www.ebtools.com.ar/producto/137): Pinza abrochadora recargable para alambrados, invernaderos, cierre de bolsas de hielo y reparación de jaulas…
-- [Revocadora Neumática para Techos Reforzada](https://www.ebtools.com.ar/producto/135): Ideal para utilizar en paredes internas y externas, revoques finos y gruesos, medianeras y revocado 2 en 1.
-- [Revocadora Neumática Pared y Techo Doble](https://www.ebtools.com.ar/producto/136): Revocadora Neumática Doble – Pared y Techo | Acero Inoxidable Maximizá el rendimiento en obra con esta…
-- [Revocadora Neumática Reforzada de Pared Acero Inoxidable](https://www.ebtools.com.ar/producto/134): Ideal para utilizar en paredes internas y externas, revoques finos y gruesos, medianeras y revocado 2 en 1.
-- [Delantal TPU para Lavaderos, Lubricentros](https://www.ebtools.com.ar/producto/186): Delantal de TPU impermeable para lavaderos y lubricentros Medidas: 120 x 90 cm El Delantal de TPU EBTOOLS…
+- [Pinza Abrochadora para Paneles Diedra, Cassaforma y Concrehouse](https://www.ebtools.com.ar/producto/1): Pinza manual para unir paneles de telgopor y malla. Incluye una caja de 1.000 clips.
+- [Pinza Abrochadora para Gaviones](https://www.ebtools.com.ar/producto/2): Pinza abrochadora para armar gaviones, con cargador de 50 clips y cierre de 13 mm.
+- [Revocadora Neumática de Pared](https://www.ebtools.com.ar/producto/3): Ideal para utilizar en paredes internas y externas, revoques finos y gruesos, medianeras y revocado 2 en 1
+- [Abrochadora Neumática para Paneles Cassaforma y Concrehouse](https://www.ebtools.com.ar/producto/4): Abrochadora neumática para paneles, concertinas, jaulas y bolsas de hielo.
+- [Manguera para Revocadoras Neumáticas, Terminales 1/2, PVC](https://www.ebtools.com.ar/producto/51): Manguera de PVC reforzada para alta presión, de 10 o 15 m, con terminales de 1/2".
+- [Abrochadora Neumática para Jaulas y Colchones](https://www.ebtools.com.ar/producto/140): Para jaulas, colchones, asientos y cadenas. Cargador de 100 anillos.
+- [Abrochadora Neumática para Armado de Gaviones](https://www.ebtools.com.ar/producto/139): Arma y cierra gaviones con aire. Cargador de 50 clips y ojal interior de 13mm.
+- [Abrochadora Neumática Pico Largo para Jaulas y Colchones](https://www.ebtools.com.ar/producto/138): Pico largo para jaulas, colchones y asientos. Cargador de 100 anillos.
+- [Clips Tipo C para Abrochadora de Cercos y Alambrados](https://www.ebtools.com.ar/producto/160): Caja de 2.500 clips tipo C de 8mm, en tiras de 50. Reemplazan a los precintos.
+- [Clips para Abrochadora de Paneles y Jaulas x 1.000 u](https://www.ebtools.com.ar/producto/154): Caja de 1.000 clips para pinza abrochadora. Cierre mínimo de 4,7 mm.
+- [Clips para Abrochadoras Neumáticas](https://www.ebtools.com.ar/producto/159): Caja de 10.000 clips HR23 para abrochadoras neumáticas. Cierre de 4,7mm.
+- [Clips para Engrampadora A-20 para Jaulas y Concertinas](https://www.ebtools.com.ar/producto/155): Caja de 1.000 clips para la engrampadora A-20, para jaulas y concertinas.
+- [Pinza Abrochadora para Cercos y Alambrados con 2.500 Clips](https://www.ebtools.com.ar/producto/137): Para alambrados, invernaderos, jaulas y gaviones. Incluye una caja de 2.500 clips.
+- [Revocadora Neumática para Techos Reforzada](https://www.ebtools.com.ar/producto/135): Para revocar techos, con 4 salidas, tolva de acero inoxidable y conector reforzado.
+- [Revocadora Neumática Doble para Pared y Techo](https://www.ebtools.com.ar/producto/136): Una sola herramienta para revocar paredes y techos, de acero inoxidable reforzado.
+- [Revocadora Neumática de Pared Reforzada de Acero Inoxidable](https://www.ebtools.com.ar/producto/134): Ideal para utilizar en paredes internas y externas, revoques finos y gruesos, medianeras y revocado 2 en 1.
+- [Delantal TPU para Lavaderos y Lubricentros](https://www.ebtools.com.ar/producto/186): Delantal impermeable de TPU negro, de 120 x 90 cm. Liviano y fácil de limpiar.
 
 ### Gastronomía
 
-- [Clipeadoras Manual y Neumática](https://www.ebtools.com.ar/producto/5): Cierre profesional de embutidos.
-- [Pinza Abrochadora para Tripa](https://www.ebtools.com.ar/producto/6): Para salamines y chorizos.
-- [Cortadora de Papas Bastón](https://www.ebtools.com.ar/producto/7): 3 tipos de corte. Acero inox.
-- [Embutidora Manual Horizontal 3 litros](https://www.ebtools.com.ar/producto/8): Producción artesanal de embutidos.
-- [Multiprocesadora Industrial 5 Discos](https://www.ebtools.com.ar/producto/9): Corte, rallado y laminado en segundos.
-- [Embutidora Manual 3 litros para Salchichas Morcilla Chorizo](https://www.ebtools.com.ar/producto/10): Embutidora Manual 3 L con 4 Boquillas
-- [Atadora de Embutidos Manual](https://www.ebtools.com.ar/producto/11): Atado de embutidos uniforme a alta velocidad.
-- [Cortadora de Fiambre Eléctrica 300 mm](https://www.ebtools.com.ar/producto/12): Disco 300mm. Espesor regulable.
-- [Picadora de Carne Eléctrica N° 32 con Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/13): ¡La herramienta ideal para quienes buscan potencia, durabilidad y cortes perfectos! Esta picadora de carne…
-- [Clipeadora para Bolsas y Redes](https://www.ebtools.com.ar/producto/14): Sellado de bolsas y redes de malla.
-- [4 Boquillas para Embutidora](https://www.ebtools.com.ar/producto/76): Boquillas Intercambiables: Incluye varios tamaños de boquillas para adaptarse a diferentes tipos de…
-- [Atadora de Embutidos Eléctrica](https://www.ebtools.com.ar/producto/103): Máquina Atadora de Salchichas Eléctrica Ideal para producción de embutidos de forma rápida, prolija y…
-- [Churrera Embutidora Vertical 3 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/80): Embutidora Manual 3L EBTOOLS + 4 Boquillas para hacer churros Transformá tu producción de churros con la…
-- [Churrera Embutidora Vertical 5 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/73): Embutidora Manual 5L EBTOOLS + 4 Boquillas para hacer churros Transformá tu producción de churros con la…
-- [Clipeadora Doble Manual](https://www.ebtools.com.ar/producto/54): Clipeadora manual doble para embutidos - bolsa de hielo - bolsa de red. Se utiliza para el sellado…
-- [Clipeadora Eléctrica para Cerrado de Bolsas y Redes](https://www.ebtools.com.ar/producto/56): La Clipeadora Eléctrica para Cerrado de Bolsas y Redes de EBTOOLS + Caja de Clips (2.000u) es la herramienta…
-- [Clipeadora Neumática con Mesa Acero Inoxidable](https://www.ebtools.com.ar/producto/55): Clipeadora Neumática con Mesa de acero inoxidable La clipeadora neumática con mesa de acero inoxidable es…
-- [Clips Clipeadora Manual y Eléctrica Cerrado Bolsas Red](https://www.ebtools.com.ar/producto/161): CAJA DE CLIPS PARA CLIPEADORA MANUAL Y PARA CLIPEADORA ELÉCTRICA PARA CERRADO DE BOLSAS Y REDES 2.000…
-- [Clips para Abrochadora de Tripa de Salamín](https://www.ebtools.com.ar/producto/61): CLIPS PARA ABROCHADORA MANUAL A-16, UTILIZADOS EN LA PINZA PARA TRIPA DE SALAMÍN DIÁMETRO MÍNIMO DE CIERRE…
-- [Clips para Clipeadora Embutidos C506 (x4400 U)](https://www.ebtools.com.ar/producto/57): CLIPS PARA CLIPEADORA C506 - 4.400 unidades por caja - Largo de las patitas: 11.5mm CARACTERÍSTICAS: - Clips…
-- [Clips para Clipeadora Embutidos C506 x4400 U](https://www.ebtools.com.ar/producto/152): Para Clipeadora
-- [Clips para Clipeadora Embutidos C508 X4000 U](https://www.ebtools.com.ar/producto/58): CLIPS PARA CLIPEADORA C508 - Clips - 4000 unidades por caja CARACTERÍSTICAS: - Clips 508
-- [Cortadora de Fiambre Eléctrica 250 mm](https://www.ebtools.com.ar/producto/87): Llevá tu servicio de fiambres, charcutería o restaurante al siguiente nivel con esta cortadora de fiambre…
-- [Cortadora de Papas Corta Papa Bastón y Cuña 4 Cortes](https://www.ebtools.com.ar/producto/81): ¡Prepará papas fritas perfectas en segundos! Esta cortadora de papas profesional es ideal para uso doméstico…
-- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 10 mm](https://www.ebtools.com.ar/producto/75): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 32 - 10mm SALVADOR…
-- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 12 mm](https://www.ebtools.com.ar/producto/99): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 32 - 12mm SALVADOR…
-- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 6 mm](https://www.ebtools.com.ar/producto/74): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 32 - 6mm SALVADOR…
-- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 8 mm](https://www.ebtools.com.ar/producto/72): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 32 - 8mm SALVADOR…
-- [Embutidora Churrera Vertical 15 litros](https://www.ebtools.com.ar/producto/94): Churros Perfectos, Más Rápido y Sin Esfuerzo Transformá tu producción de churros con la Embutidora Churrera…
-- [Embutidora Churrera Vertical 5 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/68): Embutidora Manual 5L EBTOOLS + 4 Boquillas intercambiables + Boquillas para hacer churros Transformá tu…
-- [Embutidora Churros 10 litros Vertical con 4 Boquillas](https://www.ebtools.com.ar/producto/89): Embutidora Manual 10 L EBTOOLS Churros Perfectos, Más Rápido y Sin Esfuerzo Transformá tu producción de…
-- [Embutidora Churros Vertical 3 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/65): Embutidora Manual 3L EBTOOLS + 4 Boquillas intercambiables + Boquillas para hacer churros Transformá tu…
-- [Embutidora Eléctrica 10 litros Chorizos Salchichas Acero Inoxidable](https://www.ebtools.com.ar/producto/100): EMBUTIDORA ELÉCTRICA 10 LTS - EBTOOLS • Acero inoxidable. • Capacidad de 10 litros. • Voltaje 220 V / 50 Hz…
-- [Embutidora Eléctrica 15 litros Chorizos Salchichas Acero Inoxidable](https://www.ebtools.com.ar/producto/77): EMBUTIDORA ELÉCTRICA 15 LTS - EBTOOLS • Acero inoxidable. • Capacidad de 15 litros. • Voltaje 220 V / 50 Hz…
-- [Embutidora Eléctrica 25 litros Chorizos Salchichas Acero Inoxidable](https://www.ebtools.com.ar/producto/101): EMBUTIDORA ELÉCTRICA 25 LTS - EBTOOLS • Acero inoxidable. • Capacidad de 25 litros. • Voltaje 220 V / 50 Hz…
-- [Embutidora Manual 10 litros Salchicha Morcilla Chorizo](https://www.ebtools.com.ar/producto/63): Embutidora Manual 10 L EBTOOLS La Herramienta Perfecta para Salchichas, Morcillas y Chorizos Caseros ACERCA…
-- [Embutidora Manual para Salchichas Morcilla Chorizo 15 litros](https://www.ebtools.com.ar/producto/64): La Herramienta Perfecta para Salchichas, Morcillas y Chorizos Caseros Medidas: 73cm x 47cm ACERCA DE ESTE…
-- [Embutidora Manual para Salchichas Morcilla Chorizo 7 litros](https://www.ebtools.com.ar/producto/70): La Herramienta Perfecta para Salchichas, Morcillas y Chorizos Caseros ACERCA DE ESTE PRODUCTO: La Embutidora…
-- [Embutidora Manual para Salchichas Morcilla Chorizo 5 litros](https://www.ebtools.com.ar/producto/60): Embutidora Manual 5L EBTOOLS La Herramienta Perfecta para Salchichas, Morcillas y Chorizos Caseros ACERCA DE…
-- [Exprimidor Cítricos a Palanca de Acero Inoxidable](https://www.ebtools.com.ar/producto/59): El Exprimidor de Cítricos Manual con Palanca de Acero Inoxidable de la marca EBTOOLS es el aliado perfecto…
-- [Exprimidor de Cítricos Manual Reforzado con Reductor de Fuerza](https://www.ebtools.com.ar/producto/104): Exprimidor de cítricos súper reforzado de fundición de acero Ideal para trabajo intensivo Sirve tanto para…
-- [Exprimidor Manual de Limas y Limones Metálico Esmaltado](https://www.ebtools.com.ar/producto/62): Exprimidor de Limas Manual – Práctico, Resistente y Fácil de Usar ¡Extraé todo el jugo de tus limas sin…
-- [Formadora de Hamburguesas 100 mm Acero Inoxidable](https://www.ebtools.com.ar/producto/69): ¡Prepará hamburguesas perfectas, uniformes y profesionales en segundos con esta formadora de hamburguesas…
-- [Formadora de Hamburguesas Doble 100 y 150 mm Acero Inoxidable](https://www.ebtools.com.ar/producto/95): ¡Prepará hamburguesas perfectas, uniformes y profesionales en segundos con esta formadora de hamburguesas…
-- [Juego de Discos para Cubetear Multiprocesadora](https://www.ebtools.com.ar/producto/98): DISCOS PARA CUBETEAR PARA MULTIPROCESADORA 10mm X 10 mm
-- [Manija Repuesto para Embutidora 3 - 5 - 10 y 15 litros](https://www.ebtools.com.ar/producto/97): MANIJA DE REPUESTO PARA EMBUTIDORAS SIRVE PARA EMBUTIDORAS DE 3L - 5L - 10L Y 15L
-- [Mezcladora de Carne de 20 litros Acero Inoxidable 4 Paletas](https://www.ebtools.com.ar/producto/86): Mezcladora de Carne Profesional – Ideal para Chacinados, Hamburguesas y Preparaciones Artesanales ¡Lográ una…
-- [Mezcladora de Carne de 30 litros Acero Inoxidable 4 Paletas](https://www.ebtools.com.ar/producto/85): Mezcladora de Carne Profesional – Ideal para Chacinados, Hamburguesas y Preparaciones Artesanales ¡Lográ una…
-- [Mezcladora de Carne 30 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/91): Mezcladora de Carne Profesional Eléctrica y Manual 30L – Ideal para Chacinados, Hamburguesas y Preparaciones…
-- [Mezcladora de Carne 40 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/92): Mezcladora de Carne Profesional Eléctrica y Manual 40L – Ideal para Chacinados, Hamburguesas y Preparaciones…
-- [Mezcladora de Carne 40 litros Manual](https://www.ebtools.com.ar/producto/78): Mezcladora de Carne Profesional 40 Litros – Ideal para Chacinados, Hamburguesas y Preparaciones Artesanales…
-- [Mezcladora de Carne 50 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/96): Mezcladora de Carne Profesional Eléctrica y Manual 50L – Ideal para Chacinados, Hamburguesas y Preparaciones…
-- [Mezcladora de Carne 60 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/88): Mezcladora de Carne Profesional Eléctrica y Manual 60L – Ideal para Chacinados, Hamburguesas y Preparaciones…
-- [Multiprocesadora Industrial 7 Discos](https://www.ebtools.com.ar/producto/71): La Multiprocesadora Industrial 7 Discos EBTOOLS es la herramienta ideal para aquellos que buscan maximizar…
-- [Peladora de Papas Industrial 10 kg](https://www.ebtools.com.ar/producto/82): Máquina peladora de papas profesional ideal para restaurantes, comedores, rotiserías, hoteles y catering…
-- [Peladora de Papas Industrial 15 kg](https://www.ebtools.com.ar/producto/83): Máquina peladora de papas profesional ideal para restaurantes, comedores, rotiserías, hoteles y catering…
-- [Picadora de Carne Eléctrica N° 12 Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/164): Picadora de Carne N°12 con Discos de 6 y 8MM y Cuchilla de Acero – Profesional y Resistente ¡La herramienta…
-- [Picadora de Carne Eléctrica N° 22 Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/165): Picadora de Carne N°22 con Discos de 6 y 8MM y Cuchilla de Acero – Profesional y Resistente ¡La herramienta…
-- [Picadora de Carne Eléctrica N° 32 Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/84): Picadora de Carne N°32 con Discos de 6 y 8MM y Cuchilla de Acero – Profesional y Resistente ¡La herramienta…
-- [Picadora de Carne N° 12 Manual Mesa](https://www.ebtools.com.ar/producto/66): Picadora De Carne Manual De Mesa N°12 con disco de 5 mm Prepará carne picada fresca de manera simple y…
-- [Picadora de Carne N° 22 Manual](https://www.ebtools.com.ar/producto/67): Picadora de Carne Manual Profesional N°22 con disco de 5mm – Robusta para Uso Doméstico y Comercial Optimizá…
-- [Picadora de Carne N° 32 Manual](https://www.ebtools.com.ar/producto/79): Picadora de Carne Manual Profesional N°32 con disco de 5 mm – Robusta para Uso Doméstico y Comercial…
-- [Rallador de Queso - Chocolate - Pan](https://www.ebtools.com.ar/producto/93): Gracias a su potente motor y sistema de alto rendimiento, permite rallar grandes cantidades de queso, pan y…
-- [Tiernizador de Carne Ablandador Eléctrico Acero](https://www.ebtools.com.ar/producto/90): TIERNIZADORA ELÉCTRICA PARA MILANESAS Lográ milanesas más tiernas, jugosas y parejas sin esfuerzo. Este…
-- [Tiernizador de Carne Ablandador Milanesas Acero Inoxidable](https://www.ebtools.com.ar/producto/102): Lográ milanesas más tiernas, jugosas y parejas sin esfuerzo. Este tiernizador manual está diseñado para…
-- [Clipeadora Doble Eléctrica con Tolva para Dosificación Bolsas](https://www.ebtools.com.ar/producto/179): Clipeadora doble eléctrica con tolva para dosificación y corte de bolsas Clipeadora eléctrica doble para…
-- [Cortadora de Fiambre Eléctrica 220 mm](https://www.ebtools.com.ar/producto/172): Llevá tu servicio de fiambres, charcutería o restaurante al siguiente nivel con esta cortadora de fiambre…
-- [Cuchilla y Disco Autoafilable para Picadora N° 22 - 10 mm](https://www.ebtools.com.ar/producto/189): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 22 - 10mm SALVADOR…
-- [Cuchilla y Disco Autoafilable para Picadora N° 22 - 6 mm](https://www.ebtools.com.ar/producto/188): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 22 - 6mm SALVADOR IDEAL…
-- [Cuchilla y Disco Autoafilable para Picadora N° 22 - 8 mm](https://www.ebtools.com.ar/producto/187): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 22 - 8mm SALVADOR…
-- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 10 mm](https://www.ebtools.com.ar/producto/174): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 42 - 10mm
-- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 12 mm](https://www.ebtools.com.ar/producto/173): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 42 - 12mm
-- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 4,5 mm](https://www.ebtools.com.ar/producto/177): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 42 - 4.5mm
-- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 8 mm](https://www.ebtools.com.ar/producto/175): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 42 - 8mm
-- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 6 mm](https://www.ebtools.com.ar/producto/176): JUEGO DE DISCO Y CUCHILLA AUTOAFILABLE EN ACERO INOXIDABLE PARA PICADORA DE CARNE N° 42 - 6mm
-- [Delantal TPU con Mangas Carnicero Hombre](https://www.ebtools.com.ar/producto/180): TPU
-- [Delantal TPU con Mangas Carnicero Mujer](https://www.ebtools.com.ar/producto/181): Delantal Carnicero TPU con mangas Impermeable (poliuretano termoplástico) - 2 medidas disponibles Opción 1…
-- [Delantal TPU con Mangas y Espalda Carnicero](https://www.ebtools.com.ar/producto/185): Delantal Carnicero TPU con mangas y espalda Impermeable Medidas 125 x 80 cm El Delantal de TPU EBTOOLS está…
-- [Delantal TPU para Carnicería EBTOOLS Hombre](https://www.ebtools.com.ar/producto/182): Delantal Carnicero TPU (poliuretano termoplástico) Impermeable - 2 medidas disponibles Opción 1: 120 x 90 cm…
-- [Delantal TPU para Carnicería Mujer](https://www.ebtools.com.ar/producto/183): Delantal Carnicero TPU (poliuretano termoplástico) Impermeable - 2 medidas disponibles Opción 1: 120 x 90 cm…
-- [Delantal TPU para Lavaderos, Lubricentros](https://www.ebtools.com.ar/producto/186): Delantal de TPU impermeable para lavaderos y lubricentros Medidas: 120 x 90 cm El Delantal de TPU EBTOOLS…
-- [Mangas TPU 43 cm Carnicero](https://www.ebtools.com.ar/producto/184): Mangas de carnicero de TPU, impermeables, 43cm de largo Características principales: Material: TPU…
-- [Peladora de Papas Industrial 10 kg](https://www.ebtools.com.ar/producto/169): Máquina peladora de papas profesional, ideal para restaurantes, comedores, rotiserías, hoteles, catering y…
-- [Peladora de Papas Industrial 15 kg](https://www.ebtools.com.ar/producto/171): Máquina peladora de papas profesional, ideal para restaurantes, comedores, rotiserías, hoteles, catering y…
-- [Peladora de Papas Industrial 20 kg](https://www.ebtools.com.ar/producto/170): Máquina peladora de papas profesional, ideal para restaurantes, comedores, rotiserías, hoteles, catering y…
-- [Peladora de Papas Industrial 5 kg](https://www.ebtools.com.ar/producto/168): Máquina peladora de papas profesional, ideal para restaurantes, comedores, rotiserías, hoteles, catering y…
-- [Peladora de Papas Industrial 15 kg Alta Eficiencia. Motor Directo](https://www.ebtools.com.ar/producto/167): Máquina peladora de papas profesional, ideal para restaurantes, comedores, rotiserías, hoteles, catering y…
-- [Peladora de Papas Industrial 20 kg Alta Eficiencia. Motor Directo](https://www.ebtools.com.ar/producto/166): Máquina peladora de papas profesional, ideal para restaurantes, comedores, rotiserías, hoteles, catering y…
+- [Clipeadora Manual para Embutidos](https://www.ebtools.com.ar/producto/5): Cierra los dos extremos del embutido con clips. Manual, para diámetros de 50 a 120 mm.
+- [Pinza Abrochadora para Tripa](https://www.ebtools.com.ar/producto/6): Cierra tripas de salamín, salchicha y chorizo. Incluye una caja de 1.000 clips.
+- [Cortadora de Papas Bastón](https://www.ebtools.com.ar/producto/7): Corta papas en bastones de 8, 10 y 14 mm. Cuerpo de aluminio y cuchillas inoxidables.
+- [Embutidora Manual Horizontal 3 litros](https://www.ebtools.com.ar/producto/8): Embutidora horizontal de 3 litros con 4 tubos de plástico y 4 de acero inoxidable.
+- [Multiprocesadora Industrial 5 Discos](https://www.ebtools.com.ar/producto/9): Motor de 550 W y 5 discos para rallar y rebanar vegetales, quesos y chocolate.
+- [Embutidora Manual 3 litros para Salchicha, Morcilla y Chorizo](https://www.ebtools.com.ar/producto/10): Acero inoxidable, 3 litros y 4 boquillas para salchicha, morcilla y chorizo.
+- [Atadora de Embutidos Manual](https://www.ebtools.com.ar/producto/11): Ata embutidos de hasta 52 mm de diámetro. Manual, de mesa y con hilo de algodón.
+- [Cortadora de Fiambre Eléctrica 300 mm](https://www.ebtools.com.ar/producto/12): Disco de 300 mm, grosor de corte regulable y afilador incluido. Cuerpo inoxidable.
+- [Picadora de Carne Eléctrica N° 32 con Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/13): Eléctrica, con 2 discos de acero (6 y 8 mm) y 2 cuchillas de acero inoxidable.
+- [Clipeadora para Bolsas y Redes](https://www.ebtools.com.ar/producto/14): Cierra bolsas y redes a mano, sin electricidad. Incluye una caja de 2.000 clips.
+- [4 Boquillas para Embutidora](https://www.ebtools.com.ar/producto/76): Juego de 4 boquillas intercambiables para adaptar la embutidora a cada embutido.
+- [Atadora de Embutidos Eléctrica](https://www.ebtools.com.ar/producto/103): Ata embutidos en tripa natural o artificial. Con botón o pedal y 3 hilos incluidos.
+- [Churrera Vertical 3 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/80): Churrera vertical de 3 litros con 4 boquillas, una de ellas para churros rellenos.
+- [Churrera Vertical 5 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/73): Churrera vertical de 5 litros con 4 boquillas, una de ellas para churros rellenos.
+- [Clipeadora Doble Manual](https://www.ebtools.com.ar/producto/54): Coloca doble clip en embutidos, bolsas de hielo y bolsas de red. Manual, de acero.
+- [Clipeadora Eléctrica para Cerrado de Bolsas y Redes](https://www.ebtools.com.ar/producto/56): Cierra bolsas y redes de forma eléctrica. Incluye una caja de 2.000 clips.
+- [Clipeadora Neumática con Mesa de Acero Inoxidable](https://www.ebtools.com.ar/producto/55): Se acciona con pedal y deja las dos manos libres. Con mesa de acero inoxidable.
+- [Clips para Clipeadora de Bolsas y Redes](https://www.ebtools.com.ar/producto/161): Caja de 2.000 clips para clipeadora manual o eléctrica de bolsas y redes.
+- [Clips para Abrochadora de Tripa de Salamín](https://www.ebtools.com.ar/producto/61): Clips para la abrochadora manual A-16 de tripa de salamín. Cierre mínimo de 4,7 mm.
+- [Clips C506 para Clipeadora de Embutidos x 4400 u](https://www.ebtools.com.ar/producto/57): Caja de 4.400 clips C506 para clipeadora de embutidos. Patitas de 11.5 mm.
+- [Clips C508 para Clipeadora de Embutidos x 4000 u](https://www.ebtools.com.ar/producto/58): Caja de 4000 clips C508 para clipeadora de embutidos.
+- [Cortadora de Fiambre Eléctrica 250 mm](https://www.ebtools.com.ar/producto/87): Disco de 250 mm, grosor de corte regulable y afilador incluido. Cuerpo inoxidable.
+- [Cortadora de Papas Bastón y Cuña, 4 Cortes](https://www.ebtools.com.ar/producto/81): Corta papas en bastones de 8, 10 y 14 mm y en cuñas. Cuchillas de acero inoxidable.
+- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 10 mm](https://www.ebtools.com.ar/producto/75): Disco de 10 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y grasa.
+- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 12 mm](https://www.ebtools.com.ar/producto/99): Disco de 12 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y grasa.
+- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 6 mm](https://www.ebtools.com.ar/producto/74): Disco de 6 mm y cuchilla autoafilables de acero inoxidable. Ideal para carne de mostrador.
+- [Cuchilla y Disco Autoafilable para Picadora N° 32 - 8 mm](https://www.ebtools.com.ar/producto/72): Disco de 8 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y hamburguesa.
+- [Churrera Vertical 15 litros](https://www.ebtools.com.ar/producto/94): Churrera vertical de 15 litros, de acero inoxidable y con engranajes de acero.
+- [Embutidora y Churrera Vertical 5 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/68): Embutidora vertical de 5 litros con 4 boquillas, más las de churros comunes y rellenos.
+- [Churrera Vertical 10 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/89): Churrera vertical de 10 litros con 4 boquillas, una de ellas para churros rellenos.
+- [Embutidora y Churrera Vertical 3 litros con 4 Boquillas](https://www.ebtools.com.ar/producto/65): Embutidora vertical de 3 litros con 4 boquillas, más las de churros comunes y rellenos.
+- [Embutidora Eléctrica 10 litros de Acero Inoxidable](https://www.ebtools.com.ar/producto/100): Eléctrica, de 10 litros y 120 W, con pedal. Acero inoxidable y engranajes de acero.
+- [Embutidora Eléctrica 15 litros de Acero Inoxidable](https://www.ebtools.com.ar/producto/77): Eléctrica, de 15 litros y 120 W, con pedal. Acero inoxidable y engranajes de acero.
+- [Embutidora Eléctrica 25 litros de Acero Inoxidable](https://www.ebtools.com.ar/producto/101): Eléctrica, de 25 litros y 250 W, con pedal. Acero inoxidable y engranajes de acero.
+- [Embutidora Manual 10 litros para Salchicha, Morcilla y Chorizo](https://www.ebtools.com.ar/producto/63): Embutidora de 10 litros de acero inoxidable, con boquillas y engranajes de acero.
+- [Embutidora Manual 15 litros para Salchicha, Morcilla y Chorizo](https://www.ebtools.com.ar/producto/64): Embutidora de 15 litros de acero inoxidable, con boquillas y engranajes de acero.
+- [Embutidora Manual 7 litros para Salchicha, Morcilla y Chorizo](https://www.ebtools.com.ar/producto/70): Embutidora de 7 litros de acero inoxidable, con boquillas y base antideslizante.
+- [Embutidora Manual 5 litros para Salchicha, Morcilla y Chorizo](https://www.ebtools.com.ar/producto/60): Embutidora de 5 litros de acero inoxidable, con boquillas y engranajes de acero.
+- [Exprimidor de Cítricos a Palanca de Acero Inoxidable](https://www.ebtools.com.ar/producto/59): Exprimidor a palanca para naranja, limón, lima y pomelo. Fácil de limpiar.
+- [Exprimidor de Cítricos Manual Reforzado con Reductor de Fuerza](https://www.ebtools.com.ar/producto/104): Exprimidor de fundición de acero con reductor de palanca: menos esfuerzo al exprimir.
+- [Exprimidor Manual de Limas y Limones Metálico Esmaltado](https://www.ebtools.com.ar/producto/62): Saca el jugo de limas y limones en segundos. Mide 20 cm de largo y pesa 300 g.
+- [Formadora de Hamburguesas 100 mm de Acero Inoxidable](https://www.ebtools.com.ar/producto/69): Forma hamburguesas parejas de 100 mm con una palanca. Acero inoxidable y aluminio.
+- [Formadora de Hamburguesas Doble 100 y 150 mm de Acero Inoxidable](https://www.ebtools.com.ar/producto/95): Forma hamburguesas de 100 y 150 mm con una palanca. Acero inoxidable y aluminio.
+- [Juego de Discos para Cubetear con Multiprocesadora](https://www.ebtools.com.ar/producto/98): Juego de discos para cortar en cubos de 10 x 10 mm con la multiprocesadora.
+- [Manija de Repuesto para Embutidora de 3, 5, 10 y 15 litros](https://www.ebtools.com.ar/producto/97): Manija de repuesto para embutidoras de 3, 5, 10 y 15 litros.
+- [Mezcladora de Carne Manual 20 litros, 4 Paletas](https://www.ebtools.com.ar/producto/86): Mezcladora manual de 20 litros con 4 paletas, de acero inoxidable.
+- [Mezcladora de Carne Manual 30 litros, 4 Paletas](https://www.ebtools.com.ar/producto/85): Mezcladora manual de 30 litros con 4 paletas, de acero inoxidable.
+- [Mezcladora de Carne 30 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/91): Mezcla 30 litros con motor de 550 W o a mano. Acero inoxidable y tanque fijo.
+- [Mezcladora de Carne 40 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/92): Mezcla 40 litros con motor de 550 W o a mano. Acero inoxidable y tanque fijo.
+- [Mezcladora de Carne Manual 40 litros](https://www.ebtools.com.ar/producto/78): Mezcladora manual de 40 litros, de acero inoxidable, con ejes desmontables.
+- [Mezcladora de Carne 50 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/96): Mezcla 50 litros con motor de 550 W o a mano. Acero inoxidable y tanque fijo.
+- [Mezcladora de Carne 60 litros Eléctrica y Manual](https://www.ebtools.com.ar/producto/88): Mezcla 60 litros con motor de 550 W o a mano. Acero inoxidable y tanque fijo.
+- [Multiprocesadora Industrial 7 Discos](https://www.ebtools.com.ar/producto/71): Motor de 550 W y 7 discos para rallar, rebanar y cortar en cubos de 10 x 10 mm.
+- [Peladora de Papas Industrial 10 kg](https://www.ebtools.com.ar/producto/82): Pela 10 kg de papas por ciclo, en 2 a 3 minutos. Acero inoxidable, 220 V y ruedas.
+- [Peladora de Papas Industrial 15 kg](https://www.ebtools.com.ar/producto/83): Pela 15 kg de papas por ciclo, en 2 a 3 minutos. Acero inoxidable, 220 V y ruedas.
+- [Picadora de Carne Eléctrica N° 12 con Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/164): Motor de 1100W con transmisión por engranajes, discos de 6 y 8 mm y cuchilla inoxidable.
+- [Picadora de Carne Eléctrica N° 22 con Discos de 6 y 8 mm](https://www.ebtools.com.ar/producto/165): Motor de 1500W con transmisión por engranajes, discos de 6 y 8 mm y cuchilla inoxidable.
+- [Picadora de Carne Eléctrica N° 32 con Discos de 6 y 8 mm, 3 HP](https://www.ebtools.com.ar/producto/84): Motor de 3 HP con transmisión por engranajes, discos de 6 y 8 mm y cuchilla inoxidable.
+- [Picadora de Carne N° 12 Manual de Mesa](https://www.ebtools.com.ar/producto/66): Picadora manual de mesa N° 12, de aluminio, con disco de 5 mm y abrazadera.
+- [Picadora de Carne N° 22 Manual](https://www.ebtools.com.ar/producto/67): Picadora manual N° 22 con cuchilla y disco de 5 mm. Se amura a la mesa o mesada.
+- [Picadora de Carne N° 32 Manual](https://www.ebtools.com.ar/producto/79): Picadora manual N° 32 con cuchilla y disco de 5 mm. Se amura a la mesa o mesada.
+- [Rallador de Queso, Chocolate y Pan](https://www.ebtools.com.ar/producto/93): Ralla queso, pan y chocolate en segundos. Motor de 550 W y cuerpo inoxidable.
+- [Tiernizador de Carne Eléctrico](https://www.ebtools.com.ar/producto/90): Ablanda milanesas y bifes con rodillos de cuchillas. Eléctrico, de 450 W y 220 V.
+- [Tiernizador de Carne Manual de Acero Inoxidable](https://www.ebtools.com.ar/producto/102): Ablanda milanesas y bifes a mano, con rodillos de cuchillas de acero inoxidable.
+- [Clipeadora Doble Eléctrica con Tolva para Bolsas](https://www.ebtools.com.ar/producto/179): Coloca 2 clips y corta la bolsa en la misma acción. Con tolva y pulsador o pedal.
+- [Cortadora de Fiambre Eléctrica 220 mm](https://www.ebtools.com.ar/producto/172): Disco de 220 mm, grosor de corte regulable y afilador incluido. Uso intensivo.
+- [Cuchilla y Disco Autoafilable para Picadora N° 22 - 10 mm](https://www.ebtools.com.ar/producto/189): Disco de 10 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y grasa.
+- [Cuchilla y Disco Autoafilable para Picadora N° 22 - 6 mm](https://www.ebtools.com.ar/producto/188): Disco de 6 mm y cuchilla autoafilables de acero inoxidable. Ideal para carne de mostrador.
+- [Cuchilla y Disco Autoafilable para Picadora N° 22 - 8 mm](https://www.ebtools.com.ar/producto/187): Disco de 8 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y hamburguesa.
+- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 10 mm](https://www.ebtools.com.ar/producto/174): Disco de 10 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y grasa.
+- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 12 mm](https://www.ebtools.com.ar/producto/173): Disco de 12 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y grasa.
+- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 4,5 mm](https://www.ebtools.com.ar/producto/177): Disco de 4.5 mm y cuchilla autoafilables de acero inoxidable. Ideal para picado fino.
+- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 6 mm](https://www.ebtools.com.ar/producto/176): Disco de 6 mm y cuchilla autoafilables de acero inoxidable. Ideal para carne de mostrador.
+- [Cuchilla y Disco Autoafilable para Picadora N° 42 - 8 mm](https://www.ebtools.com.ar/producto/175): Disco de 8 mm y cuchilla autoafilables de acero inoxidable. Ideal para chorizo y hamburguesa.
+- [Delantal de Carnicero TPU con Mangas y Espalda](https://www.ebtools.com.ar/producto/185): Delantal impermeable de TPU con mangas y espalda, de 125 x 80 cm.
+- [Delantal de Carnicero TPU con Mangas, Hombre](https://www.ebtools.com.ar/producto/180): Delantal impermeable de TPU de 120 x 90 cm, con mangas de 43 cm.
+- [Delantal de Carnicero TPU con Mangas, Mujer](https://www.ebtools.com.ar/producto/181): Delantal impermeable de TPU de 110 x 80 cm, con mangas de 43 cm.
+- [Delantal de Carnicero TPU, Hombre](https://www.ebtools.com.ar/producto/182): Delantal impermeable de TPU de 120 x 90 cm. Resiste aceites y grasas animales.
+- [Delantal de Carnicero TPU, Mujer](https://www.ebtools.com.ar/producto/183): Delantal impermeable de TPU de 110 x 80 cm. Resiste aceites y grasas animales.
+- [Delantal TPU para Lavaderos y Lubricentros](https://www.ebtools.com.ar/producto/186): Delantal impermeable de TPU negro, de 120 x 90 cm. Liviano y fácil de limpiar.
+- [Mangas de Carnicero TPU 43 cm](https://www.ebtools.com.ar/producto/184): Mangas impermeables de TPU de 43 cm. Resisten aceites y grasas animales.
+- [Peladora de Papas Industrial 10 kg](https://www.ebtools.com.ar/producto/169): Pela 10 kg de papas por ciclo, en 2 a 3 minutos. Acero inoxidable y 220 V.
+- [Peladora de Papas Industrial 15 kg](https://www.ebtools.com.ar/producto/171): Pela 15kg de papas por ciclo, en 3 a 4 minutos, con menor consumo de agua.
+- [Peladora de Papas Industrial 15 kg con Motor Directo](https://www.ebtools.com.ar/producto/167): Motor directo, sin correas: pela 15 kg por ciclo en 2 a 3 minutos. Ruedas con traba.
+- [Peladora de Papas Industrial 20 kg](https://www.ebtools.com.ar/producto/170): Pela 20 kg de papas por ciclo, en 3 a 4 minutos, con menor consumo de agua.
+- [Peladora de Papas Industrial 20 kg con Motor Directo](https://www.ebtools.com.ar/producto/166): Motor directo, sin correas: pela 20 kg por ciclo en 2 a 3 minutos. Ruedas con traba.
+- [Peladora de Papas Industrial 5 kg](https://www.ebtools.com.ar/producto/168): Pela 5 kg de papas por ciclo, en 3 a 4 minutos, con menor consumo de agua.
 
 ### Agro
 
-- [Tijera de Poda Bypass, Filo Titanio con Traba de Seguridad](https://www.ebtools.com.ar/producto/15): Hoja de titanio
-- [Atadora de Vides, Tomates y Hortalizas](https://www.ebtools.com.ar/producto/16): Para viñas, tomates, pimientos y hortalizas
-- [Tijera Injertadora con Estuche y 3 Cuchillas de Corte](https://www.ebtools.com.ar/producto/17): Cortes de injerto tipo U, V y Omega
-- [Serrucho de Poda Curvo, Apto para Poda en Altura](https://www.ebtools.com.ar/producto/18): 386 con dientes de punta endurecida
-- [Pértiga de Acero 2.4 m](https://www.ebtools.com.ar/producto/19): Pértiga de acero
-- [Tijera Poda y Recolección en Altura Extensible 1.6 m](https://www.ebtools.com.ar/producto/20): Poda y cosecha en altura
-- [Cinta Plástica Especial para Injertos](https://www.ebtools.com.ar/producto/141): Cinta plástica especial para injertos. 3 rollos de 100 metros c/u Ancho 3.2cm
-- [Clips para Atadora. Caja de 10.000u](https://www.ebtools.com.ar/producto/143): Clips para atadora 10.000 unidades
-- [Kit de Rollos y Clips para Atadora de Vides y Hortalizas](https://www.ebtools.com.ar/producto/158): Rollos y clips para atadora
-- [Mastique Pasta Cicatrizante para Injertos](https://www.ebtools.com.ar/producto/145): PASTA TÓPICA CICATRIZANTE - Marca: Mastique - Contenido: 180g. - Ideal para podas, injertos, desgajes o…
-- [Navaja Doble para Injertar](https://www.ebtools.com.ar/producto/146): NAVAJA PARA INJERTOS DOBLE -Modelo 12 -Largo de las cuchillas 70mm -Largo total 165mm -Dos Cuchillas…
-- [Navaja Injertadora Acero Inoxidable](https://www.ebtools.com.ar/producto/151): NAVAJA PARA INJERTOS -Largo de la cuchilla 165mm -Cuchilla plegable -Acero Inoxidable - Uso exclusivo…
-- [Navaja para Injertar Doble Punta](https://www.ebtools.com.ar/producto/163): NAVAJA EBTOOLS CON DESCORTEZADOR Fabricada en acero al carbono especial satinado, con hoja fina de latón y…
-- [Navaja para Injertar Punta Curva](https://www.ebtools.com.ar/producto/162): Modelo 13
-- [Tijera de Podar Cercos Extensible By Pass](https://www.ebtools.com.ar/producto/147): Tijera tipo BY PASS extensible de 6 posiciones. Largo máximo 1.150mm. Largo mínimo 800mm. Diámetro máximo de…
-- [Tijera Extensible 1 Metro y 6 Posiciones ØCorte 50 mm](https://www.ebtools.com.ar/producto/149): Tijera extensible de aluminio tipo yunque de 6 posiciones. Largo máximo 1.000 mm, mínimo 690 mm. Diámetro…
-- [Tijera Extensible Hasta 1 m, Ø Hasta 60 mm](https://www.ebtools.com.ar/producto/148): Tijera extensible de aluminio tipo yunque de 6 posiciones. Mecanismo de doble acción para reducir el…
-- [Tijera Extensible Yunque de 6 Posiciones Hasta 1 m Ø45](https://www.ebtools.com.ar/producto/150): Tijera extensible de aluminio tipo yunque de 6 posiciones. Largo máximo 1.000 mm, mínimo 690 mm. Diámetro…
-- [Tijera Injertos con 3 Cuchillas. Tipo U, V y Omega](https://www.ebtools.com.ar/producto/142): Injertadora manual con 3 cuchillas de corte. Cuchillas tipo V, U y Omega de acero rápido de alta resistencia…
-- [Tijera Poda y Recolección en Altura Extensible 3 m](https://www.ebtools.com.ar/producto/144): Extensible hasta 3m
+- [Tijera de Poda Bypass con Filo de Titanio y Traba de Seguridad](https://www.ebtools.com.ar/producto/15): Tijera bypass con hoja bañada en titanio, mango antideslizante y traba de seguridad.
+- [Atadora de Vides, Tomates y Hortalizas](https://www.ebtools.com.ar/producto/16): Ata tallos con cinta en lugar de totora: rinde como 4 trabajadores.
+- [Tijera Injertadora con Estuche y 3 Cuchillas de Corte](https://www.ebtools.com.ar/producto/17): Hace cortes de injerto tipo U, V y Omega. Con estuche y herramientas para el cambio.
+- [Serrucho de Poda Curvo para Altura](https://www.ebtools.com.ar/producto/18): Serrucho curvo con dientes de punta endurecida. Se adapta a pértigas de 25 mm.
+- [Pértiga de Acero 2.4 m](https://www.ebtools.com.ar/producto/19): Pértiga de acero extensible para tijeras y serruchos de altura o rodillos de pintura.
+- [Tijera de Poda y Recolección en Altura Extensible 1.6 m](https://www.ebtools.com.ar/producto/20): Tijera de aluminio para podar y cosechar en altura. Se extiende de 110 a 168 cm.
+- [Cinta Plástica Especial para Injertos](https://www.ebtools.com.ar/producto/141): 3 rollos de cinta especial para injertos, de 100 metros cada uno y 3.2 cm de ancho.
+- [Clips para Atadora, Caja de 10.000 u](https://www.ebtools.com.ar/producto/143): Caja de 10.000 clips para la atadora de vides, tomates y hortalizas.
+- [Kit de Rollos y Clips para Atadora de Vides y Hortalizas](https://www.ebtools.com.ar/producto/158): Rollos de cinta de 50 metros y clips para atar vides, tomates y hortalizas.
+- [Pasta Cicatrizante Mastique para Injertos](https://www.ebtools.com.ar/producto/145): Pasta cicatrizante de 180 g para podas, injertos, desgajes y roturas.
+- [Navaja Doble para Injertar](https://www.ebtools.com.ar/producto/146): Dos cuchillas plegables de 70 mm, de acero inoxidable, con cierre de seguridad.
+- [Navaja Injertadora Acero Inoxidable](https://www.ebtools.com.ar/producto/151): Navaja plegable de acero inoxidable para injertar plantas, frutales y cultivos.
+- [Navaja para Injertar Doble Punta](https://www.ebtools.com.ar/producto/163): Navaja plegable de acero al carbono con descortezador de latón. Mide 19 cm.
+- [Navaja para Injertar Punta Curva](https://www.ebtools.com.ar/producto/162): Modelo 13: cuchilla plegable de 75mm con punta curva, de acero inoxidable.
+- [Tijera Extensible para Cercos Bypass](https://www.ebtools.com.ar/producto/147): Tijera bypass para cercos, de 800 a 1.150 mm en 6 posiciones. Uso profesional.
+- [Tijera Extensible 1 m, 6 Posiciones, Corte 50 mm](https://www.ebtools.com.ar/producto/149): Tijera yunque de aluminio, de 690 a 1.000 mm. Corta ramas de hasta 50 mm.
+- [Tijera Extensible 1 m, Corte 60 mm](https://www.ebtools.com.ar/producto/148): Tijera yunque de doble acción, de 690 a 1.000 mm. Corta ramas de hasta 60 mm.
+- [Tijera Extensible Yunque 1 m, 6 Posiciones, Corte 45 mm](https://www.ebtools.com.ar/producto/150): Tijera yunque con engranaje, de 690 a 1.000 mm. Corta ramas de hasta 45 mm.
+- [Tijera para Injertos con 3 Cuchillas Tipo U, V y Omega](https://www.ebtools.com.ar/producto/142): Injertadora manual con 3 cuchillas (U, V y Omega) de acero rápido de alta resistencia.
+- [Tijera de Poda y Recolección en Altura Extensible 3 m](https://www.ebtools.com.ar/producto/144): Tijera de aluminio para podar y cosechar en altura. Se extiende de 168 a 310 cm.
 
 ### Herramientas Neumáticas
 
-- [Llave Pistola de Impacto Neumática Bajo Torque para Industria](https://www.ebtools.com.ar/producto/21): Con 10 tubos
-- [Grasera Engrasadora / Neumática Manual - Kit Completo](https://www.ebtools.com.ar/producto/22): Apta para trabajar en alta y en baja presión o en forma manual.
-- [Kit 5 Piezas Pistola Pintar Gravedad Inflador](https://www.ebtools.com.ar/producto/23): Pistola, manguera y acoples.
-- [Martillo Demoledor Neumático con Cinceles 190 mm](https://www.ebtools.com.ar/producto/24): 2500 golpes/min. Para hormigón.
-- [Amoladora Recta Neumática EBTOOLS, 1/4 Prof. Matricería](https://www.ebtools.com.ar/producto/25): 25.000 RPM.
-- [Remachadora Pop Neumática](https://www.ebtools.com.ar/producto/26): Hasta 800 remaches/hora.
-- [Pistola de Sopletear Pico Corto](https://www.ebtools.com.ar/producto/27): Limpieza por soplado de alta potencia.
-- [Amoladora Cortadora Neumática para Disco de 3 Pulgadas](https://www.ebtools.com.ar/producto/28): Utiliza disco de 3"
-- [Pistola Llave Impacto Camión Profesional con Tubos](https://www.ebtools.com.ar/producto/29): Tubos de 30 y 32mm
-- [Lijadora Roto Orbital Neumática 150 mm + Manguera + Bolsa](https://www.ebtools.com.ar/producto/30): Base 150mm. 12.000 OPM.
-- [Pistola Soplete para Arenar Neumática Manguera Incluida](https://www.ebtools.com.ar/producto/31): Arenado por succión y presión.
-- [Pistola Pintar Soplete Succión 1 litro Boquilla 2,0 mm](https://www.ebtools.com.ar/producto/32): Tamaño de la boquilla: 2.0 mm
-- [Pistola para Pintar Soplete Gravedad Acople Rápido Incluido](https://www.ebtools.com.ar/producto/33): Vaso superior 600ml.
-- [Pistola Pintar Tolva Látex Revestimiento Texturado 5 litros](https://www.ebtools.com.ar/producto/34): Para grandes superficies. 5 litros.
-- [Cizalla Cortachapa Neumática con Acople Rápido](https://www.ebtools.com.ar/producto/132): Características técnicas • Velocidad en vacío: 2500 min-1 • Consumo promedio de Aire: 6 SCFM / 170 l/min •…
-- [Engrasadora Grasera Manual 400 cc Profesional + Manguera Flexible](https://www.ebtools.com.ar/producto/120): • Bomba de engrase neumática • Cabezal de uso pesado • Mango de accionamiento de uso pesado • Manguera de…
-- [Grasera Engrasadora Neumática 400 cc](https://www.ebtools.com.ar/producto/116): Apta para trabajar en alta y en baja presión.
-- [Kit Compresor Aire 5 Piezas Succión](https://www.ebtools.com.ar/producto/121): Kit de 5 piezas para compresor de aire, con pistola para pintar por succión Incluye 5 accesorios + pico…
-- [Llave Pistola Impacto Neumática Gomería Encastre 1/2](https://www.ebtools.com.ar/producto/131): Llave de impacto neumática, encastre de 1/2", para gomerías Doble martillo con regulador de torque Ideal…
-- [Martillo Demoledor Neumático con Cinceles 150 mm](https://www.ebtools.com.ar/producto/122): • 1 Martillo Neumático • 4 Cinceles de 150mm • 1 Muelle de tensión • 1 Botella para aceite • 1 Maletín…
-- [Pistola Arenadora Neumática Gravedad Depósito Plástico](https://www.ebtools.com.ar/producto/124): Sirve para la limpieza de superficies mediante la proyección de material abrasivo a presión.
-- [Pistola para Sopletear Aire Compresor Pico Largo](https://www.ebtools.com.ar/producto/119): Picos intercambiables
-- [Pistola para Sopletear Pico Corto + Largo con Acople Rápido](https://www.ebtools.com.ar/producto/128): Picos intercambiables
-- [Pistola para Sopletear Acople Rápido Incluido](https://www.ebtools.com.ar/producto/115): Pistola para sopletear con Depósito Metálico y Acople Rápido Incluido Usos: -Limpieza del motor…
-- [Pistola Pintar HVLP Soplete Gravedad Neumática Aire](https://www.ebtools.com.ar/producto/127): Características: • Ø pico 1,4 mm. • Sistema de pintado HVLP (Alto Volumen, Baja Presión). • Alimentación de…
-- [Pistola Soplete de Pintar Gravedad para Retoques 200 cc](https://www.ebtools.com.ar/producto/126): Capacidad tanque: 200 cc
-- [Pistola Soplete de Pintar Gravedad Tanque Metálico 400 cc](https://www.ebtools.com.ar/producto/129): - Depósito metálico superior - Capacidad: 400cc - Boquilla estándar: 1,5 mm - Consumo de aire: 230 lts/min…
-- [Pistola Soplete de Pintar HVLP Gravedad Tanque Plástico](https://www.ebtools.com.ar/producto/133): -HVLP = Alto Volumen y Baja Presión -Pistola de Precisión -Pico y Aguja de Acero inoxidable -Cuerpo moldeado…
-- [Pistola Soplete de Pintar por Succión 750 cc](https://www.ebtools.com.ar/producto/118): Capacidad 750cc.
-- [Pistola Soplete para Arenar Neumática Sand Blaster y Manguera](https://www.ebtools.com.ar/producto/123): El sistema aspirador asegura un flujo ininterrumpido de arena u otro material. Ideal para eliminar el…
-- [Resorte Repuesto Martillo Demoledor Neumático](https://www.ebtools.com.ar/producto/117): Resorte de Repuesto para Martillo Demoledor Neumático Profesional Ebtools Diámetro interior 27mm Diámetro…
+- [Llave de Impacto Neumática Bajo Torque 1/2 con 10 Tubos](https://www.ebtools.com.ar/producto/21): Encastre de 1/2" y 10 tubos en maletín, para motos, autos y trabajos livianos.
+- [Engrasadora Neumática y Manual, Kit Completo](https://www.ebtools.com.ar/producto/22): Apta para trabajar en alta y en baja presión o en forma manual.
+- [Kit 5 Piezas con Pistola de Pintar por Gravedad e Inflador](https://www.ebtools.com.ar/producto/23): Pistola de pintar por gravedad, manguera, pistolas de limpieza e inflado y acoples rápidos.
+- [Martillo Demoledor Neumático con Cinceles 190 mm](https://www.ebtools.com.ar/producto/24): Martillo neumático con 4 cinceles de 190 mm, para hormigón. Viene en maletín.
+- [Amoladora Recta Neumática EBTOOLS 1/4 para Matricería](https://www.ebtools.com.ar/producto/25): Amoladora recta de 1/4" para usar con una mano, con traba de seguridad en el gatillo.
+- [Remachadora Pop Neumática](https://www.ebtools.com.ar/producto/26): Coloca remaches de aluminio, acero y acero inoxidable. Hasta 800 remaches/hora.
+- [Pistola de Sopletear Pico Corto](https://www.ebtools.com.ar/producto/27): Pistola metálica de pico corto con boquilla de 1,2 mm, para limpiar con aire.
+- [Amoladora Cortadora Neumática para Disco de 3 Pulgadas](https://www.ebtools.com.ar/producto/28): Usa discos de 3". Compacta: mide 190 mm, pesa 770 gramos y gira a 20.000 rpm.
+- [Llave de Impacto Neumática para Camión con Tubos](https://www.ebtools.com.ar/producto/29): Llave neumática para camiones con tubos de 30 y 32 mm. Torque máximo de 2.200 Nm.
+- [Lijadora Roto Orbital Neumática 150 mm con Manguera y Bolsa](https://www.ebtools.com.ar/producto/30): Base de 150 mm, bajas vibraciones, manguera y bolsa para residuos incluidas.
+- [Pistola para Arenar Neumática con Manguera](https://www.ebtools.com.ar/producto/31): Saca óxido, carbono y pintura vieja, y graba vidrio. Con manguera de 95 cm.
+- [Pistola de Pintar por Succión 1 litro, Boquilla 2,0 mm](https://www.ebtools.com.ar/producto/32): Pistola de succión con capacidad de 1 litro, boquilla de 2.0 mm y acople rápido.
+- [Pistola de Pintar por Gravedad con Acople Rápido](https://www.ebtools.com.ar/producto/33): Pistola de gravedad con vaso de 600 cc, liviana y fácil de usar. Acople rápido incluido.
+- [Pistola con Tolva para Látex y Revestimiento Texturado 5 litros](https://www.ebtools.com.ar/producto/34): Tolva de 5 litros para látex, revestimiento texturado y salpicrete. Pico de 4.5 mm.
+- [Cizalla Cortachapa Neumática con Acople Rápido](https://www.ebtools.com.ar/producto/132): Corta chapa de acero de hasta 1.2 mm y de aluminio de hasta 1.4 mm.
+- [Engrasadora Manual 400 cc Profesional con Manguera Flexible](https://www.ebtools.com.ar/producto/120): Engrasadora de 400 cc con manguera de alta presión, caño rígido y dos picos.
+- [Engrasadora Neumática 400 cc](https://www.ebtools.com.ar/producto/116): Engrasadora neumática de 400 cc para alta y baja presión, con pico flexible y metálico.
+- [Kit 5 Piezas con Pistola de Pintar por Succión e Inflador](https://www.ebtools.com.ar/producto/121): Pistola de pintar por succión, manguera, pistolas de limpieza e inflado y acoples.
+- [Llave de Impacto Neumática para Gomería, Encastre 1/2](https://www.ebtools.com.ar/producto/131): Doble martillo con regulador de torque, para gomerías. Encastre de 1/2" y 680 N·m.
+- [Martillo Demoledor Neumático con Cinceles 150 mm](https://www.ebtools.com.ar/producto/122): Martillo neumático con 4 cinceles de 150 mm, resorte y botella para aceite, en maletín.
+- [Pistola Arenadora Neumática por Gravedad, Depósito Plástico](https://www.ebtools.com.ar/producto/124): Limpia superficies con material abrasivo a presión. Depósito de 600 cc y entrada de 1/4" NPT.
+- [Pistola para Sopletear con Pico Corto y Largo](https://www.ebtools.com.ar/producto/119): Pistola de aire con picos corto y largo intercambiables y acople rápido incluido.
+- [Pistola para Sopletear con Pico Corto, Largo y Acople Rápido](https://www.ebtools.com.ar/producto/128): Pistola de aire con picos corto y largo intercambiables, de 10 a 90 PSI.
+- [Pistola para Sopletear con Depósito y Acople Rápido](https://www.ebtools.com.ar/producto/115): Pistola con depósito metálico de 750cc para limpiar motores y pulverizar fluidos.
+- [Pistola de Pintar HVLP por Gravedad con Acople Rápido](https://www.ebtools.com.ar/producto/127): HVLP por gravedad: pico de 1,4 mm, depósito de 600 cm3 y acople rápido macho.
+- [Pistola de Pintar por Gravedad para Retoques 200 cc](https://www.ebtools.com.ar/producto/126): Pistola de gravedad para retoques: tanque de 200 cc y pico de 0,8 mm.
+- [Pistola de Pintar por Gravedad, Tanque Metálico 400 cc](https://www.ebtools.com.ar/producto/129): Depósito metálico de 400cc, boquilla de 1,5 mm y regulación de aire y pintura.
+- [Pistola de Pintar HVLP por Gravedad, Tanque Plástico](https://www.ebtools.com.ar/producto/133): Pistola de gravedad con pico de 1.4 mm, tanque de 600 cc y cuerpo de aluminio.
+- [Pistola de Pintar por Succión 750 cc](https://www.ebtools.com.ar/producto/118): Pistola de succión de aluminio, con vaso de 750cc y pico de 1.5 mm. Pesa 620 gramos.
+- [Pistola para Arenar Neumática con Manguera y 3 Boquillas](https://www.ebtools.com.ar/producto/123): Saca óxido, carbono y pintura vieja, y graba vidrio. Manguera de 1.80 m y 3 boquillas.
+- [Resorte de Repuesto para Martillo Demoledor Neumático](https://www.ebtools.com.ar/producto/117): Resorte de repuesto para martillo neumático: 27 mm interior y 34 mm exterior.
 
 ### Repuestos de Compresor
 
-- [Unidad Filtro para Compresor con Regulador Manómetro 1/2](https://www.ebtools.com.ar/producto/35): Filtrado y regulación en un cuerpo.
-- [Manómetro Medidor de Presión Neumático Control Aire](https://www.ebtools.com.ar/producto/36): 0 - 90 Libras / PSI - Presión de aire de neumáticos
-- [Filtro de Aire Trampa de Agua Humedad 1/4 para Compresor](https://www.ebtools.com.ar/producto/37): Retiene humedad y partículas.
-- [Mini Lubricador](https://www.ebtools.com.ar/producto/38): Dosificación de aceite en línea.
-- [Kit Acople Rápido 1/4](https://www.ebtools.com.ar/producto/39): Kit Acople Rápido 1/4" Ebtools tipo Americano Compuesto por: 1 Acople hembra rosca 1/4" NPT 3 Acoples macho…
-- [Pico Inflar Cámara Cubierta Dual 15 cm Acople Rápido](https://www.ebtools.com.ar/producto/40): Pico de inflado para cámaras y cubiertas Con pico dual. Largo de 150mm. Conector Acople Rápido 1/4". Ideal…
-- [Presostato Automático 380 Volts Trifásico EBTOOLS - 3 a 10 HP](https://www.ebtools.com.ar/producto/41): • Tensión: 380V • Para todos los compresores de 2 / 2.5 / 3Hp • Corriente Máxima: 20A • Presión Máxima 1.2…
-- [Regulador Caudal Aire 1/4 con Manómetro de Presión](https://www.ebtools.com.ar/producto/42): Ajuste preciso de presión de salida.
-- [Válvula Anti Retorno Chica Bronce Repuesto Compresor Universal](https://www.ebtools.com.ar/producto/43): Previene el retorno de flujo.
-- [Regulador Presión Compresor con Manómetro](https://www.ebtools.com.ar/producto/44): Regulador de Presión 1/4" Mini Dos salidas Rosca Hembra - Hembra de 1/4" Cuerpo de Aluminio Manómetro de 10…
-- [Manómetro](https://www.ebtools.com.ar/producto/45): Manómetro de repuesto para compresor Ø50 CARACTERÍSTICAS: - Rosca Macho 1/4'' o 13 mm - 140psi
-- [Presostato Automático Compresor EBTOOLS 4 Vías - 220 Volts](https://www.ebtools.com.ar/producto/46): Presostato de corte 4 vías automático para compresor • Tensión: 220V • Para todos los compresores de 2 / 2.5…
-- [Base Presostato con Regulador Repuesto Compresor Completo](https://www.ebtools.com.ar/producto/47): Presostato + regulador integrado.
-- [Válvula de Seguridad Calibrada Rosca 1/4 Repuesto Compresor](https://www.ebtools.com.ar/producto/48): Repuesto Para Compresor Válvula de Seguridad Calibrada Rosca 1/4
-- [Válvula de Salida Aire Compresor Canilla Grifo 1/4](https://www.ebtools.com.ar/producto/49): Llave de paso 1/4" para compresor.
-- [Manguera 5 m para Compresor de Aire Acople Rápido Incluido](https://www.ebtools.com.ar/producto/50): Manguera 5 mts para compresor de aire. Con acople rápido Tipo Americano de 1/4 incluido Diámetro interno 5mm…
-- [Pistola para Inflar con Manómetro Acople Incluido](https://www.ebtools.com.ar/producto/52): Inflado controlado con lectura directa.
-- [Manómetro Medidor de Presión para Neumáticos con Manguera](https://www.ebtools.com.ar/producto/53): Medidor portátil de presión de aire para neumáticos 0-60 libras Características: » Tipo: Manómetro »…
-- [Acople Rápido 1/4 Bifurcador Triple de 1 a 3 Acoples](https://www.ebtools.com.ar/producto/107): Este acople transforma una sola salida en 3 salidas distintas.
-- [Acople Rápido 1/4 para Compresor y Neumáticas de Aire](https://www.ebtools.com.ar/producto/108): Acople Rápido Hembra con Rosca Macho 1/4" Tipo Americano
-- [Manguera Espiralada 5 m para Compresor Aire - Acople Hembra](https://www.ebtools.com.ar/producto/113): Acople Hembra/Hembra
-- [Manguera Espiralada para Compresor con Acople Rápido 1/4 15 m](https://www.ebtools.com.ar/producto/110): Manguera Espiralada Aire Para Compresor Largo 15 metros - boquilla 1/4" Acople Rápido macho/hembra Diámetro…
-- [Manguera Espiralada para Compresor con Acople Rápido 1/4 7,5 m](https://www.ebtools.com.ar/producto/112): Manguera Espiralada Aire Para Compresor EBTOOLS con acoples rápidos incluidos. Largo 7,5 M boquilla 1/4"…
-- [Manguera Espiralada para Compresor Terminales Macho 1/4 15 m](https://www.ebtools.com.ar/producto/114): Rosca Macho/Macho
-- [Manguera Espiralada para Compresor Acople Hembra 1/4npt 1/4 15 m](https://www.ebtools.com.ar/producto/111): Acople Hembra/Hembra
-- [Pistola para Inflar con Manómetro Rosca Macho](https://www.ebtools.com.ar/producto/125): Manómetro 63 mm. Largo de manguera de 390 mm. Inflado mediante gatillo anatómico. Con aro para colgar. Pico…
-- [Presostato Automático Compresor EBTOOLS 1 Vía - 220 Volts](https://www.ebtools.com.ar/producto/105): Presostato 1 vía para compresores Potencia: hasta 3 hp Alimentación: 220V- 50 Hz Tensión máxima: 240 V…
-- [Repuesto Manguera Infladores y Medidores de Aire Pico Traba](https://www.ebtools.com.ar/producto/109): Repuesto Manguera para inflador y medidor de aire. Largo de manguera de 360 mm. Pico de inflado con traba de…
-- [Unidad Filtro para Compresor con Regulador Manómetro 1/4](https://www.ebtools.com.ar/producto/130): CARACTERÍSTICAS: • ENTRADA Y SALIDA DE AIRE: 1/4" • PRESIÓN DE TRABAJO: 0-100 PSI (0-7 BAR) • PRESIÓN…
-- [Válvula Anti Retorno para Compresor de Aire de 100 Ltrs 3 HP](https://www.ebtools.com.ar/producto/106): VÁLVULA DE RETENCIÓN PARA COMPRESOR DE AIRE UNIVERSAL PARA COMPRESORES DE 25, 50, 100 Y 150 LITROS…
+- [Filtro para Compresor con Regulador y Manómetro 1/2](https://www.ebtools.com.ar/producto/35): Filtra el agua del aire y regula la presión. Entrada y salida de 1/2", con manómetro.
+- [Manómetro Medidor de Presión para Neumáticos](https://www.ebtools.com.ar/producto/36): Mide la presión de los neumáticos de 0 a 90 PSI, con válvula de retención.
+- [Filtro de Aire Trampa de Agua 1/4 para Compresor](https://www.ebtools.com.ar/producto/37): Retiene el agua y la humedad del aire del compresor. Encastre de 1/4", con purga.
+- [Mini Lubricador para Línea de Aire](https://www.ebtools.com.ar/producto/38): Agrega aceite al aire para lubricar las herramientas. Depósito de 30 ml, rosca de 1/4".
+- [Kit Acople Rápido 1/4](https://www.ebtools.com.ar/producto/39): Acoples rápidos de 1/4" tipo americano: 1 hembra, 3 macho y 1 macho con rosca hembra.
+- [Pico Dual para Inflar Cámaras y Cubiertas 15 cm](https://www.ebtools.com.ar/producto/40): Pico dual de 150 mm para inflar cámaras y cubiertas, con acople rápido de 1/4".
+- [Presostato Automático 380 Volts Trifásico EBTOOLS - 3 a 10 HP](https://www.ebtools.com.ar/producto/41): Para compresores trifásicos de 380 V. 4 vías, 20 A y presión máxima de 175 PSI.
+- [Regulador de Caudal de Aire 1/4 con Manómetro](https://www.ebtools.com.ar/producto/42): Ajusta la presión de salida de 0 a 140 PSI. Entrada y salida de 1/4" NPT.
+- [Válvula Antirretorno de Bronce Chica para Compresor](https://www.ebtools.com.ar/producto/43): Evita que el aire vuelva del tanque. De bronce, para compresores de 25, 50 y 100 litros.
+- [Regulador de Presión para Compresor con Manómetro](https://www.ebtools.com.ar/producto/44): Regulador mini de 1/4" con cuerpo de aluminio y manómetro de 10 bar (140 PSI).
+- [Manómetro de Repuesto para Compresor](https://www.ebtools.com.ar/producto/45): Manómetro de repuesto para compresor, de Ø50 y 140 PSI, con rosca macho de 1/4".
+- [Presostato Automático EBTOOLS 4 Vías - 220 Volts](https://www.ebtools.com.ar/producto/46): Para compresores monofásicos de 220 V. 4 vías, 15 A y presión máxima de 175 PSI.
+- [Base de Presostato con Regulador para Compresor](https://www.ebtools.com.ar/producto/47): Base con regulador de presión y doble salida de 1/4", para compresores de 50 y 100 litros.
+- [Válvula de Seguridad Calibrada 1/4 para Compresor](https://www.ebtools.com.ar/producto/48): Válvula de seguridad calibrada de repuesto para compresor, con rosca de 1/4".
+- [Válvula de Salida de Aire 1/4 para Compresor](https://www.ebtools.com.ar/producto/49): Llave esférica de 1/4" para la salida del compresor, con cuerpo de latón y palanca.
+- [Manguera 5 m para Compresor con Acople Rápido](https://www.ebtools.com.ar/producto/50): Manguera de 5 m para compresor, con acople rápido de 1/4" tipo americano incluido.
+- [Pistola para Inflar con Manómetro y Acople](https://www.ebtools.com.ar/producto/52): Infla con gatillo y manómetro de 63 mm. Manguera de 390 mm, pico universal y acople.
+- [Manómetro Medidor de Presión para Neumáticos con Manguera](https://www.ebtools.com.ar/producto/53): Mide de 0 a 60 PSI, con manguera y retención automática del valor medido.
+- [Acople Rápido 1/4 Bifurcador Triple de 1 a 3 Acoples](https://www.ebtools.com.ar/producto/107): Convierte una salida de aire en 3, para usar varias herramientas a la vez.
+- [Acople Rápido 1/4 para Compresor](https://www.ebtools.com.ar/producto/108): Acople rápido hembra tipo americano, con rosca macho de 1/4".
+- [Manguera Espiralada 5 m para Compresor, Acople Hembra](https://www.ebtools.com.ar/producto/113): Manguera espiralada de 5 m para compresor, con acoples hembra en las dos puntas.
+- [Manguera Espiralada 15 m para Compresor con Acople Rápido 1/4](https://www.ebtools.com.ar/producto/110): Manguera espiralada de 15 metros con acoples rápidos de 1/4" tipo americano.
+- [Manguera Espiralada 7,5 m para Compresor con Acople Rápido 1/4](https://www.ebtools.com.ar/producto/112): Manguera espiralada de 7,5 m con acoples rápidos de 1/4" macho y hembra.
+- [Manguera Espiralada 15 m para Compresor, Rosca Macho 1/4](https://www.ebtools.com.ar/producto/114): Manguera espiralada de 15 metros con roscas macho de 1/4" en las dos puntas.
+- [Manguera Espiralada 15 m para Compresor, Acople Hembra 1/4](https://www.ebtools.com.ar/producto/111): Manguera espiralada de 15 metros con acoples hembra de 1/4" en las dos puntas.
+- [Pistola para Inflar con Manómetro, Rosca Macho](https://www.ebtools.com.ar/producto/125): Infla con gatillo y manómetro de 63 mm. Manguera de 390 mm y pico universal.
+- [Presostato Automático EBTOOLS 1 Vía - 220 Volts](https://www.ebtools.com.ar/producto/105): Para compresores de hasta 3 HP. 1 vía, 220 V, 15 A y presión máxima de 12 bar.
+- [Manguera de Repuesto para Inflador con Pico con Traba](https://www.ebtools.com.ar/producto/109): Manguera de 360 mm para inflador y medidor de aire, con pico con traba y rosca de 1/4.
+- [Filtro para Compresor con Regulador y Manómetro 1/4](https://www.ebtools.com.ar/producto/130): Filtra el agua, regula la presión y lubrica. Entrada y salida de 1/4", con manómetro.
+- [Válvula Antirretorno para Compresor de 100 litros 3 HP](https://www.ebtools.com.ar/producto/106): Válvula de retención de bronce para compresores de 25, 50, 100 y 150 litros.
 
 ### Clips
 
-- [Clips Clipeadora Manual y Eléctrica Cerrado Bolsas Red](https://www.ebtools.com.ar/producto/161): CAJA DE CLIPS PARA CLIPEADORA MANUAL Y PARA CLIPEADORA ELÉCTRICA PARA CERRADO DE BOLSAS Y REDES 2.000…
-- [Clips para Abrochadora de Cercos y Alambrados Tipo C](https://www.ebtools.com.ar/producto/160): Caja de 2.500u Diámetro de abrochado de 8mm (interior del anillo) Reemplaza la sujeción con precintos Los…
-- [Clips para Abrochadora de Paneles y Jaulas 1.000u](https://www.ebtools.com.ar/producto/154): Para pinza abrochadora
-- [Clips para Abrochadora de Tripa de Salamín](https://www.ebtools.com.ar/producto/61): CLIPS PARA ABROCHADORA MANUAL A-16, UTILIZADOS EN LA PINZA PARA TRIPA DE SALAMÍN DIÁMETRO MÍNIMO DE CIERRE…
-- [Clips para Abrochadoras Neumáticas](https://www.ebtools.com.ar/producto/159): HR23
-- [Clips para Clipeadora Embutidos C506 (x4400 U)](https://www.ebtools.com.ar/producto/57): CLIPS PARA CLIPEADORA C506 - 4.400 unidades por caja - Largo de las patitas: 11.5mm CARACTERÍSTICAS: - Clips…
-- [Clips para Clipeadora Embutidos C506 x4400 U](https://www.ebtools.com.ar/producto/152): Para Clipeadora
-- [Clips para Clipeadora Embutidos C508 X4000 U](https://www.ebtools.com.ar/producto/58): CLIPS PARA CLIPEADORA C508 - Clips - 4000 unidades por caja CARACTERÍSTICAS: - Clips 508
-- [Clips para Engrampadora A-20 para Jaulas y Concertinas](https://www.ebtools.com.ar/producto/155): Caja de 1.000 clips Diámetro interno del anillo 7mm.
+- [Clips para Clipeadora de Bolsas y Redes](https://www.ebtools.com.ar/producto/161): Caja de 2.000 clips para clipeadora manual o eléctrica de bolsas y redes.
+- [Clips Tipo C para Abrochadora de Cercos y Alambrados](https://www.ebtools.com.ar/producto/160): Caja de 2.500 clips tipo C de 8mm, en tiras de 50. Reemplazan a los precintos.
+- [Clips para Abrochadora de Paneles y Jaulas x 1.000 u](https://www.ebtools.com.ar/producto/154): Caja de 1.000 clips para pinza abrochadora. Cierre mínimo de 4,7 mm.
+- [Clips para Abrochadora de Tripa de Salamín](https://www.ebtools.com.ar/producto/61): Clips para la abrochadora manual A-16 de tripa de salamín. Cierre mínimo de 4,7 mm.
+- [Clips para Abrochadoras Neumáticas](https://www.ebtools.com.ar/producto/159): Caja de 10.000 clips HR23 para abrochadoras neumáticas. Cierre de 4,7mm.
+- [Clips C506 para Clipeadora de Embutidos x 4400 u](https://www.ebtools.com.ar/producto/57): Caja de 4.400 clips C506 para clipeadora de embutidos. Patitas de 11.5 mm.
+- [Clips C508 para Clipeadora de Embutidos x 4000 u](https://www.ebtools.com.ar/producto/58): Caja de 4000 clips C508 para clipeadora de embutidos.
+- [Clips para Engrampadora A-20 para Jaulas y Concertinas](https://www.ebtools.com.ar/producto/155): Caja de 1.000 clips para la engrampadora A-20, para jaulas y concertinas.
 
 ## Otras páginas
 
