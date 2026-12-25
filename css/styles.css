@@ -193,7 +193,6 @@ body { font-family: var(--font); background: var(--white); color: var(--black); 
   display: flex; align-items: center; gap: 6px;
   font-size: 0.75rem; color: var(--gray-500); font-weight: 500;
 }
-.hero-trust-item svg { width: 13px; height: 13px; color: var(--orange); flex-shrink: 0; }
 
 /* ===================== SECTIONS ===================== */
 section { padding: 112px 5%; }
@@ -373,29 +372,8 @@ section { padding: 112px 5%; }
   border-bottom: 1px solid var(--gray-100);
 }
 
-/* Shimmer sweep — visible while image is loading, hidden once onload fires.
-   The JS markLoadedImages() helper immediately adds .img-loaded for cached
-   images (before GSAP fades the card in), so return visitors never see the
-   shimmer. New visitors see it only while the image is truly downloading. */
-.product-img-wrap::before {
-  content: '';
-  position: absolute; inset: 0; z-index: 1;
-  background: linear-gradient(
-    90deg,
-    var(--gray-100)  0%,
-    var(--gray-200) 50%,
-    var(--gray-100) 100%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.5s linear infinite;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-.product-img-wrap.img-loaded::before { opacity: 0; animation: none; }
-
 /* Broken image (e.g. dead legacy URL): stop the shimmer and show a
    placeholder instead of leaving an invisible blank box. */
-.product-img-wrap.img-error::before { opacity: 0; animation: none; }
 .product-img-wrap.img-error::after {
   content: 'Imagen no disponible';
   position: absolute; inset: 0; z-index: 2;
@@ -409,7 +387,7 @@ section { padding: 112px 5%; }
   /* z-index: 2 places img above the skeleton ::before (z-index: 1). */
   position: relative; z-index: 2;
   width: 100%; height: 100%; object-fit: contain; padding: 10px 12px 8px;
-  transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+  transition: transform 0.4s cubic-bezier(0.4,0,0.2,1), opacity 0.25s ease;
 }
 .product-card:hover .product-img-wrap img { transform: scale(1.06); }
 
@@ -890,7 +868,7 @@ footer { background: var(--gray-900); padding: 48px 5% 28px; }
   .product-hero-info { padding: 28px 4% 36px; }
   .product-hero-name { font-size: 1.6rem; }
   .carousel-slide { padding: 18px; }
-  .carousel-counter { font-size: 0.66rem; bottom: 8px; right: 8px; padding: 3px 8px; }
+  .carousel-counter { font-size: 0.66rem; bottom: 8px; left: 8px; padding: 3px 8px; }
   .gallery-thumb { width: 56px; height: 56px; }
 
   .related-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -986,7 +964,7 @@ footer { background: var(--gray-900); padding: 48px 5% 28px; }
 .carousel-arrow--next { right: 14px; }
 
 .carousel-counter {
-  position: absolute; bottom: 12px; right: 12px;
+  position: absolute; bottom: 12px; left: 12px;
   background: rgba(15,15,15,0.78); color: var(--white);
   font-size: 0.7rem; font-weight: 700;
   padding: 4px 10px; border-radius: 100px;
@@ -1381,7 +1359,11 @@ a:focus-visible, button:focus-visible, .cat-card:focus-visible, .product-card:fo
 .hero-sub { font-size: 1.08rem; line-height: 1.6; color: #555; max-width: 52ch; }
 .hero-trust { gap: 8px 20px; margin-top: 22px; }
 .hero-trust-item { font-size: .9rem; color: #555; }
-.hero-trust-item svg { width: 16px; height: 16px; color: var(--wa); }
+/* los cuadrados del logo en lugar de tildes */
+.hero-trust-item i, .about-list-item::before { content: ''; flex: none; width: 9px; height: 9px; background: #ff9728; rotate: 43deg; }
+.hero-trust-item i { margin: 0 3px; }
+.hero-trust-item:nth-child(even) i, .about-list-item:nth-child(even)::before { background: #ffb901; }
+.hero-trust-item:nth-child(4n+3) i, .about-list-item:nth-child(4n+3)::before { background: #ff7314; }
 .hero-cats { max-width: 600px; }
 .hero-cat { border: 0; border-radius: 16px; box-shadow: var(--borde); }
 .hero-cat-img { aspect-ratio: 4 / 2.7; border: 0; }
@@ -1471,7 +1453,7 @@ a:focus-visible, button:focus-visible, .cat-card:focus-visible, .product-card:fo
 .about-section .section-sub { color: #c9c9cc; max-width: 52ch; }
 .about-list { margin-top: 28px; gap: 20px; }
 .about-list-item, .about-list-item:first-child { border: 0; padding: 0; gap: 14px; }
-.about-list-item::before { content: ''; flex: none; width: 24px; height: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F47B20' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; }
+.about-list-item::before { margin: .5em 4px 0; }
 .about-list-title { font-size: 1.02rem; font-weight: 700; margin-bottom: 4px; }
 .about-list-text { font-size: .94rem; color: #c9c9cc; line-height: 1.6; }
 .about-right { gap: 14px; background: none; border-radius: 0; overflow: visible; }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="300" viewBox="0 0 264 300">
+<style>path{animation:t 1.4s ease-in-out infinite}@keyframes t{0%,60%,to{opacity:.22}25%{opacity:1}}</style>
+<path fill="#ffb901" d="M175.3 0.5L241.2 61.7L179.7 127.5L113.9 66.2Z" style="animation-delay:0ms"/>
+<path fill="#ff7314" d="M197.9 135.4L263.6 196.8L202.2 262.5L136.4 201.2Z" style="animation-delay:200ms"/>
+<path fill="#ffb901" d="M123.5 213.3L167.9 254.8L126.5 299.2L82 257.7Z" style="animation-delay:400ms"/>
+<path fill="#ff9728" d="M80.1 60L165.7 139.8L85.9 225.4L0.3 145.7Z" style="animation-delay:600ms"/>
+</svg>

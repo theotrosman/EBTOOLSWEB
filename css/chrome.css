@@ -123,3 +123,35 @@ body.has-navbar > footer { padding-bottom: 104px; }
 @media (max-width: 768px) { .nav-menu { align-items: stretch; } .nav-menu a { display: flex; align-items: center; min-height: 48px; font-size: 1.05rem; } .btn-wa-nav, .btn-wa-nav:hover { justify-content: center; margin: 6px 0 0; padding: 14px !important; } }
 /* en el celular queda solo el ícono: con el texto tapaba los productos */
 @media (max-width: 600px) { .wa-float { width: 56px; padding: 0; justify-content: center; } .wa-float-label { display: none; } }
+
+/* ===================== FOTOS DE PRODUCTOS =====================
+   Marca de agua: se dibuja encima de cada foto, así todo producto nuevo ya sale con ella y los archivos originales quedan limpios.
+   Fotos chicas: los cuadrados del logo. Fotos grandes: el logo completo. */
+.card, .related-card, .carousel-slide { position: relative; }
+.product-img-wrap.img-loaded::after, .card::after, .related-card::after, .ph::after, .modal-img-side::after,
+.carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid):not(.carousel-slide--error)::after {
+  content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: .5;
+  background: url(../assets/cuadrados.svg) no-repeat right 12px bottom 11px / 24px auto;
+}
+.ph::after, .modal-img-side::after, .carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid):not(.carousel-slide--error)::after {
+  background: url(../assets/logo-ebtools.svg) no-repeat right 18px bottom 17px / 108px auto;
+}
+.card::after, .card::before { bottom: auto; aspect-ratio: 1 / .86; }
+.related-card::after, .related-card::before { bottom: auto; aspect-ratio: 1; }
+.product-img-wrap.img-loaded:has(.avail-chip)::after { bottom: 26px; } /* deja lugar al cartel de disponibilidad */
+
+/* Mientras carga: los cuatro cuadrados titilan hasta que la foto está entera (js/fotos.js pone y saca .cargando) */
+.cargando::before, .product-img-wrap::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: url(../assets/cargando.svg) no-repeat center / 46px auto;
+}
+.ph.cargando::before, .modal-img-side.cargando::before, .carousel-slide.cargando::before { background-size: 64px auto; }
+.product-img-wrap.img-loaded::before, .product-img-wrap.img-error::before { display: none; }
+.card img, .related-card img, .ph img, .carousel-slide img { transition: opacity .25s ease; }
+.cargando img, .product-img-wrap:not(.img-loaded) img { opacity: 0; transition: none; } /* se esconde de una; aparece suave */
+.cargando::after { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .cargando::before, .product-img-wrap::before { background-image: url(../assets/cuadrados.svg); opacity: .5; } }
+@media (max-width: 600px) {
+  .product-img-wrap.img-loaded::after, .card::after, .related-card::after { background-size: 19px auto; background-position: right 9px bottom 9px; }
+  .ph::after, .modal-img-side::after, .carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid):not(.carousel-slide--error)::after { background-size: 88px auto; background-position: right 14px bottom 14px; }
+}
