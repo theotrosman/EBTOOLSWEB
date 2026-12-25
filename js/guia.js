@@ -30,7 +30,7 @@
     ],
     portada: () => [
       { t: 'Estos son los cuatro cuadros que se ven apenas se entra a la web. En cada uno elegís la categoría y qué producto pone la foto.', ver: '#portada-cuadros' },
-      { t: 'Cuando termines, tocá Guardar cambios. Si no, no se guarda.', ver: '#save-portada-btn' },
+      { t: 'Apenas cambiás algo aparece abajo Guardar cambios. Hasta que no lo toques, en la web no cambia nada.', ver: '#portada-cuadros' },
     ],
     orden: () => [{ t: 'Tocá el número de un producto y escribí en qué lugar lo querés. También podés arrastrarlo o usar las flechas. Al terminar, tocá Guardar cambios.', ver: '#order-table' }],
     estadisticas: () => [

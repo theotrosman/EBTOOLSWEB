@@ -7,6 +7,9 @@ function descToHtml(text) {
     .replace(/\n/g, '<br>');
 }
 
+/* Pide la foto de manera que js/fotos.js pueda leerla para encuadrarla (Supabase lo permite; otros sitios, no siempre). */
+const cors = url => /^https:\/\/[^/]+\.supabase\.co\//.test(url || '') ? ' crossorigin="anonymous"' : '';
+
 /* ─── IMAGE OPTIMIZATION ─── */
 /* Same Supabase render/image transform used on the homepage — resizes and
    converts to WebP before the browser downloads the bytes. External
@@ -196,7 +199,7 @@ function buildSlideHtml(item, i, productName) {
   // img
   const src = optimizeImgUrl(item.url, 900, 85);
   return `<div class="carousel-slide" data-idx="${i}">
-    <img src="${escAttr(src)}" alt="${escAttr(productName)} — imagen ${i + 1}"
+    <img${cors(item.url)} src="${escAttr(src)}" alt="${escAttr(productName)} — imagen ${i + 1}"
          loading="${i === 0 ? 'eager' : 'lazy'}" decoding="async"
          onerror="onProductImgError(this, ${src !== item.url ? `'${escAttr(item.url)}'` : 'null'}, el => el.parentElement.classList.add('carousel-slide--error'))">
   </div>`;
@@ -217,7 +220,7 @@ function buildThumbHtml(item, i) {
   }
   const thumbSrc = optimizeImgUrl(item.url, 120, 75);
   return `<button class="gallery-thumb ${i === 0 ? 'active' : ''}" data-go="${i}" aria-label="Imagen ${i + 1}">
-    <img src="${escAttr(thumbSrc)}" alt="" loading="lazy"
+    <img${cors(item.url)} src="${escAttr(thumbSrc)}" alt="" loading="lazy"
          onerror="onProductImgError(this, ${thumbSrc !== item.url ? `'${escAttr(item.url)}'` : 'null'}, el => el.parentElement.style.display='none')">
   </button>`;
 }
@@ -401,7 +404,7 @@ function renderRelated(product) {
 function relatedCardHTML(p) {
   return `
     <a href="producto?id=${Number(p.id)}" class="related-card">
-      <img src="${esc(optimizeImgUrl(p.img, 480, 82))}" alt="${esc(p.name)}" loading="lazy" decoding="async">
+      <img${cors(p.img)} src="${esc(optimizeImgUrl(p.img, 480, 82))}" alt="${esc(p.name)}" loading="lazy" decoding="async">
       <div class="related-card-body">
         <div class="related-card-name">${esc(p.name)}</div>
         <div class="related-card-cat">${esc(getCatLabel(primaryCat(p)))}</div>

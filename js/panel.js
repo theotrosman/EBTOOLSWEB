@@ -37,7 +37,7 @@ function fullTimestamp(iso) {
     hour: '2-digit', minute: '2-digit'
   });
 }
-const _orderChanged   = new Set(); // IDs whose orden (sort / cat_order / subcat_order) changed en el tab Orden
+const _ordenAntes = new Map();  // id → cómo estaba el orden antes de tocarlo (sort / cat_order / subcat_order)
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -107,6 +107,7 @@ async function doLogin(e) {
 }
 
 async function doLogout() {
+  if (!await puedeSalir(CAMBIOS[tabActiva()])) return;
   await sb.auth.signOut();
   $('admin-view').style.display = 'none';
   $('login-view').style.display = 'flex';
@@ -133,7 +134,7 @@ async function loadAll() {
   state.cats = c.data || [];
   state.subcats = s.data || [];
   state.products = p.data || [];
-  _orderChanged.clear();
+  _ordenAntes.clear();
   populateSubcatCatFilter();
   populateOrderContext();
   renderProducts();
@@ -285,8 +286,7 @@ async function cargarPortada() {
   renderPortada();
 }
 function renderPortada() {
-  const cambio = JSON.stringify(_portada) !== _portadaAntes;
-  $('save-portada-btn').classList.toggle('has-changes', cambio);
+  pintarGuardar();
   $('portada-cuadros').innerHTML = _portada.map((x, i) => {
     const p = prodDe(x.id), n = state.products.filter(q => q.active && pcats(q).includes(x.cat)).length;
     return `<article class="port-card${i === _cuadro ? ' on' : ''}">
@@ -329,16 +329,13 @@ function portadaCat(i, cat) {
   _cuadro = -1; renderPortada();
 }
 async function savePortada() {
-  if (JSON.stringify(_portada) === _portadaAntes) { toast('Sin cambios que guardar'); return; }
-  const btn = $('save-portada-btn'), va = new Map(_portada.map((x, i) => [x.id, (i + 1) * 100 + Math.max(0, pcats(prodDe(x.id)).indexOf(x.cat))]));
-  btn.disabled = true; btn.textContent = 'Guardando...';
+  const va = new Map(_portada.map((x, i) => [x.id, (i + 1) * 100 + Math.max(0, pcats(prodDe(x.id)).indexOf(x.cat))]));
   // los que entran se marcan; los que estaban y salieron se limpian
   const res = await Promise.all(state.products.filter(p => (p.featured ? p.featured_sort || 0 : -1) !== (va.get(p.id) ?? -1)).map(async p => {
     const cambio = { featured: va.has(p.id), featured_sort: va.get(p.id) || 0 }, r = await sb.from('products').update(cambio).eq('id', p.id);
     if (!r.error) Object.assign(p, cambio);
     return r;
   }));
-  btn.disabled = false; btn.textContent = 'Guardar cambios';
   const mal = res.find(r => r.error);
   if (mal) { toast('Error: ' + mal.error.message, true); return; }
   _portadaAntes = JSON.stringify(_portada);
@@ -376,6 +373,7 @@ function orderValOf(p, ctx) {
   return p.sort || 0;
 }
 function setOrderVal(p, ctx, val) {
+  if (!_ordenAntes.has(p.id)) _ordenAntes.set(p.id, { sort: p.sort, cat_order: p.cat_order, subcat_order: p.subcat_order });
   if (ctx.type === 'cat') {
     p.cat_order = { ...(p.cat_order || {}) };
     if (val) p.cat_order[ctx.key] = val; else delete p.cat_order[ctx.key];
@@ -456,8 +454,8 @@ function moverAlLugar(id, lugar) {
   if (i < 0) return;
   const [p] = l.splice(i, 1), j = Math.max(1, Math.min(l.length + 1, lugar));
   l.splice(j - 1, 0, p);
-  l.forEach((x, k) => { if (orderValOf(x, ctx) !== k + 1) { setOrderVal(x, ctx, k + 1); _orderChanged.add(x.id); } });
-  markOrderDirty(); renderOrder();
+  l.forEach((x, k) => { if (orderValOf(x, ctx) !== k + 1) setOrderVal(x, ctx, k + 1); });
+  pintarGuardar(); renderOrder();
   const fila = document.querySelector(`#order-table .order-row[data-id="${CSS.escape(id)}"]`);
   if (fila) { fila.scrollIntoView({ block: 'center' }); fila.classList.add('recien'); }
   toast(`Quedó en el lugar ${j}. Falta guardar.`);
@@ -531,29 +529,20 @@ function commitOrderFromDom() {
     const newVal = i + 1;
     if (orderValOf(p, ctx) !== newVal) {
       setOrderVal(p, ctx, newVal);
-      _orderChanged.add(p.id);
     }
     const posEl = row.querySelector('.order-pos');
     if (posEl) posEl.textContent = newVal;
   });
-  markOrderDirty();
+  pintarGuardar();
 }
 
-// Resalta el botón Guardar mientras haya cambios sin persistir.
-function markOrderDirty() {
-  const btn = $('save-order-btn');
-  if (!btn) return;
-  const n = _orderChanged.size;
-  btn.classList.toggle('has-changes', n > 0);
-  btn.textContent = n > 0 ? `Guardar cambios (${n})` : 'Guardar cambios';
+/** Los que quedaron distintos de como estaban: mover y volver no cuenta como cambio. */
+function ordenCambiados() {
+  const v = p => JSON.stringify([p.sort || 0, p.cat_order || {}, p.subcat_order || {}]);
+  return state.products.filter(p => _ordenAntes.has(p.id) && v(p) !== v(_ordenAntes.get(p.id)));
 }
-
 async function saveOrder() {
-  if (!_orderChanged.size) { toast('Sin cambios que guardar'); return; }
-  const btn = $('save-order-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
-
-  const toUpdate = state.products.filter(p => _orderChanged.has(p.id));
+  const toUpdate = ordenCambiados();
   const results = await Promise.all(toUpdate.map(p =>
     sb.from('products').update({
       sort: p.sort || 0,
@@ -561,15 +550,10 @@ async function saveOrder() {
       subcat_order: p.subcat_order || {},
     }).eq('id', p.id)
   ));
-
-  if (btn) btn.disabled = false;
-
   const firstError = results.find(r => r.error);
-  if (firstError?.error) { markOrderDirty(); toast('Error: ' + firstError.error.message, true); return; }
-
-  _orderChanged.clear();
-  markOrderDirty();
-  toast(`${toUpdate.length} producto(s) actualizado(s)`);
+  if (firstError?.error) { toast('Error: ' + firstError.error.message, true); return; }
+  _ordenAntes.clear();
+  toast('Orden guardado, ya se ve en la web');
   renderOrder();
 }
 
@@ -612,8 +596,65 @@ function openModal(title, html, handler) {
   saveHandler = handler;
   $('modal').style.display = 'flex';
   $('modal-form').scrollTop = 0;
+  // recién cuando quien la abre termina de armarla se sabe cómo estaba
+  _formAntes = null; queueMicrotask(() => { _formAntes = formAhora(); pintarModal(); });
 }
 function closeModal() { $('modal').style.display = 'none'; saveHandler = null; }
+
+/* ---------- CAMBIOS SIN GUARDAR ----------
+   La barra de abajo aparece solo si algo cambió. Si te vas sin guardar (otra pestaña, Salir, Atrás, cerrar la página), el panel pregunta. */
+const CAMBIOS = {
+  portada: { donde: 'la portada', hay: () => JSON.stringify(_portada) !== _portadaAntes, guardar: () => savePortada(),
+    descartar: () => { _portada = JSON.parse(_portadaAntes); _cuadro = -1; renderPortada(); } },
+  orden: { donde: 'el orden de los productos', hay: () => ordenCambiados().length > 0, guardar: () => saveOrder(),
+    descartar: () => { state.products.forEach(p => Object.assign(p, _ordenAntes.get(p.id))); _ordenAntes.clear(); renderOrder(); } },
+  banner: { donde: 'el banner', hay: () => !!_bannerAntes && bannerAhora() !== _bannerAntes, guardar: () => saveBanner(),
+    descartar: () => { const [texto, si] = JSON.parse(_bannerAntes); $('banner-text').value = texto; $('banner-active').checked = si; updateBannerPreview(); } },
+};
+const tabActiva = () => document.querySelector('.admin-tabs .tab.active')?.dataset.tab;
+function pintarGuardar() {
+  const si = !!CAMBIOS[tabActiva()]?.hay();
+  $('guardar').classList.toggle('sale', si); $('guardar').inert = !si;
+  document.body.classList.toggle('con-cambios', si);
+}
+async function guardarAhora() {
+  const b = $('guardar-si');
+  b.disabled = true; b.textContent = 'Guardando...';
+  try { await CAMBIOS[tabActiva()].guardar(); } catch (_) { toast('No se pudo guardar. Fijate si hay internet y probá de nuevo.', true); }
+  b.disabled = false; b.textContent = 'Guardar cambios';
+  pintarGuardar();
+}
+let _responder = null;
+/** Pregunta qué hacer con lo que no se guardó: 'guardar', 'descartar' o 'seguir' (también si se cierra con Escape). */
+function preguntar(donde) {
+  const d = $('sin-guardar');
+  $('sin-guardar-t').textContent = `Hiciste cambios en ${donde} y todavía no los guardaste.`;
+  return new Promise(ok => {
+    _responder = que => { _responder = null; d.close(); ok(que); };
+    d.showModal();
+  });
+}
+async function puedeSalir(c) {
+  if (!c?.hay()) return true;
+  const que = await preguntar(c.donde);
+  if (que === 'descartar') { c.descartar(); pintarGuardar(); return true; }
+  if (que === 'guardar') { await guardarAhora(); return !c.hay(); }
+  return false;
+}
+// las ventanas de producto, categoría y subcategoría: Guardar también aparece recién con un cambio
+let _formAntes = null;
+const formAhora = () => JSON.stringify([...$('modal-form').querySelectorAll('input:not([type=search]):not([type=file]),select,textarea')].map(i => /checkbox|radio/.test(i.type) ? i.checked : i.value));
+const formCambio = () => $('modal').style.display === 'flex' && _formAntes !== null && formAhora() !== _formAntes;
+function pintarModal() {
+  const si = formCambio();
+  $('modal-save').hidden = !si; $('modal-cancel').textContent = si ? 'Cancelar' : 'Cerrar';
+}
+async function cerrarModal() {
+  if (!formCambio()) return closeModal();
+  const que = await preguntar(`“${$('modal-title').textContent}”`);
+  if (que === 'descartar') closeModal();
+  if (que === 'guardar' && saveHandler) saveHandler();
+}
 
 function fieldText(name, label, val = '', type = 'text') {
   return `<label class="field"><span>${label}</span><input type="${type}" name="${name}" value="${esc(val)}"></label>`;
@@ -1328,6 +1369,8 @@ async function delSubcat(key) {
 }
 
 /* ---------- BANNER TAB ---------- */
+let _bannerAntes = '';
+const bannerAhora = () => JSON.stringify([$('banner-text').value.trim(), $('banner-active').checked]);
 async function renderBannerTab() {
   const { data } = await sb.from('banner').select('text, active').eq('id', 1).maybeSingle();
   const textInput = $('banner-text');
@@ -1336,10 +1379,12 @@ async function renderBannerTab() {
     if (textInput) textInput.value = data.text || '';
     if (activeToggle) activeToggle.checked = !!data.active;
   }
+  _bannerAntes = bannerAhora();
   updateBannerPreview();
 }
 
 function updateBannerPreview() {
+  pintarGuardar();
   const prev = $('banner-preview');
   const textInput = $('banner-text');
   if (!prev || !textInput) return;
@@ -1356,13 +1401,11 @@ async function saveBanner() {
   const textInput = $('banner-text');
   const activeToggle = $('banner-active');
   if (!textInput || !activeToggle) return;
-  const btn = $('save-banner-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
   const { error } = await sb.from('banner')
     .upsert({ id: 1, text: textInput.value.trim(), active: activeToggle.checked });
-  if (btn) { btn.disabled = false; btn.textContent = 'Guardar banner'; }
   if (error) { toast('Error: ' + error.message, true); return; }
-  toast(activeToggle.checked ? 'Banner activado y guardado' : 'Banner guardado (inactivo)');
+  _bannerAntes = bannerAhora();
+  toast(activeToggle.checked ? 'Listo, el banner ya se ve en la web' : 'Banner guardado. Está apagado, no se ve en la web');
 }
 
 /* ---------- SAVE HELPER ---------- */
@@ -2301,7 +2344,7 @@ function initCelular() {
   window.addEventListener('popstate', () => {
     if ($('admin-view').style.display === 'none') return;
     const activa = document.querySelector('.admin-tabs .tab.active')?.dataset.tab, pr = [...document.querySelectorAll('.pr-modal-bg')].pop(), chat = document.querySelector('#guia-c:not([hidden])'), op = document.querySelector('.pr-menu[open]');
-    const cerrar = $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? closeModal : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
+    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
     if (cerrar) { cerrar(); history.pushState(null, '', '#' + activa); return; }
     const t = pestana(location.hash.slice(1)) || pestana('productos');
     if (!t.classList.contains('active')) t.click();
@@ -2314,7 +2357,13 @@ document.addEventListener('DOMContentLoaded', () => {
   $('login-form').addEventListener('submit', doLogin);
   $('logout-btn').addEventListener('click', doLogout);
 
-  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', async () => {
+    const de = tabActiva();
+    if (CAMBIOS[de]?.hay()) {
+      abrirMenu(false);
+      if (de === t.dataset.tab) return;
+      if (!await puedeSalir(CAMBIOS[de])) { if (location.hash !== '#' + de) history.pushState(null, '', '#' + de); return; }
+    }
     document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
     t.classList.add('active');
@@ -2328,6 +2377,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'mail')       renderMailStats();
     if (t.dataset.tab === 'compra' && window.Compras) Compras.abrir();
     if (t.dataset.tab === 'prospeccion' && window.PRGate) PRGate.open();
+    pintarGuardar();
   }));
 
   // Estadísticas: rango de tiempo + refrescar
@@ -2372,22 +2422,26 @@ document.addEventListener('DOMContentLoaded', () => {
   $('subcat-search')?.addEventListener('input', e => { state.scsearch = e.target.value; renderSubcats(); });
   $('subcat-cat-filter')?.addEventListener('change', e => { state.sccat = e.target.value; renderSubcats(); });
   $('portada-search').addEventListener('input', renderPortadaFotos);
-  $('save-portada-btn').addEventListener('click', savePortada);
+  $('guardar-si').addEventListener('click', guardarAhora);
+  $('guardar-no').addEventListener('click', () => { CAMBIOS[tabActiva()].descartar(); pintarGuardar(); toast('Cambios descartados'); });
+  $('sin-guardar').addEventListener('click', e => { const b = e.target.closest('[data-que]'); if (b && _responder) _responder(b.dataset.que); });
+  $('sin-guardar').addEventListener('cancel', e => { e.preventDefault(); _responder?.('seguir'); });  // Escape
+  window.addEventListener('beforeunload', e => { if (formCambio() || CAMBIOS[tabActiva()]?.hay()) { e.preventDefault(); e.returnValue = ''; } });
+  ['input', 'change', 'click'].forEach(ev => $('modal').addEventListener(ev, () => setTimeout(pintarModal)));
+  new MutationObserver(pintarModal).observe($('modal-form'), { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });  // fotos que terminan de subir
   document.querySelectorAll('[data-lleva]').forEach(b => b.addEventListener('click', () => pestana(b.dataset.lleva).click()));
   $('order-context')?.addEventListener('change', e => { state.orderCtx = e.target.value; renderOrder(); });
   $('order-search')?.addEventListener('input', e => { state.ordersearch = e.target.value; renderOrder(); });
-  $('save-order-btn')?.addEventListener('click', saveOrder);
   initOrderDnD();
   $('banner-text')?.addEventListener('input', updateBannerPreview);
   $('banner-active')?.addEventListener('change', updateBannerPreview);
-  $('save-banner-btn')?.addEventListener('click', saveBanner);
   $('new-product-btn').addEventListener('click', newProduct);
   $('import-products-btn').addEventListener('click', importProducts);
   $('new-cat-btn').addEventListener('click', newCat);
   $('new-subcat-btn').addEventListener('click', newSubcat);
 
-  $('modal-x').addEventListener('click', closeModal);
-  $('modal-cancel').addEventListener('click', closeModal);
+  $('modal-x').addEventListener('click', cerrarModal);
+  $('modal-cancel').addEventListener('click', cerrarModal);
   $('modal-save').addEventListener('click', () => saveHandler && saveHandler());
-  $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+  $('modal').addEventListener('click', e => { if (e.target === $('modal')) cerrarModal(); });
 });

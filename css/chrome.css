@@ -127,7 +127,10 @@ body.has-navbar > footer { padding-bottom: 104px; }
 /* ===================== FOTOS DE PRODUCTOS =====================
    Marca de agua: se dibuja encima de cada foto, así todo producto nuevo ya sale con ella y los archivos originales quedan limpios.
    Fotos chicas: los cuadrados del logo. Fotos grandes: el logo completo. */
-.card, .related-card, .carousel-slide { position: relative; }
+.card, .related-card, .carousel-slide, .hero-cat-img, .gallery-thumb, .mini button { position: relative; }
+/* js/fotos.js agranda y centra el producto dentro de su caja: lo que sobra se recorta */
+.product-img-wrap, .modal-img-side, .carousel-slide, .hero-cat-img, .gallery-thumb, .ph, .mini button { overflow: hidden; }
+.hero-cat-img img, .ph img { transition: scale .35s cubic-bezier(.23, 1, .32, 1), translate .35s cubic-bezier(.23, 1, .32, 1), transform .35s cubic-bezier(.23, 1, .32, 1), opacity .25s ease; } /* están desde el arranque: se acomodan suave */
 .product-img-wrap.img-loaded::after, .card::after, .related-card::after, .ph::after, .modal-img-side::after,
 .carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid):not(.carousel-slide--error)::after {
   content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: .5;
@@ -147,7 +150,7 @@ body.has-navbar > footer { padding-bottom: 104px; }
 }
 .ph.cargando::before, .modal-img-side.cargando::before, .carousel-slide.cargando::before { background-size: 64px auto; }
 .product-img-wrap.img-loaded::before, .product-img-wrap.img-error::before { display: none; }
-.card img, .related-card img, .ph img, .carousel-slide img { transition: opacity .25s ease; }
+.card img, .related-card img, .carousel-slide img { transition: opacity .25s ease; }
 .cargando img, .product-img-wrap:not(.img-loaded) img { opacity: 0; transition: none; } /* se esconde de una; aparece suave */
 .cargando::after { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .cargando::before, .product-img-wrap::before { background-image: url(../assets/cuadrados.svg); opacity: .5; } }

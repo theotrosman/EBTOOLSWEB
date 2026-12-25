@@ -25,6 +25,9 @@ const BADGE_COLORS = {
  */
 const USE_IMG_TRANSFORM = true;
 
+/* Pide la foto de manera que js/fotos.js pueda leerla para encuadrarla (Supabase lo permite; otros sitios, no siempre). */
+const cors = url => /^https:\/\/[^/]+\.supabase\.co\//.test(url || '') ? ' crossorigin="anonymous"' : '';
+
 /**
  * Converts a Supabase Storage "object" URL to the "render/image" endpoint
  * so Supabase CDN handles resize + WebP conversion before the browser ever
@@ -188,6 +191,7 @@ function renderPortada() {
     a.href = href; a.dataset.p = p.id;
     a.querySelector('strong').textContent = cat.label;
     const img = a.querySelector('img');
+    if (cors(p.img)) img.crossOrigin = 'anonymous';
     img.srcset = imgSrcset(p.img, 360); img.src = optimizeImgUrl(p.img, 360); img.alt = p.name;
   });
   cuadros.forEach(a => {
@@ -211,7 +215,7 @@ function renderCategories() {
     return `
     <button type="button" class="cat-card" data-cat="${cat.key}" onclick="filterByCat('${cat.key}')">
       <span class="cat-top"><span class="cat-icon">${cat.icon}</span><span><span class="cat-name">${cat.label}</span><span class="cat-count">${suyos.length} producto${suyos.length === 1 ? '' : 's'}</span></span></span>
-      <span class="cat-fotos">${fotos.map(p => `<img src="${esc(optimizeImgUrl(p.img, 200, 80))}" alt="" loading="lazy" decoding="async" width="200" height="200" onerror="this.style.visibility='hidden'">`).join('')}</span>
+      <span class="cat-fotos">${fotos.map(p => `<img${cors(p.img)} src="${esc(optimizeImgUrl(p.img, 200, 80))}" alt="" loading="lazy" decoding="async" width="200" height="200" onerror="this.style.visibility='hidden'">`).join('')}</span>
     </button>`;
   }).join('');
 }
@@ -307,7 +311,7 @@ function productCardHTML(p) {
     : '';
   return `<div class="product-card" data-id="${p.id}" onclick="openModal(${p.id})">
     <div class="product-img-wrap">
-      <img src="${esc(thumb)}"${srcset ? ` srcset="${esc(srcset)}"` : ''} alt="${esc(p.name)}"
+      <img${cors(p.img)} src="${esc(thumb)}"${srcset ? ` srcset="${esc(srcset)}"` : ''} alt="${esc(p.name)}"
            loading="lazy" decoding="async"
            onload="this.closest('.product-img-wrap')?.classList.add('img-loaded')"
            onerror="${onErr}">
@@ -536,6 +540,7 @@ function openModal(id) {
   };
   imgEl.onload  = restoreOpacity;
   imgEl.onerror = restoreOpacity;
+  if (cors(p.img)) imgEl.crossOrigin = 'anonymous'; else imgEl.removeAttribute('crossorigin');
   imgEl.src = optimizeImgUrl(p.img, 960, 88);
   imgEl.alt = p.name;
   document.getElementById('modal-tag').textContent  = productCatLabels(p).join(' · ');

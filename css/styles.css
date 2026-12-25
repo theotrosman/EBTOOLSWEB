@@ -365,10 +365,8 @@ section { padding: 112px 5%; }
   /* position: relative required so absolute children (tags, badges, chips,
      and the skeleton ::before) are all scoped to the image area. */
   position: relative;
-  /* 4:5 (portrait) to match the catalog's product photos (1080×1350). A square
-     box left tall shots floating with big side bands looking small; 4:5 lets
-     them fill the card. object-fit: contain still guarantees nothing is cropped. */
-  aspect-ratio: 4 / 5; overflow: hidden; background: var(--gray-50);
+  /* Cuadrada: js/fotos.js encuadra cada producto para que llene la caja, sea alto o ancho. */
+  aspect-ratio: 1; overflow: hidden; background: var(--gray-50);
   border-bottom: 1px solid var(--gray-100);
 }
 
@@ -917,9 +915,7 @@ footer { background: var(--gray-900); padding: 48px 5% 28px; }
   background: var(--white);
 }
 .carousel-slide img {
-  max-width: 100%; max-height: 100%;
-  width: auto; height: auto;
-  object-fit: contain;
+  width: 100%; height: 100%; object-fit: contain;
 }
 .carousel-slide--error { position: relative; }
 .carousel-slide--error img { display: none; }
@@ -1251,7 +1247,6 @@ footer { background: var(--gray-900); padding: 48px 5% 28px; }
 }
 .hero-cat-img img {
   width: 100%; height: 100%; object-fit: contain; padding: 14px;
-  transition: transform .35s var(--ease-out);
 }
 .hero-cat-txt {
   display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px;
