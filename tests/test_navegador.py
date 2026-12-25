@@ -150,7 +150,7 @@ class Navegador(unittest.TestCase):
                 expect(cuenta).to_have_text("3 de 3")
                 expect(p.locator(".visor-lupa")).to_have_attribute("aria-label", "Acercar")
                 self.assertLessEqual(p.evaluate("document.querySelector('.visor').scrollWidth - innerWidth"), 0)
-                r = Axe().run(p, context=".visor", options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response
+                r = Axe().run(p, context=".visor", options={"preload": False, "runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response
                 self.assertEqual([f"{v['id']}: {n['target'][0]}" for v in r["violations"] for n in v["nodes"]], [])
                 p.keyboard.press("Escape")
                 expect(visor).to_be_hidden()
