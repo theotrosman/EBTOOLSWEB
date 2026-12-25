@@ -270,12 +270,17 @@
     const d = { tipo: o.tipo === 'presupuesto' ? 'presupuesto' : 'compra' };
     CAMPOS.forEach(k => { d[k] = texto(o[k], k === 'notas' ? 600 : 160); });
     if (d.moneda !== 'USD') d.moneda = 'ARS';
+    d.fija = o.fija === true;  // la fecha se eligió a mano
     if (!['inc', '21', '10.5'].includes(d.iva)) d.iva = '';
     d.items = (Array.isArray(o.items) ? o.items : []).slice(0, 200).map(i => ({ pid: Number(i?.pid) || 0, nombre: texto(i?.nombre, 160), detalle: texto(i?.detalle, 240), img: /^https:\/\//.test(i?.img) ? texto(i.img, 600) : '', cant: texto(i?.cant, 12), precio: texto(i?.precio, 20) }));
     return d;
   }
   const guardadas = () => { const g = leer(GUARDADAS, []); return Array.isArray(g) ? g.map(sano) : []; };
   const hoy = () => { const f = new Date(); return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`; };
+  /** Mientras nadie elija otra, la fecha es la de hoy. */
+  function alDia() { if (!d.fija) d.fecha = hoy(); if (el('fecha').value !== d.fecha) el('fecha').value = d.fecha; el('hoy').hidden = d.fecha === hoy(); }
+  /** ¿Es el mismo documento? La fecha no cuenta si se pone sola. */
+  const igual = g => { const s = x => JSON.stringify({ ...sano(x), fija: 0, fecha: d.fija ? x.fecha : '' }); return s(g) === s(d); };
   const siguiente = () => String(Math.max(0, ...guardadas().map(g => parseInt(g.numero.replace(/\D/g, ''), 10) || 0)) + 1).padStart(4, '0');
   const nuevo = () => sano({ numero: siguiente(), fecha: hoy(), moneda: d?.moneda, iva: d?.iva });
 
@@ -298,6 +303,7 @@
   }
   /** Rehace cuentas y vista previa. */
   function cambio() {
+    alDia();
     guardar(BORRADOR, d);
     const c = cuentas(d);
     el('items').querySelectorAll('.cp-item').forEach((r, n) => { const s = c.filas[n].sub; r.querySelector('output').textContent = isNaN(s) ? '' : s ? c.plata(s) : 'Sin cargo'; });
@@ -358,6 +364,7 @@
     return true;
   }
   async function archivo() {
+    alDia(); guardar(BORRADOR, d);
     const nombre = `EBTOOLS ${TIPOS[d.tipo].toLowerCase()} ${d.numero} ${d.nombre}`.replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
     const f = new File([aPdf(await hojasDe(d), nombre)], nombre + '.pdf', { type: 'application/pdf' });
     guardar(GUARDADAS, [sano(d), ...guardadas().filter(g => g.numero !== d.numero || g.tipo !== d.tipo)].slice(0, TOPE));
@@ -374,7 +381,11 @@
     listo = true;
     d = sano(leer(BORRADOR, null) || nuevo());
     if (!d.numero && !d.items.length) d = nuevo();
-    CAMPOS.forEach(k => el(k).addEventListener('input', () => { d[k] = el(k).value; if (k === 'moneda') pintarItems(); else cambio(); }));
+    CAMPOS.forEach(k => el(k).addEventListener('input', () => { if (k === 'fecha') { if (!el(k).value) return; d.fija = el(k).value !== hoy(); } d[k] = el(k).value; if (k === 'moneda') pintarItems(); else cambio(); }));
+    const deHoy = () => { d.fija = false; cambio(); };
+    el('hoy').addEventListener('click', deHoy);
+    el('fecha').addEventListener('blur', () => { if (!el('fecha').value) deHoy(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !d.fija && d.fecha !== hoy()) cambio(); });
     el('tipo').addEventListener('click', e => { const b = e.target.closest('.pill'); if (b) { d.tipo = b.dataset.t; llenar(); } });
     el('buscar').addEventListener('input', buscar);
     el('buscar').addEventListener('focus', buscar);
@@ -414,7 +425,7 @@
       catch (e) { if (e.name !== 'AbortError') toast('No se pudo compartir. Descargalo y mandalo desde ahí', true); }
     });
     el('nuevo').addEventListener('click', () => {
-      const ya = guardadas().some(g => JSON.stringify(g) === JSON.stringify(sano(d)));
+      const ya = guardadas().some(igual);
       if (d.items.length && !ya && !confirm('Este todavía no lo descargaste. ¿Empezar otro y perder lo que cargaste?')) return;
       d = nuevo(); llenar(); window.scrollTo(0, 0);
     });
@@ -422,12 +433,12 @@
       const a = e.target.closest('[data-a]')?.dataset.a, n = e.target.closest('[data-n]')?.dataset.n; if (!a) return;
       const g = guardadas(), x = g[n]; if (!x) return;
       if (a === 'borrar') { if (confirm(`¿Borrar el de ${x.nombre || 'sin nombre'} por ${cuentas(x).plata(cuentas(x).total)}?`)) { g.splice(n, 1); guardar(GUARDADAS, g); pintarGuardadas(); } return; }
-      const ya = !d.items.length || g.some(k => JSON.stringify(k) === JSON.stringify(sano(d)));
+      const ya = !d.items.length || g.some(igual);
       if (!ya && !confirm('Lo que tenés cargado todavía no lo descargaste. ¿Abrir este y perderlo?')) return;
-      d = x; llenar(); window.scrollTo(0, 0);
+      d = x; d.fija = d.fecha !== hoy(); llenar();  // uno viejo conserva su fecha window.scrollTo(0, 0);
     });
     llenar();
   }
 
-  window.Compras = { abrir() { if (!listo) preparar(); else pintarGuardadas(); }, _: { num, cuentas, armar, aPdf, aSvg, sano, hojasDe, limpio, renglones } };
+  window.Compras = { abrir() { if (!listo) preparar(); else { cambio(); pintarGuardadas(); } }, _: { num, cuentas, armar, aPdf, aSvg, sano, hojasDe, limpio, renglones } };
 })();

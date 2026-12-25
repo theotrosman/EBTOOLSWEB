@@ -12,7 +12,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=30">
+  <link rel="stylesheet" href="css/panel.css?v=31">
 </head>
 <body>
 
@@ -136,7 +136,7 @@
             <div class="pills" id="cp-tipo"><button class="pill" data-t="compra">Detalle de compra</button><button class="pill" data-t="presupuesto">Presupuesto</button></div>
             <div class="cp-2">
               <label class="field"><span>Número</span><input id="cp-numero" maxlength="20" autocomplete="off"></label>
-              <label class="field"><span>Fecha</span><input id="cp-fecha" type="date"></label>
+              <div class="field"><label for="cp-fecha">Fecha</label><input id="cp-fecha" type="date"><button type="button" class="enlace" id="cp-hoy" hidden>Poner la de hoy</button></div>
               <label class="field"><span>Moneda</span><select id="cp-moneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label>
               <label class="field"><span>IVA</span><select id="cp-iva"><option value="">No aclarar</option><option value="inc">Ya está en los precios</option><option value="21">Sumar 21%</option><option value="10.5">Sumar 10,5%</option></select></label>
               <label class="field"><span>Descuento (%)</span><input id="cp-descuento" inputmode="decimal" maxlength="6" placeholder="0" autocomplete="off"></label>
@@ -335,7 +335,7 @@
 <script src="js/config.js?v=21"></script>
 <script src="js/seguro.js?v=2"></script>
 <script src="js/panel.js?v=29"></script>
-<script src="js/compras.js?v=3"></script>
+<script src="js/compras.js?v=4"></script>
 <script src="js/prospector-gate.js?v=5"></script>
 <script src="js/guia.js?v=7"></script>
 </body>
