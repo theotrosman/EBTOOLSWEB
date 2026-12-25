@@ -337,7 +337,7 @@ def head(title, desc, url, image, og_type, ld_obj):
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=5">
+  <link rel="stylesheet" href="/css/chrome.css?v=6">
   <style>{CSS}</style>
   <script type="application/ld+json">{ld(ld_obj)}</script>
 </head>
@@ -598,9 +598,14 @@ def main():
         <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
         <a class="btn btn-ghost" href="/producto?id={pid}">{"Ver fotos y videos" if p.get("videos") else "Ver ficha completa"}</a>
       </div>
+      <a class="opiniones" href="{ML}" target="_blank" rel="noopener">
+        <span class="opiniones-ml"><img src="/assets/mercadolibre.png" alt="" width="134" height="34" loading="lazy" decoding="async"></span>
+        <span class="opiniones-txt"><b>Ver opiniones en MercadoLibre</b><span>Tienda El Bahiense · MercadoLíder</span></span>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+      </a>
       <ul class="facts">
         <li>{e(avail_txt)}</li>
-        <li>Importador directo &middot; El Bahiense en MercadoLibre (MercadoLíder)</li>
+        <li>Importador directo</li>
         <li>Con garantía (condiciones según el producto)</li>
         <li>Envíos a toda Argentina &middot; venta a particulares y comercios</li>
         <li>Precio y stock por WhatsApp {WA_PRETTY}</li>

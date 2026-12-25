@@ -250,3 +250,20 @@ html:has(.visor[open]) { overflow: hidden; }
   .visor::before, .visor-barra, .visor-minis, .visor-flecha { animation: none; }
   .visor-pista, .visor-foto { transition: none; }
 }
+
+/* Ficha: a las opiniones de la tienda en MercadoLibre */
+.opiniones {
+  order: 2; display: flex; align-items: center; gap: 14px; max-width: 420px; margin-top: 14px; padding: 12px 16px 12px 12px; border-radius: 14px;
+  background: #fff; color: #16181c; text-decoration: none; box-shadow: 0 0 0 1px rgba(0,0,0,.08); transition: box-shadow .18s var(--ease-out);
+}
+.opiniones-ml { display: flex; align-items: center; justify-content: center; flex: none; width: 64px; height: 44px; padding: 0 7px; border-radius: 9px; background: #FFE600; }
+.opiniones-ml img { display: block; width: 100%; height: auto; }
+.opiniones-txt { flex: 1; min-width: 0; line-height: 1.35; }
+.opiniones-txt b { display: block; font-size: .96rem; font-weight: 700; }
+.opiniones-txt span { display: block; margin-top: 2px; font-size: .84rem; color: #5f5f5f; }
+.opiniones > svg { flex: none; color: #5f5f5f; transition: transform .18s var(--ease-out), color .18s var(--ease-out); }
+.opiniones:focus-visible { outline: 3px solid #f7b27c; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .opiniones:hover { box-shadow: 0 0 0 1.5px #16181c; }
+  .opiniones:hover > svg { color: #16181c; transform: translate(2px, -2px); }
+}
