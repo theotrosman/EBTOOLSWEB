@@ -132,24 +132,23 @@ function applyProductSEO(product) {
     '@context': 'https://schema.org/',
     '@graph': [
       {
-        '@type': 'Product',
-        '@id': url + '#product',
+        // no va como "Product": Google lo da por inválido sin precio, reseñas o puntaje, y acá no se publican
+        '@type': 'ItemPage',
+        '@id': url + '#page',
         name: product.name,
         image: [img].concat(Array.isArray(product.images) ? product.images.filter(Boolean) : []),
         description: product.desc || product.short || '',
-        sku: 'EBT-' + product.id,
-        category: cats,
-        brand: { '@type': 'Brand', name: 'EBTOOLS' },
-        manufacturer: { '@type': 'Organization', name: 'EBTOOLS' },
-        url: url,
-        itemCondition: 'https://schema.org/NewCondition'
+        keywords: cats,
+        about: { '@type': 'Thing', name: product.name, identifier: 'EBT-' + product.id },
+        inLanguage: 'es-AR',
+        url: url
       },
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Inicio', item: 'https://www.ebtools.com.ar/' },
           { '@type': 'ListItem', position: 2, name: 'Productos', item: 'https://www.ebtools.com.ar/#productos' },
-          { '@type': 'ListItem', position: 3, name: (typeof getCatLabel === 'function' ? getCatLabel(primaryCat(product)) : ''), item: url },
+          { '@type': 'ListItem', position: 3, name: (typeof getCatLabel === 'function' ? getCatLabel(primaryCat(product)) : ''), item: 'https://www.ebtools.com.ar/categoria/' + primaryCat(product) },
           { '@type': 'ListItem', position: 4, name: product.name, item: url }
         ]
       }

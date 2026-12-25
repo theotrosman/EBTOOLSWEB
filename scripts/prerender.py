@@ -553,16 +553,16 @@ def main():
             [(primary["label"], f"/categoria/{primary['key']}")] if primary else [])
         crumb_html, crumb_ld = migas(*pasos, (name, url[len(BASE):]))
 
-        product_ld = {
-            "@type": "Product", "@id": f"{url}#product", "name": name, "url": url,
-            "image": images[:8], "description": cut(descr, 4900), "sku": f"EBT-{pid}",
-            "category": " > ".join([c["label"] for c in pcats[:1]] + [s["label"] for s in psubs[:1]]) or "Herramientas",
-            "brand": {"@type": "Brand", "name": "EBTOOLS"},
-            "itemCondition": "https://schema.org/NewCondition",
-            "seller": ORG_REF,
+        # No va como "Product": Google lo da por inválido si no tiene precio, reseñas o puntaje, y acá no se publican.
+        ficha_ld = {
+            "@type": "ItemPage", "@id": f"{url}#page", "url": url, "name": name, "description": cut(descr, 4900), "inLanguage": "es-AR",
+            "image": images[:8], "primaryImageOfPage": {"@type": "ImageObject", "url": images[0]},
+            "keywords": ", ".join([c["label"] for c in pcats[:1]] + [s["label"] for s in psubs[:1]]) or "Herramientas",
+            "about": {"@type": "Thing", "name": name, "identifier": f"EBT-{pid}"},
+            "isPartOf": {"@id": f"{BASE}/#website"}, "publisher": SELLER,
         }
         ld_obj = {"@context": "https://schema.org", "@graph": [
-            product_ld,
+            ficha_ld,
             crumb_ld,
         ]}
 

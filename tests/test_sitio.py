@@ -99,6 +99,11 @@ class Paginas(unittest.TestCase):
                 vistas.setdefault(archivo, {}).setdefault(v, pag)
         self.assertEqual({k: v for k, v in vistas.items() if len(v) > 1}, {})
 
+    def test_productos_validos_para_google(self):
+        """Un "Product" sin precio, reseñas ni puntaje es un error en Search Console, y la web no publica ninguno de los tres."""
+        for pag, t in {**PAGINAS, "js/producto.js": (RAIZ / "js/producto.js").read_text(encoding="utf-8")}.items():
+            self.assertNotRegex(t, r"""["']@type["']: ?["']Product["']""", pag)
+
     def test_todos_llevan_version(self):
         """El navegador los guarda un día: sin ?v= un cambio tarda en verse."""
         for pag, t in PAGINAS.items():
