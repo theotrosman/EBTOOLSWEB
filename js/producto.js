@@ -104,6 +104,7 @@ function renderProduct() {
 
   // Carrusel: fotos + videos integrados en el mismo carrete
   initCarousel(product);
+  initVisor(product);
   return product;
 }
 
@@ -329,6 +330,17 @@ function initCarousel(product) {
   bindCarouselSwipe(trackEl);
 
   goCarouselTo(0);
+}
+
+/* Fotos a pantalla completa (js/visor.js). Las fotos van primero en el carrusel: comparten el número con el visor. */
+function initVisor(product) {
+  const marco = document.querySelector('.carousel-stage');
+  const fotos = CAROUSEL.items.filter(x => x.type === 'img').map(x => ({ src: x.url, chica: optimizeImgUrl(x.url, 900, 85), mini: optimizeImgUrl(x.url, 120, 75) }));
+  if (!marco || !fotos.length || !window.EBVisor) return;
+  EBVisor.boton(marco, () => EBVisor.abrir({
+    fotos, nombre: product.name, origen: () => marco, alCambiar: goCarouselTo,
+    indice: CAROUSEL.index < fotos.length ? CAROUSEL.index : 0,
+  }));
 }
 
 function goCarousel(delta) {

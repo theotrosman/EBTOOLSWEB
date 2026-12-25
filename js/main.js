@@ -574,6 +574,12 @@ function closeModal() {
 }
 
 function initModal() {
+  const marco = document.querySelector('.modal-img-side');
+  if (marco && window.EBVisor) EBVisor.boton(marco, () => {
+    const p = getProductById(window.__EB_PRODUCT_ID);
+    const fotos = [...new Set([p?.img, ...(p?.images || [])])].filter(u => u && !/\.(mp4|webm|mov|avi|mkv|ogv)(\?|$)|youtu\.?be/i.test(u));
+    EBVisor.abrir({ nombre: p?.name, origen: () => marco, fotos: fotos.map((src, n) => ({ src, chica: n ? '' : optimizeImgUrl(src, 960, 88) })) });
+  });
   const overlay = document.getElementById('modal-overlay');
   overlay?.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && modalOpen) closeModal(); });

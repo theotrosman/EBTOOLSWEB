@@ -128,6 +128,38 @@ class Navegador(unittest.TestCase):
         p = self.abrir("/producto?id=99999", base, espera="#sin-producto:visible")
         expect(p.locator("#related-grid .related-card-name")).to_have_text(["Destacado"])
 
+    def test_fotos_en_pantalla_completa(self):
+        """En la ficha, la vista rápida y la página fija; con mouse, teclado y sin romper la accesibilidad."""
+        fotos = [FOTO.replace("prueba", f"prueba{n}") for n in (2, 3)]
+        base = {**BUENO, "products": [producto(7, name="Picadora N° 22", images=fotos, videos=["https://youtu.be/aaaaaaaaaaa"])]}
+        for ruta, espera, ancho in (("/producto?id=7", "#product-name:has-text('Picadora')", 1280), ("/producto?id=7", "#product-name:has-text('Picadora')", 390), ("/producto/82", None, 390), ("/", ".product-card", 1280)):
+            with self.subTest(ruta, ancho=ancho):
+                p = self.abrir(ruta, base, ancho=ancho, espera=espera)
+                if ruta == "/":
+                    expect(p.locator(".product-card")).to_have_count(1)
+                    p.click(".product-card .product-name")
+                p.click(".visor-ampliar:visible")
+                visor, cuenta = p.locator("dialog.visor"), p.locator(".visor-cuenta")
+                expect(visor).to_be_visible()
+                expect(cuenta).to_have_text("1 de 3")  # el video no entra
+                p.keyboard.press("ArrowRight")
+                expect(cuenta).to_have_text("2 de 3")
+                p.click(".visor-lupa")
+                expect(p.locator(".visor-lupa")).to_have_attribute("aria-label", "Alejar")
+                p.click(".visor-minis button:nth-child(3)")
+                expect(cuenta).to_have_text("3 de 3")
+                expect(p.locator(".visor-lupa")).to_have_attribute("aria-label", "Acercar")
+                self.assertLessEqual(p.evaluate("document.querySelector('.visor').scrollWidth - innerWidth"), 0)
+                r = Axe().run(p, context=".visor", options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response
+                self.assertEqual([f"{v['id']}: {n['target'][0]}" for v in r["violations"] for n in v["nodes"]], [])
+                p.keyboard.press("Escape")
+                expect(visor).to_be_hidden()
+                if "?" in ruta:
+                    expect(p.locator("#carousel-counter")).to_have_text("3 / 4")
+                if ruta == "/":
+                    expect(p.locator("#modal-overlay")).to_have_class("modal-overlay open")
+                self.sin_fallas()
+
     def test_producto_que_no_existe(self):
         p = self.abrir("/producto?id=99999", espera="#sin-producto:visible")
         self.assertIn("noindex", p.get_attribute("meta[name=robots]", "content"))

@@ -8,7 +8,7 @@
 
   /* ---------- encuadre ---------- */
   // cajas que recortan lo que sobra; en las otras, la caja es la misma foto y se recorta con clip-path
-  var MARCOS = '.product-img-wrap, .modal-img-side, .hero-cat-img, .ph, .gallery-thumb:not(.gallery-thumb--yt), .mini button, .carousel-slide:not(.carousel-slide--yt)';
+  var MARCOS = '.product-img-wrap, .modal-img-side, .hero-cat-img, .ph, .gallery-thumb:not(.gallery-thumb--yt), .mini button, .visor-foto, .visor-minis button, .carousel-slide:not(.carousel-slide--yt)';
   var SOLAS = '.card img, .related-card img, .cat-fotos img';
   var AIRE = .08, TOPE = 2.4, LADO = 96;  // margen alrededor del producto, cuánto se agranda como mucho y en qué tamaño se analiza
   var tela = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -61,7 +61,7 @@
     if (!iw || !ih || !bw || !bh) return;  // todavía no se ve: cuando tenga tamaño avisa el ResizeObserver
     var c = getComputedStyle(img), pl = parseFloat(c.paddingLeft), pt = parseFloat(c.paddingTop), cw = iw - pl - parseFloat(c.paddingRight), ch = ih - pt - parseFloat(c.paddingBottom);
     var prop = img.naturalWidth / img.naturalHeight;
-    if (f.escena) { if (Math.abs(Math.log(prop / (bw / bh))) < .45) { s.objectFit = 'cover'; s.padding = '0'; } return; }
+    if (f.escena) { if (!img.closest('.visor-foto') && Math.abs(Math.log(prop / (bw / bh))) < .45) { s.objectFit = 'cover'; s.padding = '0'; } return; }
     // la foto tal como la dibuja object-fit: contain, y adentro el producto (todo medido desde la esquina de la caja)
     var ox = sola ? 0 : img.offsetLeft, oy = sola ? 0 : img.offsetTop, fw = Math.min(cw, ch * prop), fh = fw / prop;
     var fx = ox + pl + (cw - fw) / 2, fy = oy + pt + (ch - fh) / 2, pw = (f.x1 - f.x0) * fw, ph = (f.y1 - f.y0) * fh;
@@ -79,7 +79,7 @@
   var ver = new ResizeObserver(function (l) { l.forEach(function (x) { encuadrar(x.target); }); });
 
   /* ---------- carga ---------- */
-  var CAJAS = '.ph, .card, .related-card, .modal-img-side, .carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid)';
+  var CAJAS = '.ph, .visor-foto, .card, .related-card, .modal-img-side, .carousel-slide:not(.carousel-slide--yt):not(.carousel-slide--vid)';
   function marcar(img, cargando) {
     var caja = img.closest && img.closest(CAJAS);
     if (caja) caja.classList.toggle('cargando', cargando);
