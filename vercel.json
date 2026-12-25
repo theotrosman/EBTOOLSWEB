@@ -70,6 +70,11 @@
     }
   ],
   "redirects": [
+    { "source": "/producto/152", "destination": "/producto/57", "permanent": true },
+    { "source": "/producto/153", "destination": "/producto/58", "permanent": true },
+    { "source": "/producto/156", "destination": "/producto/143", "permanent": true },
+    { "source": "/producto/157", "destination": "/producto/61", "permanent": true },
+    { "source": "/producto/178", "destination": "/producto/177", "permanent": true },
     { "source": "/api/_lib/:path*", "destination": "/", "permanent": false },
     { "source": "/.env", "destination": "/", "permanent": false },
     { "source": "/portfolio/revocadora-neumatica", "destination": "/categoria/construccion/revocadoras-neumaticas", "permanent": true },

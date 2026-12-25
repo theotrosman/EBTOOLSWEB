@@ -9,7 +9,7 @@
 - Pagos: por MercadoLibre con todos sus medios (tarjeta, débito, cuotas) o coordinando por WhatsApp.
 - Cobertura: envíos a toda Argentina.
 - Clientes: particulares, talleres, comercios, carnicerías, gastronómicos, productores agropecuarios e industrias.
-- Catálogo: 189 productos en 6 categorías (actualizado 2026-12-25).
+- Catálogo: 184 productos en 6 categorías (actualizado 2026-12-25).
 - WhatsApp (precios y pedidos): +54 9 11 7134-9389 — https://wa.me/5491171349389
 - MercadoLibre: https://www.mercadolibre.com.ar/pagina/elbahiense
 - Instagram: https://www.instagram.com/Ebtools
@@ -18,11 +18,11 @@
 ## Categorías
 
 - [Construcción](https://www.ebtools.com.ar/categoria/construccion): Herramientas para la construcción: revocadoras neumáticas para proyectar mortero y yeso, y abrochadoras manuales y neumáticas para paneles, cercos, jaulas y gaviones. (17 productos)
-- [Gastronomía](https://www.ebtools.com.ar/categoria/gastronomia): Máquinas y herramientas para gastronomía y carnicerías: embutidoras, clipeadoras, atadoras de embutidos, picadoras de carne, cortadoras de fiambre, peladoras y cortadoras de papas, multiprocesadoras, tiernizadores y formadoras de hamburguesas, en versiones manuales, eléctricas e industriales. (91 productos)
-- [Agro](https://www.ebtools.com.ar/categoria/agro): Herramientas para el agro, la viña y la fruticultura: atadoras tutoreadoras, tijeras y serruchos de poda, pértigas extensibles y herramientas de injerto. (21 productos)
+- [Gastronomía](https://www.ebtools.com.ar/categoria/gastronomia): Máquinas y herramientas para gastronomía y carnicerías: embutidoras, clipeadoras, atadoras de embutidos, picadoras de carne, cortadoras de fiambre, peladoras y cortadoras de papas, multiprocesadoras, tiernizadores y formadoras de hamburguesas, en versiones manuales, eléctricas e industriales. (87 productos)
+- [Agro](https://www.ebtools.com.ar/categoria/agro): Herramientas para el agro, la viña y la fruticultura: atadoras tutoreadoras, tijeras y serruchos de poda, pértigas extensibles y herramientas de injerto. (20 productos)
 - [Herramientas Neumáticas](https://www.ebtools.com.ar/categoria/neumaticas): Herramientas neumáticas para talleres, gomerías, carrocerías, industria y obra: llaves de impacto, amoladoras, lijadoras, remachadoras, martillos demoledores, pistolas de pintura y arenado, graseras y kits de aire comprimido. Funcionan con compresor y están pensadas para uso intensivo. (31 productos)
 - [Repuestos de Compresor](https://www.ebtools.com.ar/categoria/repuestos-de-compresor): Repuestos y accesorios para compresores de aire: presostatos 220V y 380V, bases de presostato, válvulas de seguridad y anti-retorno, reguladores de presión, manómetros, filtros, acoples rápidos y mangueras. (30 productos)
-- [Clips](https://www.ebtools.com.ar/categoria/clips): Clips de aluminio para clipeadoras de embutidos y de bolsas y redes, compatibles con las máquinas manuales y neumáticas más usadas en la industria alimentaria. (12 productos)
+- [Clips](https://www.ebtools.com.ar/categoria/clips): Clips de aluminio para clipeadoras de embutidos y de bolsas y redes, compatibles con las máquinas manuales y neumáticas más usadas en la industria alimentaria. (9 productos)
 
 ## Tipos de producto
 
@@ -211,8 +211,8 @@
 - [Delantal de Carnicero TPU, Mujer](https://www.ebtools.com.ar/producto/183): Delantal impermeable de TPU de 110 x 80 cm. Resiste aceites y grasas animales.
 - [Delantal TPU para Lavaderos y Lubricentros](https://www.ebtools.com.ar/producto/186): Delantal impermeable de TPU negro, de 120 x 90 cm. Liviano y fácil de limpiar.
 - [Mangas de Carnicero TPU 43 cm](https://www.ebtools.com.ar/producto/184): Mangas impermeables de TPU de 43 cm. Resisten aceites y grasas animales.
-- [Peladora de Papas Industrial 10 kg](https://www.ebtools.com.ar/producto/169): Pela 10 kg de papas por ciclo, en 2 a 3 minutos. Acero inoxidable y 220 V.
-- [Peladora de Papas Industrial 15 kg](https://www.ebtools.com.ar/producto/171): Pela 15kg de papas por ciclo, en 3 a 4 minutos, con menor consumo de agua.
+- [Peladora de Papas Industrial 10 kg con Interior de Acero Inoxidable](https://www.ebtools.com.ar/producto/169): Pela 10 kg de papas por ciclo, en 2 a 3 minutos. Acero inoxidable y 220 V.
+- [Peladora de Papas Industrial 15 kg con Interior de Acero Inoxidable](https://www.ebtools.com.ar/producto/171): Pela 15kg de papas por ciclo, en 3 a 4 minutos, con menor consumo de agua.
 - [Peladora de Papas Industrial 15 kg con Motor Directo](https://www.ebtools.com.ar/producto/167): Motor directo, sin correas: pela 15 kg por ciclo en 2 a 3 minutos. Ruedas con traba.
 - [Peladora de Papas Industrial 20 kg](https://www.ebtools.com.ar/producto/170): Pela 20 kg de papas por ciclo, en 3 a 4 minutos, con menor consumo de agua.
 - [Peladora de Papas Industrial 20 kg con Motor Directo](https://www.ebtools.com.ar/producto/166): Motor directo, sin correas: pela 20 kg por ciclo en 2 a 3 minutos. Ruedas con traba.
@@ -315,6 +315,7 @@
 - [Clips para Abrochadora de Paneles y Jaulas x 1.000 u](https://www.ebtools.com.ar/producto/154): Caja de 1.000 clips para pinza abrochadora. Cierre mínimo de 4,7 mm.
 - [Clips para Abrochadora de Tripa de Salamín](https://www.ebtools.com.ar/producto/61): Clips para la abrochadora manual A-16 de tripa de salamín. Cierre mínimo de 4,7 mm.
 - [Clips para Abrochadoras Neumáticas](https://www.ebtools.com.ar/producto/159): Caja de 10.000 clips HR23 para abrochadoras neumáticas. Cierre de 4,7mm.
+- [Clips para Atadora, Caja de 10.000 u](https://www.ebtools.com.ar/producto/143): Caja de 10.000 clips para la atadora de vides, tomates y hortalizas.
 - [Clips C506 para Clipeadora de Embutidos x 4400 u](https://www.ebtools.com.ar/producto/57): Caja de 4.400 clips C506 para clipeadora de embutidos. Patitas de 11.5 mm.
 - [Clips C508 para Clipeadora de Embutidos x 4000 u](https://www.ebtools.com.ar/producto/58): Caja de 4000 clips C508 para clipeadora de embutidos.
 - [Clips para Engrampadora A-20 para Jaulas y Concertinas](https://www.ebtools.com.ar/producto/155): Caja de 1.000 clips para la engrampadora A-20, para jaulas y concertinas.
