@@ -96,13 +96,13 @@
       h = []; hojas.push(h);
       if (hojas.length === 1) {
         rombo(AN - 24, 6, 62, MEDIO); rombo(AN - 101, -9, 40, AMARILLO); rombo(AN + 2, 84, 34, NARANJA); rombo(AN - 63, 71, 17, AMARILLO);
-        if (logo) h.push({ k: 'foto', img: logo, x: M, y: 38, w: 172, h: 172 * logo.h / logo.w });
+        if (logo) h.push({ k: 'foto', img: logo, x: M, y: 52, w: 190, h: 190 * logo.h / logo.w });
         txt(titulo, M, 152, 26, { b: 1 });
         txt(nro, D, 138, 12, { b: 1, a: 'd', cabe: 180 });
         txt(fechaLarga(d.fecha), D, 153, 10, { color: GRIS, a: 'd' });
         y = 172;
       } else {
-        if (logo) h.push({ k: 'foto', img: logo, x: M, y: 30, w: 96, h: 96 * logo.h / logo.w });
+        if (logo) h.push({ k: 'foto', img: logo, x: M, y: 37, w: 112, h: 112 * logo.h / logo.w });
         txt([titulo, nro].filter(Boolean).join(' '), D, 52, 10, { b: 1, a: 'd', cabe: 300 });
         y = 86;
       }

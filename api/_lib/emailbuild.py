@@ -83,7 +83,7 @@ def _render_campania(lead, em, s, cid_for):
             foto(p["img"]), e(f["nombre"])) if p.get("img") else "",
         F, e(f["nombre"]), e(f["linea"].rstrip(".") + "."), links["productos"][str(p["id"])], "#b9500c" if color.upper() == "#F47B20" else color)
     cards = "".join(card(p, ai.lindo(p)) for p in prods)
-    logo = '<img src="%s" alt="%s" height="40" style="display:block;height:40px;width:auto;margin:0 0 14px"><div style="width:56px;height:4px;border-radius:2px;background:%s;margin:0 0 24px"></div>' % (
+    logo = '<img src="%s" alt="%s" height="32" style="display:block;height:32px;width:auto;margin:0 0 16px"><div style="width:56px;height:4px;border-radius:2px;background:%s;margin:0 0 24px"></div>' % (
         foto(n["logo"]), e(n["nombre"]), color) if n.get("logo") and prods else ""
     boton = """<p style="margin:20px 0 26px"><a href="%s" style="display:inline-block;background:#1fa855;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:999px">Escríbannos por WhatsApp</a></p>""" % links["whatsapp"] if prods else ""
     texto = "".join('<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#222222">%s</p>' % e(x.strip()).replace("\n", "<br>") for x in (em.get("body") or "").split("\n\n") if x.strip())
