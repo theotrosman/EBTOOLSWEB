@@ -310,7 +310,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=24", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=1"))
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=1"))
 CHIP_EXTRA = ' class="extra"'
 
 

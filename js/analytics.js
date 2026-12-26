@@ -189,7 +189,8 @@
           'Authorization': 'Bearer ' + cfg.SUPABASE_ANON_KEY,
           'Prefer': 'return=minimal',
         },
-        body: JSON.stringify(rows),
+        // la base rechaza el pedido si las filas no traen todas las mismas columnas
+        body: JSON.stringify(rows.map(r => Object.assign({ product_id: null, query: null }, r))),
       }).catch(() => {});
     } catch (_) {}
   }
