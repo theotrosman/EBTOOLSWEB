@@ -118,7 +118,7 @@ class Navegador(unittest.TestCase):
                                       producto(4, name="Picadora de Carne N° 32 Manual"), producto(5, name="Cortadora de Fiambre Eléctrica 300 mm", subcats=[]), producto(6, name="Formadora de Hamburguesas 100 mm", subcats=[])]}
         p = self.abrir("/", base, espera=".product-card")
         expect(p.locator(".product-card")).to_have_count(6)
-        nombres = p.locator(".product-card .product-name")
+        nombres, ofrecidos = p.locator(".product-card:not(.sugerido) .product-name"), p.locator(".sugerido .product-name")
         for texto, esperado in {
             "picadora 22": ["Picadora de Carne N° 22 Manual", "Cuchilla y Disco para Picadora N° 22 - 6 mm"], "22 PICADORAS": ["Picadora de Carne N° 22 Manual", "Cuchilla y Disco para Picadora N° 22 - 6 mm"],
             "moledora de carne n32": ["Picadora de Carne N° 32 Manual"], "feteadora": ["Cortadora de Fiambre Eléctrica 300 mm"],
@@ -135,15 +135,23 @@ class Navegador(unittest.TestCase):
         p.click(".nav-buscar")
         p.wait_for_selector(".product-card")
         expect(p.locator("#search-input")).to_be_focused()
+        # pocos resultados: se completa con otros del mismo tipo
+        p.fill("#search-input", "picadora 32")
+        expect(nombres).to_have_text(["Picadora de Carne N° 32 Manual"])
+        expect(ofrecidos).to_have_text(["Cuchilla y Disco para Picadora N° 22 - 6 mm", "Picadora de Carne N° 22 Manual"])
+        # no está: lo más cercano a lo que se busca, y nunca una pantalla vacía
         p.fill("#search-input", "freidora <b>")
-        expect(p.locator(".no-results b")).to_have_text('No encontramos "freidora <b>"')
+        expect(p.locator(".no-results b")).to_have_text('Por ahora no tenemos "freidora <b>"')
         self.assertIn("freidora <b>", unquote(p.get_attribute(".no-results a", "href")))
-        p.click(".no-results button")
-        expect(p.locator(".product-card")).to_have_count(6)
+        expect(ofrecidos).to_have_text(["Formadora de Hamburguesas 100 mm"])
+        p.fill("#search-input", "notebook")
+        expect(ofrecidos).to_have_count(1)  # no se entiende qué busca: uno de cada tipo
+        p.fill("#search-input", "")
         p.click(".filter-pill[data-cat=agro]")
-        p.fill("#search-input", "picadora")
-        p.click(".no-results button")  # no hay en esa categoría, pero sí en las otras
-        expect(p.locator(".product-card")).to_have_count(3)
+        p.fill("#search-input", "picadora n 22")
+        expect(p.locator(".no-results")).to_contain_text("Pero sí en otras categorías")
+        expect(ofrecidos).to_have_text(["Picadora de Carne N° 22 Manual", "Cuchilla y Disco para Picadora N° 22 - 6 mm"])
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
         self.sin_fallas()
 
     def test_portada_liviana(self):
@@ -155,7 +163,7 @@ class Navegador(unittest.TestCase):
         pedidos = [q["select"][0].split(",") for t, q in self.pedidos if t == "products"]
         self.assertEqual([("descr" in s, "name" in s) for s in pedidos], [(False, True), (True, False)])
         p.fill("#search-input", "hierro fundido")
-        expect(p.locator(".product-card .product-name")).to_have_text(["Picadora N° 22"])
+        expect(p.locator(".product-card:not(.sugerido) .product-name")).to_have_text(["Picadora N° 22"])
         p.click(".product-card .product-name")
         expect(p.locator("#modal-desc")).to_have_text("Boca de hierro fundido")
         self.sin_fallas()

@@ -1217,11 +1217,13 @@ a:focus-visible, button:focus-visible, .product-card:focus-visible { outline: 3p
 #buscar { scroll-margin-top: 84px; }
 .search-input::-webkit-search-cancel-button { width: 20px; height: 20px; cursor: pointer; }
 @media (max-width: 640px) { .products-section.buscando .filter-pills { display: none; } }  /* escribiendo en el celular, los resultados quedan a la vista */
-.no-results b { display: block; font-size: 1.2rem; letter-spacing: -.02em; color: var(--black); overflow-wrap: anywhere; }
-.no-results p { max-width: 46ch; margin: 8px auto 0; line-height: 1.55; }
-.no-results-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
-.no-results-btns .btn-card-wa { width: auto; padding: 0 20px; min-height: 48px; }
-@media (max-width: 640px) { .no-results { padding: 36px 20px; } .no-results-btns > * { flex: 1 1 100%; justify-content: center; } }
+.no-results:has(b) { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 22px 24px; text-align: left; }
+.no-results b, .sugeridos-tit { display: block; font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; color: var(--black); overflow-wrap: anywhere; }
+.no-results p { margin: 4px 0 0; }
+.no-results .btn-card-wa { flex: none; width: auto; padding: 0 20px; min-height: 48px; }
+@media (max-width: 640px) { .product-card .product-name { -webkit-line-clamp: 4; line-clamp: 4; } }  /* la medida va al final del nombre: cortado, dos modelos parecen el mismo */
+.sugeridos-tit { grid-column: 1 / -1; margin: 16px 0 0; }
+@media (max-width: 640px) { .no-results:has(b) { flex-direction: column; align-items: stretch; padding: 18px 16px; } }
 
 /* por qué elegirnos */
 

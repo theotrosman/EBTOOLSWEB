@@ -3,7 +3,8 @@
    Cada producto trae { nombre, tipos, corta, larga } desde campos(p), que lo pone quien lo usa.
 
    Se busca palabra por palabra, en cualquier orden, sin tildes, plurales ni género. Si nada cumple con todas:
-   primero se perdona un error de tipeo y después se muestra lo que cumple con la mayoría. Si tampoco hay, no se muestra cualquier cosa. */
+   primero se perdona un error de tipeo y después se muestra lo que cumple con la mayoría. Si tampoco hay, no se muestra cualquier cosa:
+   EBBuscar.cercanos(productos, texto, campos) da lo que usa la misma gente para el mismo trabajo (al que busca una freidora le sirven las cortadoras de papas). */
 (function () {
   'use strict';
 
@@ -37,6 +38,28 @@
     [/\b(podadoras?|podar)\b/g, 'poda'],
     [/\b(vinas?|vinedos?|parras?)\b/g, 'vides'],
     [/\b(cedazos?|cribas?)\b/g, 'disco']
+  ];
+  /* Lo que se busca y no se vende -> qué ofrecer. Va por el trabajo de quien busca, no por cómo se escribe. */
+  var CERCA = [
+    [/\b(freidoras?|freir|air ?fryer)\b/, ['cortadora papas', 'peladora papas', 'churrera', 'formadora hamburguesas']],
+    [/\b(planchas?|parrillas?|grill|anafes?|cocinas?|hornallas?|asador(es)?|spiedo|shawarma|panchos?|pancheras?|tostadoras?|carlitos?)\b/, ['formadora hamburguesas', 'cortadora papas', 'tiernizador', 'picadora manual']],
+    [/\b(hornos?|pizz\w*|amasadoras?|sobadoras?|batidoras?|laminadoras?|pastalindas?|pastas?|fabrica de pastas|panader\w*|masas?|levadoras?)\b/, ['rallador', 'churrera', 'multiprocesadora', 'cortadora fiambre']],
+    [/\b(balanzas?|basculas?|registradoras?|etiquetadoras?|exhibidoras?|mostrador(es)?|gondolas?|vitrinas?)\b/, ['cortadora fiambre', 'picadora electrica', 'rallador', 'clipeadora']],
+    [/\b(envasadoras?|vacio|termoselladoras?|termocontraibles?|film|empaquetadoras?|bolsas?|embolsadoras?|sunchadoras?|flejadoras?|zunchadoras?)\b/, ['clipeadora bolsas', 'clipeadora electrica', 'atadora embutidos', 'cortadora fiambre']],
+    [/\b(sierras?|huesos?|chairas?|cuchillos?|afilador(es)?|tablas?|tajos?|media res|roldanas?|carnicer\w*)\b/, ['picadora electrica', 'tiernizador', 'delantal', 'cuchilla disco']],
+    [/\b(heladeras?|freezers?|camaras?|conservadoras?|ahumadoras?|ahumador(es)?|secaderos?|marinadoras?|inyectoras?|tripas?|condimentos?|especias?)\b/, ['embutidora', 'mezcladora carne', 'picadora electrica', 'atadora embutidos']],
+    [/\b(licuadoras?|mixers?|cafeteras?|molinillos?|heladoras?|granizadoras?|pochocleras?|pururu|algodon|crepes?|waffl\w*|wafl\w*)\b/, ['exprimidor', 'churrera', 'multiprocesadora', 'cortadora papas']],
+    [/\b(lavavajillas?|bachas?|mesadas?|mesas?|estanter\w*|ollas?|sartenes?|bandejas?|utensilios?|vajilla|cubiertos?)\b/, ['exprimidor', 'rallador', 'cortadora papas', 'multiprocesadora']],
+    [/\b(guantes?|botas?|cofias?|barbijos?|ropa|uniformes?|casacas?|gorros?|zapat\w*|anteojos|antiparras|protector(es)?)\b/, ['delantal', 'mangas carnicero']],
+    [/\b(taladros?|atornilladora?(es|s)?|destornillador(es)?|criquets?|gatos?|elevador(es)?|balanceadoras?|desarmadoras?|gomer\w*|torquimetros?|bocallaves?|scanners?)\b/, ['llave impacto', 'pistola inflar', 'amoladora', 'engrasadora']],
+    [/\b(soldadoras?|electrodos?|plasma|plegadoras?|tornos?|fresadoras?|sensitivas?|discos? de corte)\b/, ['cizalla', 'amoladora', 'remachadora', 'lijadora']],
+    [/\b(hidrolavadoras?|aspiradoras?|lavadero|shampoo|lubricentro)\b/, ['pistola sopletear', 'engrasadora', 'delantal lavaderos', 'manguera']],
+    [/\b(motosierras?|desmalezadoras?|bordeadoras?|corta ?(cesped|pasto)|motoguadanas?|guadanas?|cortacercos?|hachas?|machetes?)\b/, ['tijera poda', 'serrucho', 'tijera extensible', 'pertiga']],
+    [/\b(pulverizador\w*|fumigador\w*|mochilas?|riego|semillas?|sembradoras?|abonos?|fertilizantes?|macetas?|invernaderos?|palas?|rastrillos?|azadas?)\b/, ['atadora vides', 'tijera poda', 'navaja injertar', 'cinta injertos']],
+    [/\b(hormigoneras?|trompitos?|cemento|andamios?|ceramic\w*|porcelanato|durlock|allanadoras?|vibradoras?|fratasadoras?|llanas?|ladrillos?|escaleras?)\b/, ['revocadora', 'martillo demoledor', 'abrochadora paneles', 'pistola latex']],
+    [/\b(pinturas?|rodillos?|pincel(es)?|barniz|esmaltes?|latex|airless)\b/, ['pistola pintar', 'pistola latex', 'lijadora', 'pistola arenar']],
+    [/\b(clavadoras?|clavos?|tornillos?|alambres?|tejidos?|mallas?|varillas?|electrificador\w*|boyeros?)\b/, ['abrochadora cercos', 'abrochadora gaviones', 'clips abrochadora', 'cizalla']],
+    [/\b(motocompresor\w*|motor(es)?|cabezal(es)?|aceite|correas?|pistones?)\b/, ['filtro compresor', 'valvula', 'presostato', 'manometro']]
   ];
   var VACIAS = /^(de|del|la|las|el|los|un|una|unos|unas|y|o|a|al|en|con|para|por|que|se|mi|su|hacer|sirve|tipo|marca)$/;
   /* No dicen qué producto es: si viene otra palabra, no hace falta que estén. */
@@ -94,7 +117,7 @@
     var c = campos(p), firma = [c.nombre, c.tipos, (c.corta || '').length, (c.larga || '').length].join('|'), f = fichas.get(p);
     if (f && f.firma === firma) return f;
     f = { firma: firma, plano: plano(c.nombre) };
-    for (var k in PESO) f[k] = palabras(c[k]);
+    for (var k in PESO) f[k] = palabras(c[k]).filter(function (w) { return !VACIAS.test(w); });
     fichas.set(p, f);
     return f;
   }
@@ -152,5 +175,18 @@
     return { lista: pasada(true, function (x, ps) { return x.fuerte && x.cumple >= ps.length / 2; }), aproximado: true };
   }
 
-  window.EBBuscar = { buscar: buscar, _: { raiz: raiz, pedido: pedido, parecidas: parecidas } };
+  /** Lo más cercano a algo que no está. Uno de cada tipo primero, para que se vea la variedad. */
+  function cercanos(productos, texto, campos, tope) {
+    var t = plano(texto), grupos = [], lista = [], n = 0;
+    CERCA.forEach(function (c) { if (c[0].test(t)) c[1].forEach(function (q) { var r = buscar(productos, q, campos); if (!r.aproximado) grupos.push(r.lista); }); });
+    if (!grupos.length) {  // nombrado al pasar en alguna descripción
+      var ps = pedido(t).filter(function (q) { return !esNumero(q) && q.length > 3; });
+      grupos = ps.map(function (q) { return productos.filter(function (p) { return leer(p, campos).larga.some(function (w) { return calidad(q, w) >= .8; }); }); });
+    }
+    var mas = grupos.reduce(function (m, g) { return Math.max(m, g.length); }, 0);
+    for (; n < mas && lista.length < tope; n++) grupos.forEach(function (g) { if (g[n] && lista.indexOf(g[n]) < 0 && lista.length < tope) lista.push(g[n]); });
+    return lista;
+  }
+
+  window.EBBuscar = { buscar: buscar, cercanos: cercanos, _: { raiz: raiz, pedido: pedido, parecidas: parecidas } };
 })();

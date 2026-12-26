@@ -290,18 +290,32 @@ function renderProductSkeletons(count) {
   grid.innerHTML = html;
 }
 
-/* No hay nada parecido: se dice y se ofrece preguntar, en lugar de mostrar cualquier cosa. */
-function sinResultados() {
-  const wa = `https://wa.me/${WA}?text=${encodeURIComponent(`Hola EBTOOLS! Busqué "${searchQuery}" en la web y no lo encontré. ¿Lo tienen o lo pueden conseguir? Gracias!`)}`;
-  const enOtras = currentCat !== 'all' && EBBuscar.buscar(PRODUCTS, searchQuery, camposDeBusqueda).lista.length;
-  return `<div class="no-results"><b>No encontramos "${esc(searchQuery)}"${enOtras ? ` en ${esc(getCatLabel(currentCat))}` : ''}</b>
-    <p>${enOtras ? 'Pero hay en otras categorías.' : 'Probá con otra palabra o preguntanos: puede que lo tengamos o lo podamos conseguir.'}</p>
-    <div class="no-results-btns">${enOtras ? `<button type="button" class="btn-outline" onclick="filterByCat('all')">Ver ${enOtras} en todo el catálogo</button>` : `<a class="btn-card-wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_SVG} Preguntar por WhatsApp</a>
-      <button type="button" class="btn-outline" onclick="limpiarBusqueda()">Ver todo el catálogo</button>`}</div></div>`;
+/* Como en Netflix: si no está lo que se busca, se dice y se ofrece lo más cercano. Si hay poco, se completa con otros del mismo tipo. */
+const SUGERIDOS = 8;
+function sugeridos(filtrados) {
+  if (filtrados.length) {
+    const tipo = productSubcats(filtrados[0]);
+    return filtrados.length > 3 ? [] : enOrden(PRODUCTS, p => p.sort).filter(p => !filtrados.includes(p) && productSubcats(p).some(s => tipo.includes(s))).slice(0, SUGERIDOS - filtrados.length);
+  }
+  const todos = enOrden(PRODUCTS, p => p.sort);
+  if (currentCat !== 'all') {
+    const otras = EBBuscar.buscar(todos, searchQuery, camposDeBusqueda).lista;
+    if (otras.length) return Object.assign(otras.slice(0, SUGERIDOS), { enOtras: true });
+  }
+  const cerca = EBBuscar.cercanos(todos, searchQuery, camposDeBusqueda, SUGERIDOS);
+  if (cerca.length) return cerca;
+  const vistos = new Set();  // no se entiende qué busca: un producto de cada tipo
+  return Object.assign(todos.filter(p => { const s = productSubcats(p)[0]; return s && p.img && !vistos.has(s) && vistos.add(s); }).slice(0, SUGERIDOS), { variados: true });
 }
-function limpiarBusqueda() {
-  document.getElementById('search-input').value = searchQuery = '';
-  filterByCat('all');
+function sugeridosHTML(filtrados) {
+  const lista = searchQuery ? sugeridos(filtrados) : [];
+  const cards = lista.map(p => productCardHTML(p).replace('class="product-card', 'class="product-card sugerido')).join('');
+  if (filtrados.length) return cards && `<h3 class="sugeridos-tit">También te puede servir</h3>${cards}`;
+  const wa = `https://wa.me/${WA}?text=${encodeURIComponent(`Hola EBTOOLS! Busqué "${searchQuery}" en la web y no lo encontré. ¿Lo tienen o lo pueden conseguir? Gracias!`)}`;
+  return `<div class="no-results">
+      <div><b>${lista.enOtras ? `En ${esc(getCatLabel(currentCat))} no hay "${esc(searchQuery)}"` : `Por ahora no tenemos "${esc(searchQuery)}"`}</b>
+      <p>${lista.enOtras ? 'Pero sí en otras categorías:' : lista.variados ? 'Mirá algunas de las cosas que sí tenemos:' : 'Esto es lo más parecido y te puede servir:'}</p></div>
+      ${lista.enOtras ? '' : `<a class="btn-card-wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_SVG} Preguntar si lo consiguen</a>`}</div>${cards}`;
 }
 
 function renderProducts() {
@@ -331,9 +345,10 @@ function renderProducts() {
   }
 
   if (toShow.length === 0) {
-    grid.innerHTML = searchQuery ? sinResultados() : '<div class="no-results">Todavía no hay productos en esta categoría.</div>';
+    grid.innerHTML = searchQuery ? sugeridosHTML(filtered) : '<div class="no-results">Todavía no hay productos en esta categoría.</div>';
+    markLoadedImages(grid);
   } else {
-    grid.innerHTML = toShow.map(p => productCardHTML(p)).join('');
+    grid.innerHTML = toShow.map(p => productCardHTML(p)).join('') + sugeridosHTML(filtered);
     // Cached images won't fire onload when injected via innerHTML — mark them now
     markLoadedImages(grid);
   }
