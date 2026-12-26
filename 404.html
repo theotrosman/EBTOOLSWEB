@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+  <script>/* un producto recién cargado todavía no tiene su página: se muestra desde la base */
+  (function () { var m = /^\/producto\/(\d+)\/?$/.exec(location.pathname), q = new URLSearchParams(location.search); if (!m) return; q.delete('id'); q.set('nuevo', m[1]); location.replace('/producto?' + q); })();</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
@@ -9,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=6">
+  <link rel="stylesheet" href="/css/chrome.css?v=7">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -127,7 +129,6 @@
   </a>
   <ul class="nav-menu" id="nav-menu">
     <li><a href="/#inicio">Inicio</a></li>
-    <li><a href="/#categorias">Categorías</a></li>
     <li><a href="/#productos">Productos</a></li>
     <li><a href="/#nosotros">Nosotros</a></li>
     <li><a href="/#contacto">Contacto</a></li>

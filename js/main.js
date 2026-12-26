@@ -162,13 +162,7 @@ function initMapa() {
   setInterval(paso, 1300);
 }
 
-/* ─── NÚMEROS: salen de lo que hay cargado ─── */
 const categoriasConProductos = () => CATEGORIES.filter(c => PRODUCTS.some(p => productHasCat(p, c.key)));
-function applyDynamicStats() {
-  const n = { products: PRODUCTS.length, categories: categoriasConProductos().length, subcategories: SUBCATEGORIES.length };
-  document.querySelectorAll('[data-stat]').forEach(el => { if (n[el.dataset.stat] != null) el.textContent = n[el.dataset.stat].toLocaleString('es-AR'); });
-}
-
 /** Ordena como se eligió en el panel: los que tienen lugar propio (valor > 0) primero; el resto, como en todo el catálogo. */
 function enOrden(list, valor) {
   const v = p => valor(p) || Infinity, s = p => p.sort || Infinity;
@@ -198,26 +192,6 @@ function renderPortada() {
     const n = PRODUCTS.filter(p => productHasCat(p, a.getAttribute('href').split('/').pop())).length;
     if (n) a.querySelector('.hero-cat-txt > span').textContent = `${n} producto${n === 1 ? '' : 's'}`;
   });
-}
-
-/* ─── CATEGORIES ─── */
-function renderCategories() {
-  const grid = document.getElementById('categories-grid');
-  if (!grid) return;
-  grid.innerHTML = categoriasConProductos().map(cat => {
-    const suyos = enOrden(PRODUCTS.filter(p => productHasCat(p, cat.key)), p => p.cat_order?.[cat.key]);
-    // las fotos de los primeros, de tres subcategorías distintas para que se vea la variedad
-    const vistas = new Set(), fotos = [];
-    suyos.forEach(p => {
-      const sub = (p.subcats || [])[0] || p.subcat || p.id;
-      if (fotos.length < 3 && p.img && optimizeImgUrl(p.img) !== p.img && !vistas.has(sub)) { vistas.add(sub); fotos.push(p); }
-    });
-    return `
-    <button type="button" class="cat-card" data-cat="${cat.key}" onclick="filterByCat('${cat.key}')">
-      <span class="cat-top"><span class="cat-icon">${cat.icon}</span><span><span class="cat-name">${esc(cat.label)}</span><span class="cat-count">${suyos.length} producto${suyos.length === 1 ? '' : 's'}</span></span></span>
-      <span class="cat-fotos">${fotos.map(p => `<img${cors(p.img)} src="${esc(optimizeImgUrl(p.img, 200, 80))}" alt="" loading="lazy" decoding="async" width="200" height="200" onerror="this.style.visibility='hidden'">`).join('')}</span>
-    </button>`;
-  }).join('');
 }
 
 /* ─── PRODUCTS ─── */
@@ -325,7 +299,7 @@ function productCardHTML(p) {
         ${WA_SVG} <span>Consultar<span class="solo-pc"> por WhatsApp</span></span>
       </a>
       ${window.EBConsulta ? `<button type="button" class="btn-card-add${EBConsulta.has(p.id) ? ' is-added' : ''}" data-consult-id="${Number(p.id)}"
-        onclick="event.stopPropagation();EBConsulta.toggle(${Number(p.id)})">${EBConsulta.label(EBConsulta.has(p.id))}</button>` : ''}
+        onclick="event.stopPropagation();EBConsulta.toggle(${Number(p.id)})">${EBConsulta.label(EBConsulta.has(p.id), true)}</button>` : ''}
     </div>
   </div>`;
 }
@@ -432,7 +406,6 @@ function filterByCat(cat) {
   if (window.EBTrack) window.EBTrack.filterCat(cat);
 
   document.querySelectorAll('.filter-pill').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
-  document.querySelectorAll('.cat-card').forEach(c => c.classList.toggle('active', c.dataset.cat === cat));
 
   buildSubcatPills();
   renderProducts();
@@ -545,7 +518,7 @@ function openModal(id) {
   document.getElementById('modal-name').textContent = p.name;
   document.getElementById('modal-desc').innerHTML   = descToHtml(p.desc || p.short);
   document.getElementById('modal-wa-btn').href      = waMsg(p.name, p.id);
-  document.getElementById('modal-page-btn').href    = `producto?id=${p.id}`;
+  document.getElementById('modal-page-btn').href    = `/producto/${p.id}`;
   const consultBtn = document.getElementById('modal-consult-btn');
   if (consultBtn && window.EBConsulta) {
     consultBtn.setAttribute('data-consult-id', p.id);
@@ -634,11 +607,9 @@ function dismissBanner() {
 // Todo lo que depende de los datos. Se puede llamar de nuevo si Supabase llega tarde.
 function renderAllDataDependent() {
   renderPortada();
-  renderCategories();
   buildFilterPills();
   buildSubcatPills();
   renderProducts();
-  applyDynamicStats();
 }
 
 /* Al llegar desde otra página a #productos, #nosotros, etc., lo de arriba todavía no está dibujado y el navegador se queda corto:

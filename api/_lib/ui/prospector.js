@@ -599,7 +599,7 @@ function cardHTML(l, open) {
         </div>
         <div>
           <div class="pr-mini-h">Productos que le mandaría</div>
-          <div class="pr-bcard-prods">${l.productos.map(p => `<a href="https://www.ebtools.com.ar/producto?id=${p.id}" target="_blank" rel="noopener" title="${esc(p.name)}"><img src="${esc(p.img)}" alt="" loading="lazy"><span>${esc(p.name)}</span></a>`).join('') || '<span class="pr-muted sm">Ninguno</span>'}</div>
+          <div class="pr-bcard-prods">${l.productos.map(p => `<a href="https://www.ebtools.com.ar/producto/${p.id}" target="_blank" rel="noopener" title="${esc(p.name)}"><img src="${esc(p.img)}" alt="" loading="lazy"><span>${esc(p.name)}</span></a>`).join('') || '<span class="pr-muted sm">Ninguno</span>'}</div>
         </div>
       </div>
       <div class="pr-mini-h">Notas</div>
@@ -1622,7 +1622,7 @@ function simReply() {
       const r = await api('sim_reply', { mensaje: $('#r-msg').value, name: $('#r-name').value });
       $('#r-out').innerHTML = `<div class="pr-card"><div class="pr-muted sm"><b>Quiere:</b> ${esc(r.intencion || '')} · <b>Siguiente paso:</b> ${esc(r.siguiente_paso || '')}</div>
         <textarea class="pr-in" rows="9" id="r-txt">${esc(r.respuesta || '')}</textarea>
-        <div class="pr-prod-list">${r.productos_info.map(p => `<div class="pr-prod"><img src="${esc(p.img)}" alt=""><div><b>${esc(p.name)}</b><div class="sm"><a href="https://www.ebtools.com.ar/producto?id=${p.id}" target="_blank" rel="noopener">ver en la web</a></div></div></div>`).join('')}</div>
+        <div class="pr-prod-list">${r.productos_info.map(p => `<div class="pr-prod"><img src="${esc(p.img)}" alt=""><div><b>${esc(p.name)}</b><div class="sm"><a href="https://www.ebtools.com.ar/producto/${p.id}" target="_blank" rel="noopener">ver en la web</a></div></div></div>`).join('')}</div>
         <div class="pr-row"><button class="pr-btn ghost sm" id="r-copy">Copiar respuesta</button></div></div>`;
       $('#r-copy').addEventListener('click', async () => { await navigator.clipboard.writeText($('#r-txt').value); toast('Copiado'); });
     } finally { b.disabled = false; b.textContent = 'Armar respuesta'; }

@@ -101,8 +101,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://orrvqtrjvzksvgstkjle.supabase.co" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/chrome.css?v=6">
-  <link rel="stylesheet" href="css/styles.css?v=27">
+  <link rel="stylesheet" href="css/chrome.css?v=7">
+  <link rel="stylesheet" href="css/styles.css?v=28">
 </head>
 <body class="has-navbar">
 
@@ -113,7 +113,6 @@
   </a>
   <ul class="nav-menu" id="nav-menu">
     <li><a href="#inicio">Inicio</a></li>
-    <li><a href="#categorias">Categorías</a></li>
     <li><a href="#productos">Productos</a></li>
     <li><a href="#nosotros">Nosotros</a></li>
     <li><a href="#contacto">Contacto</a></li>
@@ -168,7 +167,7 @@
       </div>
       <div class="hero-trust-item">
         <i></i>
-        MercadoLíder oficial
+        MercadoLíder, +10.000 ventas
       </div>
       <div class="hero-trust-item">
         <i></i>
@@ -200,48 +199,15 @@
     </a>
   </div>
   <!-- HERO_CATS:END -->
-    <a class="hero-all" href="#categorias">Ver todas las categorías →</a>
+    <a class="hero-all" href="#productos">Ver todas las categorías →</a>
   </div>
-</section>
-
-<!-- ===== STATS ===== -->
-<div class="stats-bar">
-  <div class="stat-item">
-    <div class="stat-num" >10.000+</div>
-    <div class="stat-label">Ventas en MercadoLibre</div>
-  </div>
-  <div class="stat-item">
-    <div class="stat-num" data-stat="products">184</div>
-    <div class="stat-label">Productos en catálogo</div>
-  </div>
-  <div class="stat-item">
-    <div class="stat-num" data-stat="categories">6</div>
-    <div class="stat-label">Categorías</div>
-  </div>
-  <div class="stat-item">
-    <div class="stat-num" data-stat="subcategories">43</div>
-    <div class="stat-label">Subcategorías</div>
-  </div>
-</div>
-
-<!-- ===== CATEGORIES ===== -->
-<section class="categories-section" id="categorias">
-  <div class="categories-header">
-    <div>
-      <div class="section-tag">Categorías</div>
-      <h2 class="section-title">¿Qué estás buscando?</h2>
-      <p class="section-sub">Tocá una categoría para ver todos sus productos.</p>
-    </div>
-    <a href="#productos" class="btn-outline" style="white-space:nowrap; align-self:flex-end">Ver catálogo →</a>
-  </div>
-  <div class="categories-grid" id="categories-grid"></div>
 </section>
 
 <!-- ===== PRODUCTS ===== -->
 <section class="products-section" id="productos">
-  <div class="products-header">
+  <div class="products-header" id="categorias">
     <div class="section-tag">Catálogo</div>
-    <h2 class="section-title">Nuestros productos</h2>
+    <h2 class="section-title">¿Qué estás buscando?</h2>
     <p class="products-count" id="products-result-count"></p>
     <div class="products-controls">
       <!-- Search -->
@@ -263,7 +229,7 @@
   </div>
 </section>
 
-<!-- ===== WHY EBTOOLS ===== -->
+<!-- ===== POR RUBRO ===== -->
 <section class="rubros-section" id="rubros">
   <div class="section-tag">Por rubro</div>
   <h2 class="section-title">¿A qué te dedicás?</h2>
@@ -294,50 +260,6 @@
   <!-- RUBROS:END -->
 </section>
 
-<section class="why-section">
-  <div class="why-header">
-    <div class="section-tag">Por qué elegirnos</div>
-    <h2 class="section-title">Un proveedor para equipar tu trabajo</h2>
-    <p class="section-sub">Importación propia, stock en Buenos Aires y atención técnica en cada compra.</p>
-  </div>
-
-  <div class="why-grid">
-
-    <div class="why-card">
-      <div class="why-card-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-      </div>
-      <div class="why-card-title">Importación directa</div>
-      <div class="why-card-text">Importamos y distribuimos maquinaria y herramientas para gastronomía, construcción, agro e industria.</div>
-    </div>
-
-    <div class="why-card">
-      <div class="why-card-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-      </div>
-      <div class="why-card-title">Tu pedido llega en 24–72 horas</div>
-      <div class="why-card-text">Tenemos stock en Buenos Aires. Despachamos el mismo día en pedidos antes de las 14h, a cualquier punto del país.</div>
-    </div>
-
-    <div class="why-card">
-      <div class="why-card-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-      </div>
-      <div class="why-card-title">Más de 10.000 ventas</div>
-      <div class="why-card-text">Somos MercadoLíder. Podés consultar nuestro historial de ventas y las opiniones de los compradores en MercadoLibre.</div>
-    </div>
-
-    <div class="why-card">
-      <div class="why-card-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      </div>
-      <div class="why-card-title">Asesoramiento antes y después</div>
-      <div class="why-card-text">Te orientamos por WhatsApp para elegir el equipo adecuado y te acompañamos con cualquier consulta posterior a la compra.</div>
-    </div>
-
-  </div>
-</section>
-
 <!-- ===== ABOUT ===== -->
 <section class="about-section" id="nosotros">
   <div class="about-left">
@@ -361,7 +283,7 @@
       <div class="about-list-item">
         <div>
           <div class="about-list-title">Envíos a todo el país</div>
-          <div class="about-list-text">Despacho rápido desde Buenos Aires. Entrega en 24–72h según zona, con seguimiento en tiempo real.</div>
+          <div class="about-list-text">Stock en Buenos Aires. Los pedidos antes de las 14 h salen el mismo día y llegan en 24 a 72 horas, según la zona.</div>
         </div>
       </div>
       <div class="about-list-item">
@@ -380,22 +302,6 @@
   </div>
 
   <div class="about-right">
-    <div class="about-stat">
-      <div class="about-stat-num" >10.000+</div>
-      <div class="about-stat-label">Ventas concretadas en MercadoLibre</div>
-    </div>
-    <div class="about-stat">
-      <div class="about-stat-num" data-stat="products">184</div>
-      <div class="about-stat-label">Productos únicos en catálogo activo</div>
-    </div>
-    <div class="about-stat">
-      <div class="about-stat-num" data-stat="subcategories">43</div>
-      <div class="about-stat-label">Subcategorías especializadas</div>
-    </div>
-    <div class="about-stat">
-      <div class="about-stat-num about-stat-text">MercadoLíder</div>
-      <div class="about-stat-label">Calificación oficial en Argentina</div>
-    </div>
     <!-- Mapa: límites oficiales del IGN (Georef Argentina, CC BY 4.0), simplificados. Las provincias se prenden de a una desde main.js -->
     <div class="mapa" id="mapa">
       <svg viewBox="-3 -3 295 626" role="img" aria-label="Mapa de Argentina: enviamos a todas las provincias">
@@ -521,7 +427,6 @@
     </div>
     <ul class="footer-links">
       <li><a href="#inicio">Inicio</a></li>
-      <li><a href="#categorias">Categorías</a></li>
       <li><a href="#productos">Productos</a></li>
       <li><a href="#nosotros">Nosotros</a></li>
       <li><a href="#contacto">Contacto</a></li>
@@ -601,10 +506,10 @@
 <script src="js/seguro.js?v=2"></script>
 <script src="js/catalogo.js?v=2"></script>
 <script src="js/supabase-data.js?v=21"></script>
-<script src="js/analytics.js?v=23"></script>
-<script src="js/consulta.js?v=1"></script>
-<script src="js/visor.js?v=1"></script>
-<script src="js/main.js?v=33"></script>
+<script src="js/analytics.js?v=24"></script>
+<script src="js/consulta.js?v=2"></script>
+<script src="js/visor.js?v=2"></script>
+<script src="js/main.js?v=34"></script>
 <script src="js/fotos.js?v=3" defer></script>
 <script src="js/fiestas.js?v=1" defer></script>
 </body>

@@ -60,8 +60,24 @@ class Dev(SimpleHTTPRequestHandler):
         if p.startswith("/api/_lib") or p.startswith("/.env") or p.startswith("/.local"):
             self.send_error(404)
             return
+        q = parse_qs(urlparse(self.path).query)
+        if p == "/producto" and q.get("id", [""])[0].isdigit():  # igual que la redirección de vercel.json
+            self.send_response(308)
+            self.send_header("Location", f"/producto/{q['id'][0]}?{urlparse(self.path).query}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if "." not in os.path.basename(p) and p != "/" and os.path.exists(os.path.join(ROOT, p.lstrip("/") + ".html")):
             self.path = p + ".html" + (("?" + urlparse(self.path).query) if urlparse(self.path).query else "")
+        if "." not in os.path.basename(p) and p != "/" and not self.path.split("?")[0].endswith(".html") and not os.path.isdir(os.path.join(ROOT, p.lstrip("/"))):
+            with open(os.path.join(ROOT, "404.html"), "rb") as f:
+                pagina = f.read()
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(pagina)))
+            self.end_headers()
+            self.wfile.write(pagina)
+            return
         return super().do_GET()
 
     def do_POST(self):

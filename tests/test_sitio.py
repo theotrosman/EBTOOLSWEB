@@ -7,6 +7,7 @@ import unittest
 from html.parser import HTMLParser
 
 from tests import RAIZ
+import ficha
 import nombres
 
 PRIVADAS = {"panel.html", "404.html"}
@@ -139,6 +140,17 @@ class Repo(unittest.TestCase):
             if re.search(r"for (?:all|insert|update|delete)\b", regla) and "analytics public insert" not in regla:
                 self.assertIn("is_admin()", regla)
             self.assertNotRegex(regla, r"on pr_|on %I.*pr_")
+
+
+class Ficha(unittest.TestCase):
+    def test_reparte_sin_perder(self):
+        intro, tabla, resto = ficha.ficha("Rallador Industrial\n\nRalla queso en segundos, sin esfuerzo.\nCARACTERÍSTICAS\n- Peso: 18 kg\nPotencia 550 W\n• Fácil de limpiar\nIncluye 2 discos:\nFino: 3 mm\nGrueso: 8 mm", "Rallador Industrial")
+        self.assertEqual(intro, "<p>Ralla queso en segundos, sin esfuerzo.</p>")
+        self.assertEqual(re.findall(r"row\">(.*?)</th><td>(.*?)</td>", tabla), [("Peso", "18 kg"), ("Potencia", "550 W")])
+        self.assertEqual(resto, "<h2>Características</h2><ul><li>Fácil de limpiar</li></ul><h2>Incluye 2 discos</h2><ul><li>Fino: 3 mm</li><li>Grueso: 8 mm</li></ul>")
+
+    def test_no_deja_pasar_codigo(self):
+        self.assertNotIn("<img", "".join(ficha.ficha("Hola.\nPeso: 1 <img src=x onerror=alert(1)>\nLargo: 2 <img>\n- <img src=x>")))
 
 
 class Nombres(unittest.TestCase):

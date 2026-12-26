@@ -53,14 +53,16 @@
   }
 
   // ---------- Botones "Agregar a mi consulta" ----------
-  function buttonLabel(inList) { return inList ? '✓ En tu consulta' : '+ Agregar a mi consulta'; }
+  function buttonLabel(inList, corto) { return corto ? (inList ? '✓ Agregado' : '+ Agregar') : inList ? '✓ En tu consulta' : '+ Agregar a mi consulta'; }
   function syncButtons() {
     document.querySelectorAll('[data-consult-id]').forEach(btn => {
       const on = has(btn.getAttribute('data-consult-id'));
       btn.classList.toggle('is-added', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       const label = btn.querySelector('.consult-label') || btn;
-      label.textContent = buttonLabel(on);
+      const corto = btn.classList.contains('btn-card-add');  // en las tarjetas, un solo renglón
+      label.textContent = buttonLabel(on, corto);
+      if (corto) btn.setAttribute('aria-label', buttonLabel(on).replace(/^\W+/, ''));
     });
   }
 

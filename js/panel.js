@@ -2448,7 +2448,6 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('beforeunload', e => { if (formCambio() || CAMBIOS[tabActiva()]?.hay()) { e.preventDefault(); e.returnValue = ''; } });
   ['input', 'change', 'click'].forEach(ev => $('modal').addEventListener(ev, () => setTimeout(pintarModal)));
   new MutationObserver(pintarModal).observe($('modal-form'), { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });  // fotos que terminan de subir
-  document.querySelectorAll('[data-lleva]').forEach(b => b.addEventListener('click', () => pestana(b.dataset.lleva).click()));
   $('order-context')?.addEventListener('change', e => { state.orderCtx = e.target.value; renderOrder(); });
   $('order-search')?.addEventListener('input', e => { state.ordersearch = e.target.value; renderOrder(); });
   initOrderDnD();

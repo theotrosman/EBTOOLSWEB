@@ -1,0 +1,55 @@
+/* EBTOOLS — página fija de cada producto (la genera scripts/prerender.py). */
+
+/* Galería: una tira que se pasa con el dedo; js/ficha.js suma flechas, contador y miniaturas */
+.marco{position:relative}
+.tira{display:flex;list-style:none;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:20px;background:#fff;box-shadow:var(--l)}
+.tira::-webkit-scrollbar{display:none}
+.tira:focus-visible{outline:3px solid #f7b27c;outline-offset:2px}
+.fotos .tira .ph{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always;border-radius:0;box-shadow:none;background:none}
+.fotos .tira .ph-video{padding:0;background:#16181c}
+.ph-video video,.yt,.fotos .ph-video .yt img,.yt iframe{width:100%;height:100%;border:0;object-fit:contain;display:block}
+.yt{position:relative;padding:0;background:#16181c;cursor:pointer}
+.yt svg{position:absolute;inset:0;margin:auto;box-sizing:content-box;padding:20px;border-radius:50%;background:rgba(22,24,28,.8);color:#fff}
+.cuenta{position:absolute;left:14px;bottom:14px;padding:4px 10px;border-radius:8px;background:rgba(22,24,28,.78);color:#fff;font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
+.marco:has(.ph-video.vista) .cuenta{bottom:auto;top:14px}
+.marco:has(.ph-video.vista) .visor-ampliar{display:none}
+.flecha{position:absolute;top:50%;translate:0 -50%;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;box-shadow:var(--l),0 4px 14px rgba(0,0,0,.1);color:var(--b);cursor:pointer;transition:background .15s}
+.flecha:hover{background:#f2f2f2}.flecha.ant{left:12px}.flecha.sig{right:12px}
+.fotos .mini{overflow-x:auto;scrollbar-width:none;padding:3px;margin:9px -3px 0}
+.mini::-webkit-scrollbar{display:none}.mini li{flex:none}
+.mini button[aria-current=true]{box-shadow:0 0 0 2px var(--o)}
+.mini-video{display:grid;place-items:center;color:var(--b)}
+
+/* Lo primero que se lee */
+.wrap>*{min-width:0}
+.info h1{margin-bottom:12px}
+.corta{color:#444;font-size:1.06rem;max-width:52ch;margin-bottom:20px}
+.cta .btn{flex:1 1 auto;border:0;white-space:nowrap;font-family:inherit;cursor:pointer}.cta .btn[hidden]{display:none}
+.cta .is-added{background:#fff3e8;color:#8a3f06;box-shadow:0 0 0 1.5px var(--o)}
+
+/* Datos técnicos y descripción */
+.ficha{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:44px;align-items:start}
+.ficha .ficha-datos{order:2;position:sticky;top:88px}
+.ficha-sola{grid-template-columns:minmax(0,760px)}
+.ficha-datos{background:#fff;box-shadow:var(--l);border-radius:20px;padding:22px 24px 12px}
+.ficha-datos h2{margin-bottom:8px}
+.datos{width:100%;border-collapse:collapse;font-size:1rem}
+.datos th,.datos td{text-align:left;vertical-align:top;padding:11px 0;border-top:1px solid #ececec;line-height:1.45;overflow-wrap:anywhere}
+.datos tr:first-child th,.datos tr:first-child td{border-top:0}
+.datos th{width:44%;padding-right:16px;font-weight:500;color:var(--g5)}.datos td{font-weight:700}
+.ficha-texto{color:#444;font-size:1.03rem;max-width:68ch}
+.ficha-texto p{margin-bottom:12px}
+.ficha-texto h2{margin:26px 0 10px;font-size:1.15rem;color:var(--b)}.ficha-texto>h2:first-child{margin-top:0}
+.ficha-texto ul{list-style:none;display:grid;gap:7px;margin-bottom:14px}
+.ficha-texto li{position:relative;padding-left:20px}.ficha-texto li b{color:var(--b)}
+.ficha-texto li::before{content:"";position:absolute;left:2px;top:.58em;width:7px;height:7px;background:#ff9728;rotate:43deg}
+
+@media(max-width:880px){
+  .ficha{grid-template-columns:minmax(0,1fr);gap:26px}.ficha .ficha-datos{order:0;position:static}
+}
+@media(max-width:760px){
+  .wrap{padding-bottom:30px}.flecha{display:none}.corta{font-size:1.02rem;margin-bottom:16px}
+  .cta .btn{flex-basis:100%}
+  .ficha-datos{padding:18px 18px 8px;border-radius:16px}.datos{font-size:.96rem}
+  .fotos .mini button{width:64px;height:64px}
+}

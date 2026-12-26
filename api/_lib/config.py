@@ -94,7 +94,7 @@ GUIA_PANEL = """PANEL DE EBTOOLS (lo de afuera de Prospección). El menú está 
 [subcategorias] Subcategorías: van adentro de una categoría. En Editar se eligen sus productos.
 [compra] Detalle de compra: arma un PDF con el logo para mandarle al cliente que compra. Se busca el producto y se toca, se pone cantidad y precio por unidad (los precios los escribe la persona, no salen del catálogo) y el total se calcula solo. Agregar otra cosa suma un envío o algo que no está en el catálogo. Después van los datos del cliente y, si hace falta, moneda, IVA, descuento, forma de pago y entrega. Al lado se ve cómo queda. Descargar PDF lo baja; en el celular, Compartir lo manda directo por WhatsApp. La fecha se pone sola con la del día; se puede cambiar a mano y con Poner la de hoy vuelve. También puede salir como Presupuesto. No es una factura fiscal: dice "Documento no válido como factura". Los últimos quedan guardados abajo, solo en ese dispositivo, y se pueden volver a abrir.
 [portada] Portada: los cuatro cuadros que se ven apenas se entra a la web. En cada uno se elige la categoría y, con Cambiar foto, qué producto pone la foto; con las flechas cambian de lugar. Hay que tocar Guardar cambios y se ve en el momento.
-[orden] Orden: en qué lugar sale cada producto, en todo el catálogo o adentro de una categoría (se elige arriba). Se toca el número de cada uno y se escribe en qué lugar va (es lo más rápido en el celular), o se arrastran o se usan las flechas. Una línea marca hasta dónde se ve al abrir, antes de Ver más. Los primeros de cada categoría también ponen las fotos de “¿Qué estás buscando?” en el inicio. Hay que tocar Guardar cambios.
+[orden] Orden: en qué lugar sale cada producto, en todo el catálogo o adentro de una categoría (se elige arriba). Se toca el número de cada uno y se escribe en qué lugar va (es lo más rápido en el celular), o se arrastran o se usan las flechas. Una línea marca hasta dónde se ve al abrir, antes de Ver más. Hay que tocar Guardar cambios.
 En Portada, Orden y Banner, la barra Guardar cambios aparece abajo recién cuando se cambió algo, con Descartar al lado. Si se sale sin guardar, el panel pregunta si guardar o descartar.
 [banner] Banner: el aviso de arriba de todo en la web. Se escribe el texto, se prende Mostrar banner en el sitio y se toca Guardar cambios. Al lado se ve cómo queda. Para sacarlo se apaga y se guarda.
 [estadisticas] Estadísticas de la web, en cuatro partes: Resumen (consultas por WhatsApp, personas, visitas), Productos (los más vistos, los que nadie abrió, qué buscan y qué no encuentran), Personas (de dónde llegan, a qué hora, de qué provincia) y Recorridos (el paso a paso de cada visita). Arriba se elige el período. Una persona puede entrar varias veces: cada vez es una visita.
@@ -275,7 +275,7 @@ DEFAULT_SETTINGS = {
     },
     "links": {
         "inicio": "{web}/?m={lead}&c={campania}",
-        "producto": "{web}/producto?id={id}&m={lead}&c={campania}",
+        "producto": "{web}/producto/{id}?m={lead}&c={campania}",
         "whatsapp": "{web}/?m={lead}&c={campania}&wa=1&wp={productos}&wt={texto}",
     },
     "busqueda": {

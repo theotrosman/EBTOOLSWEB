@@ -8,7 +8,7 @@
    configurado, el sitio sigue andando exactamente igual. Nunca tira errores
    hacia la UI.
 
-   Se carga en index.html y producto.html — NUNCA en panel.html (no queremos
+   Se carga en index.html, producto.html y las páginas de cada producto — NUNCA en panel.html (no queremos
    trackear al propio administrador). */
 
 (function () {
@@ -125,7 +125,7 @@
   let flushTimer = null;
 
   function pageName() {
-    const p = location.pathname.replace(/\/+$/, '') || '/';
+    const p = (location.pathname.replace(/\/+$/, '') || '/').replace(/^\/producto\/\d+$/, '/producto');  // todas las fichas cuentan como una misma página
     return p === '/' || /index/.test(p) ? 'inicio' : p.replace(/^\//, '').replace(/\.html$/, '');
   }
 
@@ -157,10 +157,10 @@
     const batch = queue;
     queue = [];
     const client = sb();
-    if (!client) return; // sin Supabase: se descarta silenciosamente
     // La base guarda o rechaza el pedido entero: la entrada desde un mail va aparte, para que nunca arrastre al resto de la visita.
     [batch.filter(r => r.type !== 'mail_click'), batch.filter(r => r.type === 'mail_click')].forEach(rows => {
       if (!rows.length) return;
+      if (!client) return enviar(rows);
       try {
         client.from('analytics_events').insert(rows).then(
           () => {}, () => {} // fire-and-forget: ignorar errores
@@ -173,6 +173,9 @@
   function flushBeacon(extraRows) {
     const rows = queue.concat(extraRows || []);
     queue = [];
+    enviar(rows);
+  }
+  function enviar(rows) {
     if (!rows.length) return;
     const cfg = window.EBTOOLS_CONFIG || {};
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return;
@@ -242,7 +245,7 @@
     if (window.__EB_PRODUCT_ID != null) return window.__EB_PRODUCT_ID;
     try {
       const q = new URLSearchParams(location.search);
-      const id = q.get('id');
+      const id = q.get('id') || (/^\/producto\/(\d+)/.exec(location.pathname) || [])[1];
       return id ? Number(id) : null;
     } catch (_) { return null; }
   }
@@ -367,7 +370,7 @@
       const lead = (q.get('m') || '').trim().slice(0, 80);
       if (!lead || q.get('wa') === '1') return;
       const campaign = (q.get('c') || '').trim().slice(0, 60);
-      const pid = /producto/.test(pageName()) ? (Number(q.get('id')) || null) : null;
+      const pid = /producto/.test(pageName()) ? currentProductId() : null;
       track('mail_click', { product_id: pid, meta: { lead: lead, campaign: campaign, landing: pageName(), device: DEV.device } });
       try { sessionStorage.setItem('eb_mail', lead); } catch (_) {}
       q.delete('m'); q.delete('c');

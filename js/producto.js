@@ -1,4 +1,8 @@
-/* ===== EBTOOLS — PRODUCT PAGE JS ===== */
+/* ===== EBTOOLS — PRODUCT PAGE JS =====
+   Cada producto tiene su página fija en /producto/N (scripts/prerender.py). Esta queda para los recién cargados, que todavía no la tienen:
+   404.html los trae acá como /producto?nuevo=N. Los links viejos con ?id=N van a la fija (vercel.json). */
+const esNuevo = () => new URLSearchParams(location.search).has('nuevo');
+function pedido() { const q = new URLSearchParams(location.search); return Number(q.get('nuevo') || q.get('id')); }
 
 /* ─── TEXT FORMATTING ─── */
 function descToHtml(text) {
@@ -65,9 +69,7 @@ function renderDestacados() {
 }
 
 function renderProduct() {
-  const params  = new URLSearchParams(window.location.search);
-  const id      = params.get('id');
-  const product = getProductById(id);
+  const product = getProductById(pedido());
 
   if (!product) {
     productoNoEncontrado();
@@ -407,7 +409,7 @@ function renderRelated(product) {
 
 function relatedCardHTML(p) {
   return `
-    <a href="producto?id=${Number(p.id)}" class="related-card">
+    <a href="/producto/${Number(p.id)}" class="related-card">
       <img${cors(p.img)} src="${esc(optimizeImgUrl(p.img, 480, 82))}" alt="${esc(p.name)}" loading="lazy" decoding="async">
       <div class="related-card-body">
         <div class="related-card-name">${esc(p.name)}</div>
@@ -418,9 +420,9 @@ function relatedCardHTML(p) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
-  const id = Number(new URLSearchParams(location.search).get('id'));
+  const id = pedido();
   const datos = await loadProductoFromSupabase(id).catch(() => null);
-  if (!datos && Number.isInteger(id) && id > 0) return void location.replace(`/producto/${id}`);  // la base no respondió: la página fija no depende de ella
+  if (!datos && !esNuevo() && Number.isInteger(id) && id > 0) return void location.replace(`/producto/${id}`);  // la base no respondió: la página fija no depende de ella
   if (datos?.producto) PRODUCTS = [datos.producto];
   const producto = renderProduct();
 

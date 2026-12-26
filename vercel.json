@@ -70,6 +70,7 @@
     }
   ],
   "redirects": [
+    { "source": "/producto", "has": [{ "type": "query", "key": "id", "value": "(?<pid>\\d+)" }], "destination": "/producto/:pid", "permanent": true },
     { "source": "/producto/152", "destination": "/producto/57", "permanent": true },
     { "source": "/producto/153", "destination": "/producto/58", "permanent": true },
     { "source": "/producto/156", "destination": "/producto/143", "permanent": true },

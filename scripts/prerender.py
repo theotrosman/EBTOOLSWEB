@@ -33,6 +33,7 @@ import urllib.parse
 import urllib.request
 from datetime import date
 
+from ficha import ficha
 from nombres import lindo, slug, tildes
 from textos_guias import GUIAS, RUBROS
 from textos_tipos import EXTRA, TIPOS
@@ -172,9 +173,9 @@ TAMANOS = {"g": (900, ""), "c": (400, "-chica")}
 
 
 def fuentes(p):
-    """La foto principal y hasta dos más, sin repetir."""
-    vistas = [p.get("img")] + list(p.get("images") or [])
-    return [u for u in dict.fromkeys(vistas) if u and render_img(u, 1) != u][:3]
+    """La foto principal y las demás, sin repetir. (Hay fotos cargadas entre los videos.)"""
+    vistas = [p.get("img")] + list(p.get("images") or []) + [u for u in p.get("videos") or [] if re.search(r"\.(?:png|jpe?g|webp)(?:\?|$)", str(u), re.I)]
+    return [u for u in dict.fromkeys(vistas) if u and render_img(u, 1) != u][:12]
 
 
 def bajar_fotos(prods):
@@ -308,10 +309,12 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 """
 
 
+PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=24", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=1"))
 CHIP_EXTRA = ' class="extra"'
 
 
-def head(title, desc, url, image, og_type, ld_obj):
+def head(title, desc, url, image, og_type, ld_obj, extra=""):
     return f"""<!DOCTYPE html>
 <html lang="es-AR">
 <head>
@@ -337,8 +340,8 @@ def head(title, desc, url, image, og_type, ld_obj):
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=6">
-  <style>{CSS}</style>
+  <link rel="stylesheet" href="/css/chrome.css?v=7">
+  <style>{CSS}</style>{extra}
   <script type="application/ld+json">{ld(ld_obj)}</script>
 </head>
 <body class="has-navbar">
@@ -348,7 +351,6 @@ def head(title, desc, url, image, og_type, ld_obj):
   </a>
   <ul class="nav-menu" id="nav-menu">
     <li><a href="/#inicio">Inicio</a></li>
-    <li><a href="/#categorias">Categorías</a></li>
     <li><a href="/#productos">Productos</a></li>
     <li><a href="/#nosotros">Nosotros</a></li>
     <li><a href="/#contacto">Contacto</a></li>
@@ -535,18 +537,12 @@ def main():
         title = f"{name}{cola} | EBTOOLS" if len(name + cola) <= 58 else cut(name, 68 - len(cola)) + cola
         kind = tipo["nombre"] if tipo else psubs[0]["label"] if psubs else (primary["label"] if primary else "Herramientas")
 
-        # relacionados: misma subcategoría, después misma categoría
-        rel = []
-        for q in prods:
-            if q["id"] == pid:
-                continue
-            if set(q.get("subcats") or []) & set(p.get("subcats") or []):
-                rel.append(q)
-        for q in prods:
-            if len(rel) >= 8:
-                break
-            if q["id"] != pid and q not in rel and set(q.get("cats") or []) & set(p.get("cats") or []):
-                rel.append(q)
+        # relacionados: los del mismo tipo; si son pocos, se suman de la categoría y el título lo dice
+        tipos_p, cats_p = set(p.get("subcats") or []), set(p.get("cats") or [])
+        rel = [q for q in prods if q["id"] != pid and tipos_p & set(q.get("subcats") or [])]
+        mismo_tipo = len(rel) >= 3
+        if not mismo_tipo:
+            rel += [q for q in prods if q["id"] != pid and q not in rel and cats_p & set(q.get("cats") or [])]
         rel = rel[:8]
 
         pasos = [(cat_map[tipo["cat"]]["label"], f"/categoria/{tipo['cat']}"), (tipo["nombre"], tipo["url"])] if tipo else (
@@ -569,34 +565,51 @@ def main():
         cat_html = " &middot; ".join(f'<a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>' for c in pcats) or "Productos"
         if tipo:
             cat_html = f'<a href="{tipo["url"]}">{e(tipo["nombre"])}</a>'
-        desc_html = e(descr).replace("\r", "").replace("\n", "<br>")
         avail = p.get("availability") or "available"
         avail_txt = {"available": "Disponible (consultá stock por WhatsApp)",
                      "on_request": "Bajo pedido", "out_of_stock": "Sin stock por el momento (consultá reingreso)"}.get(avail, "Consultá disponibilidad")
         msg = f"Hola EBTOOLS! Me interesa el producto: *{name}*. ¿Me podrían dar información y precio? Gracias!\n{BASE}/producto/{pid}"
         guia = guias.get((tipo or {}).get("txt", {}).get("guia"))
         guia_html = f'<div style="margin-top:22px">{tarjeta_guia(guia)}</div>' if guia else ""
-        mini = "".join(f'<li><button type="button" aria-label="Foto {n + 1}" onclick="document.getElementById(\'foto\').src=this.firstChild.src"><img src="{e(u)}" alt="{e(name)}, foto {n + 1}" data-grande="{e(grandes_p[n])}" loading="lazy" decoding="async" width="64" height="64"></button></li>'
-                       for n, u in enumerate(fotos_p)) if len(fotos_p) > 1 else ""
+        intro, tabla, resto = ficha(descr, name)
+        tabla = f'<div class="ficha-datos"><h2>Datos técnicos</h2>{tabla}</div>' if tabla else ""
+        texto = f'<div class="ficha-texto">{intro}{resto}</div>' if intro or resto else ""
+        detalle = f'  <section class="section ficha{"" if tabla and texto else " ficha-sola"}">\n    {tabla}\n    {texto}\n  </section>\n' if tabla or texto else ""
+
+        # galería: fotos y después videos. Se pasa con el dedo sin JavaScript; js/ficha.js le suma flechas, miniaturas y pantalla completa
+        videos = [u for u in p.get("videos") or [] if re.search(r"\.(?:mp4|webm|mov)(?:\?|$)", str(u), re.I)]
+        yts = [m[1] for u in p.get("videos") or [] if (m := re.search(r"(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([\w-]{11})", str(u)))]
+        tira = "".join(f'<li class="ph"><img src="{e(u)}" data-grande="{e(grandes_p[n])}" alt="{e(name)}{f", foto {n + 1}" if n else ""}" {"fetchpriority=" + chr(34) + "high" + chr(34) if n == 0 else "loading=" + chr(34) + "lazy" + chr(34)} decoding="async" width="600" height="540"></li>' for n, u in enumerate(fotos_p))
+        tira += "".join(f'<li class="ph ph-video"><video src="{e(u)}#t=0.1" preload="none" controls playsinline aria-label="Video de {e(name)}"></video></li>' for u in videos)
+        tira += "".join(f'<li class="ph ph-video"><button type="button" class="yt" data-yt="{y}" aria-label="Ver el video de {e(name)}"><img src="https://i.ytimg.com/vi/{y}/hqdefault.jpg" alt="" loading="lazy" decoding="async" width="480" height="360">{PLAY}</button></li>' for y in yts)
+        total = len(fotos_p) + len(videos) + len(yts)
+        mini = "".join(f'<li><button type="button" aria-label="Foto {n + 1}"><img src="{e(u)}" alt="" loading="lazy" decoding="async" width="64" height="64"></button></li>' for n, u in enumerate(fotos_p))
+        mini += "".join(f'<li><button type="button" class="mini-video" aria-label="Video{f" {n + 1}" if n else ""}">{PLAY}</button></li>' for n in range(len(videos) + len(yts)))
 
         related_html = ""
         if rel:
+            titulo_rel = (f'Más {e(kind[0].lower() + kind[1:])}<a class="todos" href="{tipo["url"]}">Ver todos</a>' if tipo else f"Otros productos de {e(kind)}") if mismo_tipo else (
+                f'Otros productos de {e(primary["label"])}<a class="todos" href="/categoria/{e(primary["key"])}">Ver todos</a>' if primary else "Otros productos")
             related_html = f"""  <section class="section">
-    <h2>{f'Más {e(kind[0].lower() + kind[1:])}<a class="todos" href="{tipo["url"]}">Ver todos</a>' if tipo else f'Otros productos de {e(kind)}'}</h2>
+    <h2>{titulo_rel}</h2>
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, img, "product", ld_obj) + crumb_html + f"""  <main class="wrap">
+        page = head(title, meta, url, img, "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=1">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
     <div class="fotos">
-      <div class="ph"><img id="foto" src="{e(fotos_p[0])}" data-grande="{e(grandes_p[0])}" alt="{e(name)}" loading="eager" fetchpriority="high" width="600" height="540"></div>
-      {f'<ul class="mini">{mini}</ul>' if mini else ''}
+      <div class="marco">
+        <ul class="tira" id="tira" tabindex="0" aria-label="Fotos y videos">{tira}</ul>
+        {f'<span class="cuenta" aria-hidden="true">1 / {total}</span>' if total > 1 else ''}
+      </div>
+      {f'<ul class="mini">{mini}</ul>' if total > 1 else ''}
     </div>
     <div class="info">
       <div class="cat">{cat_html}</div>
       <h1>{e(name)}</h1>
+      {f'<p class="corta">{e(short)}</p>' if short else ''}
       <div class="cta">
         <a class="btn btn-wa" href="{e(wa_link(msg))}" target="_blank" rel="noopener">Consultar por WhatsApp</a>
-        <a class="btn btn-ghost" href="/producto?id={pid}">{"Ver fotos y videos" if p.get("videos") else "Ver ficha completa"}</a>
+        <button type="button" class="btn btn-ghost" data-consult-id="{pid}" hidden>+ Agregar a mi consulta</button>
       </div>
       <a class="opiniones" href="{ML}" target="_blank" rel="noopener">
         <span class="opiniones-ml"><img src="/assets/mercadolibre.png" alt="" width="134" height="34" loading="lazy" decoding="async"></span>
@@ -610,11 +623,10 @@ def main():
         <li>Envíos a toda Argentina &middot; venta a particulares y comercios</li>
         <li>Precio y stock por WhatsApp {WA_PRETTY}</li>
       </ul>
-      <p class="desc">{desc_html}</p>
       {guia_html}
     </div>
   </main>
-{related_html}""" + foot(cats, '\n<script src="/js/visor.js?v=1" defer></script>')
+{detalle}{related_html}""" + foot(cats, FICHA_JS)
         write(f"producto/{pid}.html", page)
 
     # borra páginas de productos que ya no están activos
@@ -968,9 +980,6 @@ def main():
     hero_block = ("<!-- HERO_CATS:START (generado por scripts/prerender.py) -->\n"
                   '  <div class="hero-cats">\n' + "".join(tiles) + "  </div>\n  <!-- HERO_CATS:END -->")
     new_idx = re.sub(r"<!-- HERO_CATS:START.*?<!-- HERO_CATS:END -->", hero_block, new_idx, flags=re.S)
-    # los números de la home vienen escritos, así se ven aunque la base tarde
-    for k, n in (("products", len(prods)), ("categories", len(cats)), ("subcategories", len(subs))):
-        new_idx = re.sub(r'(data-stat="%s">)[^<]*' % k, r"\g<1>%d" % n, new_idx)
     if new_idx != idx:
         with open(idx_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(new_idx)

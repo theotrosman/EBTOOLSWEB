@@ -218,18 +218,4 @@
   }
 
   window.EBVisor = { abrir: abrir, boton: boton };
-
-  /* ---------- páginas de producto fijas ---------- */
-  var principal = document.getElementById('foto');
-  if (principal) {
-    var botones = [].slice.call(document.querySelectorAll('.mini button'));
-    var fotos = (botones.length ? botones.map(function (b) { return b.firstChild; }) : [principal]).map(function (im) { return { src: im.dataset.grande || im.getAttribute('src'), chica: im.getAttribute('src'), mini: im.getAttribute('src') }; });
-    boton(principal.parentNode, function () {
-      abrir({
-        fotos: fotos, nombre: principal.alt, origen: function () { return principal.parentNode; },
-        indice: Math.max(0, fotos.findIndex(function (f) { return f.chica === principal.getAttribute('src') || new URL(f.chica, location).href === principal.src; })),
-        alCambiar: function (n) { principal.src = fotos[n].chica; }
-      });
-    });
-  }
 })();

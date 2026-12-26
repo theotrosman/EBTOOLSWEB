@@ -10,7 +10,7 @@ import sys
 import time
 import unittest
 import urllib.request
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from tests import RAIZ
 
@@ -22,7 +22,7 @@ except ImportError:
         raise
     raise unittest.SkipTest("falta Playwright (ver tests/requisitos.txt)")
 
-PUERTO = "8791"
+PUERTO = os.environ.get("PUERTO_PRUEBAS", "8791")
 WEB = f"http://localhost:{PUERTO}"
 FOTO = "https://orrvqtrjvzksvgstkjle.supabase.co/storage/v1/object/public/product-images/products/prueba.jpg"
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>'
@@ -129,44 +129,45 @@ class Navegador(unittest.TestCase):
 
     def test_relacionados_del_mismo_tipo(self):
         base = {**BUENO, "products": [producto(7), producto(8, name="Delantal", subcats=[]), producto(9, name="Otra picadora"), producto(10, name="Pala", cats=["agro"], subcats=[])]}
-        p = self.abrir("/producto?id=7", base, espera=".related-card")
+        p = self.abrir("/producto?nuevo=7", base, espera=".related-card")
         expect(p.locator("#related-grid .related-card-name")).to_have_text(["Otra picadora", "Delantal"])
 
     def test_ficha(self):
-        p = self.abrir("/producto?id=7", espera="#product-name:has-text('Picadora')")
+        p = self.abrir("/producto?nuevo=7", espera="#product-name:has-text('Picadora')")
         self.assertIn("Picadora N° 22", p.title())
         self.assertEqual(p.locator("#product-desc br").count(), 1)
         self.sin_fallas()
 
     def test_ficha_pide_solo_lo_suyo(self):
         base = {**BUENO, "products": BUENO["products"] + [producto(9, name="Picadora N° 32"), producto(10, name="Destacado", featured=True)]}
-        p = self.abrir("/producto?id=7", base, espera="#product-name:has-text('Picadora')")
+        p = self.abrir("/producto?nuevo=7", base, espera="#product-name:has-text('Picadora')")
         expect(p.locator("#related-grid .related-card-name")).to_have_text(["Picadora N° 32", "Destacado"])
         enteros = [q for t, q in self.pedidos if t == "products" and q["select"] == ["*"]]
         self.assertEqual([q["id"] for q in enteros], [["eq.7"]], "la ficha no tiene que bajar el catálogo entero")
-        p = self.abrir("/producto?id=99999", base, espera="#sin-producto:visible")
+        p = self.abrir("/producto?nuevo=99999", base, espera="#sin-producto:visible")
         expect(p.locator("#related-grid .related-card-name")).to_have_text(["Destacado"])
 
     def test_fotos_en_pantalla_completa(self):
         """En la ficha, la vista rápida y la página fija; con mouse, teclado y sin romper la accesibilidad."""
         fotos = [FOTO.replace("prueba", f"prueba{n}") for n in (2, 3)]
         base = {**BUENO, "products": [producto(7, name="Picadora N° 22", images=fotos, videos=["https://youtu.be/aaaaaaaaaaa"])]}
-        for ruta, espera, ancho in (("/producto?id=7", "#product-name:has-text('Picadora')", 1280), ("/producto?id=7", "#product-name:has-text('Picadora')", 390), ("/producto/82", None, 390), ("/", ".product-card", 1280)):
+        for ruta, espera, ancho in (("/producto?nuevo=7", "#product-name:has-text('Picadora')", 1280), ("/producto?nuevo=7", "#product-name:has-text('Picadora')", 390), ("/producto/82", None, 390), ("/", ".product-card", 1280)):
             with self.subTest(ruta, ancho=ancho):
                 p = self.abrir(ruta, base, ancho=ancho, espera=espera)
                 if ruta == "/":
                     expect(p.locator(".product-card")).to_have_count(1)
                     p.click(".product-card .product-name")
+                total = p.locator(".tira > li:not(.ph-video)").count() or 3  # la página fija es de un producto de verdad
                 p.click(".visor-ampliar:visible")
                 visor, cuenta = p.locator("dialog.visor"), p.locator(".visor-cuenta")
                 expect(visor).to_be_visible()
-                expect(cuenta).to_have_text("1 de 3")  # el video no entra
+                expect(cuenta).to_have_text(f"1 de {total}")  # el video no entra
                 p.keyboard.press("ArrowRight")
-                expect(cuenta).to_have_text("2 de 3")
+                expect(cuenta).to_have_text(f"2 de {total}")
                 p.click(".visor-lupa")
                 expect(p.locator(".visor-lupa")).to_have_attribute("aria-label", "Alejar")
                 p.click(".visor-minis button:nth-child(3)")
-                expect(cuenta).to_have_text("3 de 3")
+                expect(cuenta).to_have_text(f"3 de {total}")
                 expect(p.locator(".visor-lupa")).to_have_attribute("aria-label", "Acercar")
                 self.assertLessEqual(p.evaluate("document.querySelector('.visor').scrollWidth - innerWidth"), 0)
                 r = Axe().run(p, context=".visor", options={"preload": False, "runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response
@@ -180,15 +181,38 @@ class Navegador(unittest.TestCase):
                 self.sin_fallas()
 
     def test_producto_que_no_existe(self):
-        p = self.abrir("/producto?id=99999", espera="#sin-producto:visible")
+        p = self.abrir("/producto?nuevo=99999", espera="#sin-producto:visible")
         self.assertIn("noindex", p.get_attribute("meta[name=robots]", "content"))
 
+        p = self.abrir("/producto/99999", espera="#sin-producto:visible")  # sin página fija: 404.html lo busca en la base
+        self.assertTrue(p.url.endswith("/producto?nuevo=99999"), p.url)
+
+    def test_pagina_fija_de_producto(self):
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/producto?id=5&m=abc&c=nov", ancho=ancho, espera="#ficha .visor-ampliar")
+                self.assertTrue(p.url.split("?")[0].endswith("/producto/5"), p.url)
+                self.assertNotIn("id=", p.url)
+                self.assertGreater(p.locator(".datos tr").count(), 3)
+                total = p.locator(".tira > li").count()
+                expect(p.locator(".cuenta")).to_have_text(f"1 / {total}")
+                p.click(".mini li:nth-child(2) button")
+                expect(p.locator(".cuenta")).to_have_text(f"2 / {total}")
+                if ancho > 760:
+                    p.click(".flecha.sig")
+                    expect(p.locator(".cuenta")).to_have_text(f"3 / {total}")
+                p.click(".cta [data-consult-id]")
+                expect(p.locator(".consult-bar")).to_have_class(re.compile("visible"))
+                self.assertIn("/producto/5", unquote(p.get_attribute(".wa-float", "href")))
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_datos_maliciosos_no_se_ejecutan(self):
-        for ruta, espera in (("/", ".product-card"), ("/producto?id=7", "#product-name:not(:empty)")):
+        for ruta, espera in (("/", ".product-card"), ("/producto?nuevo=7", "#product-name:not(:empty)")):
             with self.subTest(ruta):
                 p = self.abrir(ruta, TRAMPA, espera=espera)
                 p.wait_for_timeout(700)
-                p.evaluate("document.querySelectorAll('.cat-card path, .filter-pill path').forEach(x => x.dispatchEvent(new MouseEvent('click', {bubbles: true})))")
+                p.evaluate("document.querySelectorAll('.filter-pill path').forEach(x => x.dispatchEvent(new MouseEvent('click', {bubbles: true})))")
                 self.assertIsNone(p.evaluate("window.__x ?? null"))
 
     def test_si_la_base_no_responde(self):
@@ -212,7 +236,7 @@ class Navegador(unittest.TestCase):
 
     def test_nada_se_sale_de_la_pantalla(self):
         for ancho in (360, 768, 1280):
-            for ruta in ("/", "/producto?id=7", "/producto/7", "/categoria/gastronomia", "/guias", "/equipamiento", "/preguntas-frecuentes", "/terminos", "/privacidad", "/arrepentimiento"):
+            for ruta in ("/", "/producto?nuevo=7", "/producto/7", "/categoria/gastronomia", "/guias", "/equipamiento", "/preguntas-frecuentes", "/terminos", "/privacidad", "/arrepentimiento"):
                 with self.subTest(ruta, ancho=ancho):
                     p = self.abrir(ruta, ancho=ancho)
                     p.wait_for_load_state("load")
@@ -221,7 +245,7 @@ class Navegador(unittest.TestCase):
     def test_accesibilidad(self):
         """Contraste, etiquetas, orden de títulos y teclado, con las reglas de axe (WCAG 2 AA)."""
         for ancho in (390, 1280):
-            for ruta, espera in (("/", ".product-card"), ("/producto?id=7", "#product-name:not(:empty)"), ("/producto/7", None), ("/categoria/gastronomia", None), ("/guias", None), ("/equipamiento", None),
+            for ruta, espera in (("/", ".product-card"), ("/producto?nuevo=7", "#product-name:not(:empty)"), ("/producto/7", None), ("/categoria/gastronomia", None), ("/guias", None), ("/equipamiento", None),
                                  ("/preguntas-frecuentes", None), ("/terminos", None), ("/privacidad", None), ("/arrepentimiento", None), ("/404", None), ("/panel", None)):
                 with self.subTest(ruta, ancho=ancho):
                     p = self.abrir(ruta, ancho=ancho, espera=espera)
