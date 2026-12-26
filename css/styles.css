@@ -1214,6 +1214,14 @@ a:focus-visible, button:focus-visible, .product-card:focus-visible { outline: 3p
 .btn-card-add.is-added, .modal-btn-consult.is-added, .btn-consult-product.is-added { background: #fff3e8; color: #8a3f06; box-shadow: 0 0 0 1.5px var(--orange); }
 #load-more-btn { min-height: 54px; padding: 0 36px; border: 0; font-size: 1rem; }
 .no-results { font-size: 1rem; background: #fff; border-radius: 16px; box-shadow: var(--borde); }
+#buscar { scroll-margin-top: 84px; }
+.search-input::-webkit-search-cancel-button { width: 20px; height: 20px; cursor: pointer; }
+@media (max-width: 640px) { .products-section.buscando .filter-pills { display: none; } }  /* escribiendo en el celular, los resultados quedan a la vista */
+.no-results b { display: block; font-size: 1.2rem; letter-spacing: -.02em; color: var(--black); overflow-wrap: anywhere; }
+.no-results p { max-width: 46ch; margin: 8px auto 0; line-height: 1.55; }
+.no-results-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.no-results-btns .btn-card-wa { width: auto; padding: 0 20px; min-height: 48px; }
+@media (max-width: 640px) { .no-results { padding: 36px 20px; } .no-results-btns > * { flex: 1 1 100%; justify-content: center; } }
 
 /* por qué elegirnos */
 

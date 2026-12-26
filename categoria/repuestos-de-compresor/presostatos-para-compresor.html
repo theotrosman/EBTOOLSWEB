@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=7">
+  <link rel="stylesheet" href="/css/chrome.css?v=8">
   <style>
 :root{--o:#F47B20;--ot:#b4510a;--b:#16181c;--g5:#5f5f5f;--l:0 0 0 1px rgba(0,0,0,.08)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -94,6 +94,8 @@ footer{background:#16181c;padding:36px 5%;color:#c9c9cc;font-size:.92rem;display
 footer a{color:#c9c9cc}
 footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
 footer nav a{text-decoration:none}footer a:hover{color:#fff}
+.ver-tipo{margin-top:16px}.corta-tipo li:nth-child(n+5){display:none}
+@media(min-width:761px) and (max-width:986px){.corta-tipo li:nth-child(5),.corta-tipo li:nth-child(6){display:list-item}}
 @media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.tipos{padding:14px}.tipos .chips{gap:6px}.tipos .chips a{padding:4px 11px;font-size:.84rem;line-height:1.25}.chips .mas button{min-height:38px;padding:0 6px;border:0;background:none;color:var(--ot);font:700 .84rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph,.fotos{position:static}.doc{padding-top:12px}.tabla th,.tabla td{padding:10px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
 </style>
   <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "CollectionPage", "@id": "https://www.ebtools.com.ar/categoria/repuestos-de-compresor/presostatos-para-compresor#page", "url": "https://www.ebtools.com.ar/categoria/repuestos-de-compresor/presostatos-para-compresor", "name": "Presostatos para compresor 220 V y 380 V | EBTOOLS", "description": "Presostatos automáticos para compresor de aire: 220 V de 1 y 4 vías y 380 V trifásico. Hasta 175 PSI. Envíos a todo el país.", "inLanguage": "es-AR", "isPartOf": {"@id": "https://www.ebtools.com.ar/#website"}, "about": "Presostatos para compresor", "provider": {"@id": "https://www.ebtools.com.ar/#organization"}, "mainEntity": {"@type": "ItemList", "numberOfItems": 3, "itemListElement": [{"@type": "ListItem", "position": 1, "url": "https://www.ebtools.com.ar/producto/41", "name": "Presostato Automático 380 Volts Trifásico EBTOOLS - 3 a 10 HP"}, {"@type": "ListItem", "position": 2, "url": "https://www.ebtools.com.ar/producto/46", "name": "Presostato Automático EBTOOLS 4 Vías - 220 Volts"}, {"@type": "ListItem", "position": 3, "url": "https://www.ebtools.com.ar/producto/105", "name": "Presostato Automático EBTOOLS 1 Vía - 220 Volts"}]}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://www.ebtools.com.ar/"}, {"@type": "ListItem", "position": 2, "name": "Repuestos de Compresor", "item": "https://www.ebtools.com.ar/categoria/repuestos-de-compresor"}, {"@type": "ListItem", "position": 3, "name": "Presostatos", "item": "https://www.ebtools.com.ar/categoria/repuestos-de-compresor/presostatos-para-compresor"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "¿Qué diferencia hay entre 1 vía y 4 vías?", "acceptedAnswer": {"@type": "Answer", "text": "El de 1 vía tiene una sola conexión, la del tanque. El de 4 vías suma salidas para manómetro, salida de aire y válvula de seguridad en el mismo cuerpo."}}, {"@type": "Question", "name": "¿Sirve para cualquier marca?", "acceptedAnswer": {"@type": "Answer", "text": "Sí, son universales. Hay que respetar la tensión, la potencia del motor y la cantidad de vías."}}, {"@type": "Question", "name": "Mi compresor pierde aire por el presostato, ¿lo tengo que cambiar?", "acceptedAnswer": {"@type": "Answer", "text": "No siempre. Si pierde con el motor parado, muchas veces la falla está en la válvula antirretorno."}}]}]}</script>
@@ -115,6 +117,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
       </a>
     </li>
   </ul>
+  <a class="nav-buscar" href="/#buscar" aria-label="Buscar productos"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a>
   <button class="nav-toggle" id="nav-toggle" aria-label="Menú" aria-controls="nav-menu" aria-expanded="false">
     <span></span><span></span><span></span>
   </button>

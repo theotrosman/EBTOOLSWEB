@@ -117,6 +117,9 @@ body.has-navbar > footer { padding-bottom: 104px; }
 .btn-wa-nav:hover { background: #14673a !important; }
 .nav-toggle { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
 .nav-toggle span { height: 2px; }
+.nav-buscar { order: 1; display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; margin-left: auto; border-radius: 10px; color: var(--black); transition: background .15s; }
+.nav-buscar:hover { background: var(--gray-100); }
+.nav-menu, .nav-toggle { order: 2; }
 .wa-float { height: 56px; padding: 0 22px; border-radius: 16px; font-size: 1rem; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 .wa-float svg { width: 25px; height: 25px; }
 @media (hover: hover) and (pointer: fine) { .wa-float:hover { background: #14673a; box-shadow: 0 10px 28px rgba(0,0,0,.22); } }

@@ -69,35 +69,6 @@ function markLoadedImages(container) {
   });
 }
 
-/* ─── FUZZY SEARCH HELPERS ─── */
-/* Strips accent marks and lowercases — lets "neumatica" match "neumática". */
-function normalize(str) {
-  return String(str || '').toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
-/* Bigram similarity: measures how many consecutive 2-char pairs from `query`
-   appear in `text`. Returns 0–1. Handles common typos like "tigera"→"tijera"
-   because they share most bigrams (ti, er, ra) despite one transposition. */
-function bigramScore(text, query) {
-  if (text.includes(query)) return 1; // exact substring: perfect
-  if (query.length < 2) return 0;
-  const bigrams = s => { const b = new Set(); for (let i = 0; i < s.length - 1; i++) b.add(s.slice(i, i + 2)); return b; };
-  const tb = bigrams(text), qb = bigrams(query);
-  if (!qb.size) return 0;
-  let hits = 0; qb.forEach(g => { if (tb.has(g)) hits++; });
-  return hits / qb.size;
-}
-
-function productMatchesFuzzy(p, q) {
-  const THRESHOLD = 0.5; // at least half the bigrams must match
-  const nq = normalize(q);
-  return [
-    normalize(p.name), normalize(p.short), normalize(p.desc),
-    ...productCatLabels(p).map(l => normalize(l)),
-  ].some(f => bigramScore(f, nq) >= THRESHOLD);
-}
-
 /* ─── AVAILABILITY ─── */
 const AVAIL = {
   available:    { label: 'Disponible',  color: '#22c55e' },
@@ -217,34 +188,17 @@ function contextOrderVal(p) {
   return p.sort || 0;
 }
 
+const camposDeBusqueda = p => ({ nombre: p.name, tipos: [...productSubcats(p).map(getSubcatLabel), ...productCatLabels(p)].join(' '), corta: p.short, larga: p.desc });
 function getFiltered() {
   let list = currentCat === 'all' ? PRODUCTS : PRODUCTS.filter(p => productHasCat(p, currentCat));
   if (currentCat !== 'all' && currentSubcat !== 'all') {
     list = list.filter(p => productHasSubcat(p, currentSubcat));
   }
-  if (searchQuery) {
-    const nq = normalize(searchQuery);
-    // Accent-insensitive exact substring match
-    let exact = list.filter(p =>
-      normalize(p.name).includes(nq) ||
-      normalize(p.short).includes(nq) ||
-      normalize(p.desc).includes(nq) ||
-      productCatLabels(p).map(l => normalize(l)).join(' ').includes(nq)
-    );
-    if (exact.length > 0) {
-      _fuzzyActive = false;
-      list = exact;
-    } else if (nq.length >= 3) {
-      // Fuzzy fallback: bigram similarity handles typos ("tigera"→"tijera")
-      const fuzzy = list.filter(p => productMatchesFuzzy(p, nq));
-      _fuzzyActive = fuzzy.length > 0;
-      list = fuzzy;
-    } else {
-      _fuzzyActive = false;
-      list = [];
-    }
-  } else {
-    _fuzzyActive = false;
+  _fuzzyActive = false;
+  if (searchQuery) {  // buscando manda el parecido (js/buscar.js); a igual parecido, el orden de siempre
+    const r = EBBuscar.buscar(enOrden(list, contextOrderVal), searchQuery, camposDeBusqueda);
+    _fuzzyActive = r.aproximado;
+    return r.lista;
   }
   // Orden por importancia según el contexto activo:
   //   subcategoría activa → subcat_order[sub]
@@ -336,12 +290,27 @@ function renderProductSkeletons(count) {
   grid.innerHTML = html;
 }
 
+/* No hay nada parecido: se dice y se ofrece preguntar, en lugar de mostrar cualquier cosa. */
+function sinResultados() {
+  const wa = `https://wa.me/${WA}?text=${encodeURIComponent(`Hola EBTOOLS! Busqué "${searchQuery}" en la web y no lo encontré. ¿Lo tienen o lo pueden conseguir? Gracias!`)}`;
+  const enOtras = currentCat !== 'all' && EBBuscar.buscar(PRODUCTS, searchQuery, camposDeBusqueda).lista.length;
+  return `<div class="no-results"><b>No encontramos "${esc(searchQuery)}"${enOtras ? ` en ${esc(getCatLabel(currentCat))}` : ''}</b>
+    <p>${enOtras ? 'Pero hay en otras categorías.' : 'Probá con otra palabra o preguntanos: puede que lo tengamos o lo podamos conseguir.'}</p>
+    <div class="no-results-btns">${enOtras ? `<button type="button" class="btn-outline" onclick="filterByCat('all')">Ver ${enOtras} en todo el catálogo</button>` : `<a class="btn-card-wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_SVG} Preguntar por WhatsApp</a>
+      <button type="button" class="btn-outline" onclick="limpiarBusqueda()">Ver todo el catálogo</button>`}</div></div>`;
+}
+function limpiarBusqueda() {
+  document.getElementById('search-input').value = searchQuery = '';
+  filterByCat('all');
+}
+
 function renderProducts() {
   const grid = document.getElementById('products-grid');
   if (!grid) return;
 
   const filtered = getFiltered();
   const toShow   = filtered.slice(0, visibleCount);
+  document.getElementById('productos')?.classList.toggle('buscando', !!searchQuery && currentCat === 'all');
 
   // Update result count label
   const countEl = document.getElementById('products-result-count');
@@ -350,7 +319,7 @@ function renderProducts() {
       if (filtered.length === 0) {
         countEl.textContent = '';
       } else if (_fuzzyActive) {
-        countEl.textContent = `${filtered.length} resultado${filtered.length !== 1 ? 's' : ''} aproximados para "${searchQuery}"`;
+        countEl.textContent = `Lo más parecido a "${searchQuery}"`;
       } else {
         countEl.textContent = `${filtered.length} resultado${filtered.length !== 1 ? 's' : ''} para "${searchQuery}"`;
       }
@@ -362,7 +331,7 @@ function renderProducts() {
   }
 
   if (toShow.length === 0) {
-    grid.innerHTML = `<div class="no-results">Sin resultados para "<strong>${esc(searchQuery || currentCat)}</strong>". Intentá otra búsqueda.</div>`;
+    grid.innerHTML = searchQuery ? sinResultados() : '<div class="no-results">Todavía no hay productos en esta categoría.</div>';
   } else {
     grid.innerHTML = toShow.map(p => productCardHTML(p)).join('');
     // Cached images won't fire onload when injected via innerHTML — mark them now
@@ -472,6 +441,12 @@ function initSearch() {
       searchQuery = q0.trim();
     }
   } catch (_) {}
+
+  // la lupa de la barra: baja hasta el buscador y deja listo para escribir
+  const listo = () => { document.getElementById('buscar').scrollIntoView(); input.focus({ preventScroll: true }); };
+  document.querySelectorAll('.nav-buscar').forEach(a => a.addEventListener('click', e => { e.preventDefault(); listo(); }));
+  // Enter en el celular: cierra el teclado para que se vean los resultados
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
 
   let debounce, trackT;
   input.addEventListener('input', () => {
@@ -620,7 +595,9 @@ function acomodarAncla() {
   const destino = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
   if (!destino || seMovio) return;
   const barra = document.getElementById('navbar')?.offsetHeight || 0;
-  window.scrollTo({ top: Math.max(0, destino.getBoundingClientRect().top + window.scrollY - barra), behavior: 'instant' });
+  const buscar = destino.id === 'buscar';  // desde la lupa de otra página: con aire arriba y listo para escribir
+  window.scrollTo({ top: Math.max(0, destino.getBoundingClientRect().top + window.scrollY - barra - (buscar ? 16 : 0)), behavior: 'instant' });
+  if (buscar) destino.querySelector('input').focus({ preventScroll: true });
 }
 
 /* La base no respondió: se avisa y se ofrecen las páginas fijas de cada categoría, que no dependen de ella. */

@@ -305,6 +305,8 @@ footer{background:#16181c;padding:36px 5%;color:#c9c9cc;font-size:.92rem;display
 footer a{color:#c9c9cc}
 footer nav{display:flex;flex-wrap:wrap;gap:8px 18px}
 footer nav a{text-decoration:none}footer a:hover{color:#fff}
+.ver-tipo{margin-top:16px}.corta-tipo li:nth-child(n+5){display:none}
+@media(min-width:761px) and (max-width:986px){.corta-tipo li:nth-child(5),.corta-tipo li:nth-child(6){display:list-item}}
 @media(max-width:760px){.chips:not(.abierto) .extra,.chips.abierto .mas{display:none}.chips .mas{display:block}.tipos{padding:14px}.tipos .chips{gap:6px}.tipos .chips a{padding:4px 11px;font-size:.84rem;line-height:1.25}.chips .mas button{min-height:38px;padding:0 6px;border:0;background:none;color:var(--ot);font:700 .84rem 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:14px}.ph,.fotos{position:static}.doc{padding-top:12px}.tabla th,.tabla td{padding:10px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card span{padding:10px 12px 14px;font-size:.9rem}.btn{flex:1 1 100%}footer{padding-bottom:96px}}
 """
 
@@ -340,7 +342,7 @@ def head(title, desc, url, image, og_type, ld_obj, extra=""):
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=7">
+  <link rel="stylesheet" href="/css/chrome.css?v=8">
   <style>{CSS}</style>{extra}
   <script type="application/ld+json">{ld(ld_obj)}</script>
 </head>
@@ -361,6 +363,7 @@ def head(title, desc, url, image, og_type, ld_obj, extra=""):
       </a>
     </li>
   </ul>
+  <a class="nav-buscar" href="/#buscar" aria-label="Buscar productos"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a>
   <button class="nav-toggle" id="nav-toggle" aria-label="Menú" aria-controls="nav-menu" aria-expanded="false">
     <span></span><span></span><span></span>
   </button>
@@ -817,7 +820,10 @@ def main():
         for s in csubs:
             sp = [p for p in items if s["key"] in (p.get("subcats") or [])]
             used.update(p["id"] for p in sp)
-            sections += f'  <section class="section" id="{e(s["key"])}">\n    <h2><a href="{tipos[s["key"]]["url"]}">{e(tipos[s["key"]]["nombre"] if s["key"] in con_pagina else s["label"])}</a></h2>\n    <ul class="grid">{"".join(card(p) for p in sp)}</ul>\n  </section>\n'
+            largo = len(sp) > 6 and s["key"] in con_pagina
+            sp = maquinas_primero(sp) if largo else sp
+            todos = f'\n    <a class="btn btn-ghost ver-tipo" href="{tipos[s["key"]]["url"]}" aria-label="Ver los {len(sp)} productos de {e(tipos[s["key"]]["nombre"])}">Ver los {len(sp)} productos</a>' if largo else ""
+            sections += f'  <section class="section{" corta-tipo" if largo else ""}" id="{e(s["key"])}">\n    <h2><a href="{tipos[s["key"]]["url"]}">{e(tipos[s["key"]]["nombre"] if s["key"] in con_pagina else s["label"])}</a></h2>\n    <ul class="grid">{"".join(card(p) for p in sp)}</ul>{todos}\n  </section>\n'
         rest = [p for p in items if p["id"] not in used]
         if rest:
             sections += f'  <section class="section">\n    <h2>{"Otros productos" if csubs else "Productos"}</h2>\n    <ul class="grid">{"".join(card(p) for p in rest)}</ul>\n  </section>\n'

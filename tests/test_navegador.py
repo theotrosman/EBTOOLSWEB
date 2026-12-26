@@ -113,6 +113,39 @@ class Navegador(unittest.TestCase):
         expect(p.locator(".product-card .product-name")).to_have_text(["Tijera de poda"])
         self.sin_fallas()
 
+    def test_buscador(self):
+        base = {**BUENO, "products": [producto(1, name="Pinza Abrochadora para Gaviones", cats=["agro"], subcats=[]), producto(2, name="Cuchilla y Disco para Picadora N° 22 - 6 mm"), producto(3, name="Picadora de Carne N° 22 Manual"),
+                                      producto(4, name="Picadora de Carne N° 32 Manual"), producto(5, name="Cortadora de Fiambre Eléctrica 300 mm", subcats=[]), producto(6, name="Formadora de Hamburguesas 100 mm", subcats=[])]}
+        p = self.abrir("/", base, espera=".product-card")
+        expect(p.locator(".product-card")).to_have_count(6)
+        nombres = p.locator(".product-card .product-name")
+        for texto, esperado in {
+            "picadora 22": ["Picadora de Carne N° 22 Manual", "Cuchilla y Disco para Picadora N° 22 - 6 mm"], "22 PICADORAS": ["Picadora de Carne N° 22 Manual", "Cuchilla y Disco para Picadora N° 22 - 6 mm"],
+            "moledora de carne n32": ["Picadora de Carne N° 32 Manual"], "feteadora": ["Cortadora de Fiambre Eléctrica 300 mm"],
+            "máquina para hacer hamburguesas": ["Formadora de Hamburguesas 100 mm"], "hambugruesas": ["Formadora de Hamburguesas 100 mm"],
+        }.items():
+            with self.subTest(texto):
+                p.fill("#search-input", texto)
+                expect(nombres).to_have_text(esperado)
+        p.evaluate("scrollTo(0, 0)")
+        p.click(".nav-buscar")
+        expect(p.locator("#search-input")).to_be_focused()
+        expect(p.locator("#search-input")).to_be_in_viewport()
+        p.goto(WEB + "/preguntas-frecuentes")
+        p.click(".nav-buscar")
+        p.wait_for_selector(".product-card")
+        expect(p.locator("#search-input")).to_be_focused()
+        p.fill("#search-input", "freidora <b>")
+        expect(p.locator(".no-results b")).to_have_text('No encontramos "freidora <b>"')
+        self.assertIn("freidora <b>", unquote(p.get_attribute(".no-results a", "href")))
+        p.click(".no-results button")
+        expect(p.locator(".product-card")).to_have_count(6)
+        p.click(".filter-pill[data-cat=agro]")
+        p.fill("#search-input", "picadora")
+        p.click(".no-results button")  # no hay en esa categoría, pero sí en las otras
+        expect(p.locator(".product-card")).to_have_count(3)
+        self.sin_fallas()
+
     def test_portada_liviana(self):
         """Primero lo que se ve; la descripción llega después y sirve para buscar y para la vista rápida."""
         base = {**BUENO, "products": [producto(7, name="Picadora N° 22", descr="Boca de hierro fundido"), producto(8, name="Tijera de poda")]}
