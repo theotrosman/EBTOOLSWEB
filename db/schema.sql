@@ -342,7 +342,7 @@ returns jsonb language plpgsql volatile security definer set search_path = publi
 declare u panel_usuarios;
 begin
   if auth.uid() is null then return null; end if;
-  if en_pausa() and (es_jefe() or exists (select 1 from panel_usuarios p where p.id = auth.uid() and p.activo)) then
+  if en_pausa() and not (es_jefe() and exists (select 1 from pausa where solo)) and (es_jefe() or exists (select 1 from panel_usuarios p where p.id = auth.uid() and p.activo)) then
     return (select jsonb_build_object('id', auth.uid(), 'activo', true, 'pausa', true, 'nombre', quien_soy(), 'admin', false, 'permisos', '[]'::jsonb, 'reanuda', es_jefe(),
                                       'desde', case when es_jefe() then a.desde end, 'quien', case when es_jefe() then a.quien_nombre end) from pausa a);
   end if;
@@ -1174,7 +1174,7 @@ begin
 
   -- Conteos que no dieron. Si lo contaron más de una vez en el día, vale cómo terminó
   for r in
-    select m.product_id, m.producto, m.unidad, sum(dio_de_mas(m))::int as dif, min(m.id) as primero, (array_agg(m.quien_nombre order by m.id desc))[1] as conto, max(m.created_at) as hora
+    select m.product_id, m.producto, m.unidad, sum(dio_de_mas(m))::int as dif, min(m.id) filter (where dio_de_mas(m) <> 0) as primero, (array_agg(m.quien_nombre order by m.id desc))[1] as conto, max(m.created_at) as hora
       from stock_movimientos m where m.tipo = 'conteo' and m.created_at >= a and m.created_at < z and situacion(m) = 'activo'
      group by 1, 2, 3 having sum(dio_de_mas(m)) <> 0 order by 4
   loop
