@@ -31,6 +31,10 @@ SUPABASE_URL = env("SUPABASE_URL", "https://orrvqtrjvzksvgstkjle.supabase.co").r
 SUPABASE_PUBLIC_KEY = env("SUPABASE_ANON_KEY", "sb_publishable_HdN7h-7jwukoaRFIDI6vWg_Nhg7Q1Z5")
 SUPABASE_SERVICE_KEY = env("SUPABASE_SERVICE_ROLE_KEY") or env("SUPABASE_SECRET_KEY")
 
+# --- Mercado Libre: la aplicación creada en developers.mercadolibre.com.ar (Mis aplicaciones) ---
+ML_APP_ID = env("ML_APP_ID")
+ML_APP_SECRET = env("ML_APP_SECRET")
+
 # --- Acceso ---
 PANEL_PIN = env("PANEL_PIN")
 SESSION_SECRET = env("SESSION_SECRET")
@@ -100,9 +104,10 @@ En Portada, Orden y Banner, la barra Guardar cambios aparece abajo recién cuand
 [estadisticas] Estadísticas de la web, en cuatro partes: Resumen (consultas por WhatsApp, personas, visitas), Productos (los más vistos, los que nadie abrió, qué buscan y qué no encuentran), Personas (de dónde llegan, a qué hora, de qué provincia) y Recorridos (el paso a paso de cada visita). Arriba se elige el período. Una persona puede entrar varias veces: cada vez es una visita.
 [mail] Mail: empresas que entraron a la web desde un mail de Prospección, qué miraron y si consultaron.
 [prospeccion] Prospección: buscar clientes nuevos y escribirles. Se entra con PIN.
-[stock] Stock: cuánto hay de cada producto. Escanear abre la cámara; también se busca por nombre. Al tocar un producto: Entró suma, Salió resta (con el motivo) y Contar guarda lo que se contó de verdad. La primera vez hay que contarlo. Me equivoqué, deshacer, corrige lo recién anotado. En Movimientos está todo lo que pasó, con número, y en Baches los conteos que no dieron y quién movió ese producto.
-[etiquetas] Etiquetas y QR: se elige un producto, o una familia como todos los clips, y sale la etiqueta. A color es para el cliente (imprenta o impresora color); En negro, para la impresora de etiquetas. Se elige el tamaño, las copias y se toca Imprimir, o se descarga la imagen.
-[pedidos] Pedidos: lo que piden los clientes al escanear el QR. Responder abre WhatsApp; Lo tomo yo lo pone a nombre de quien lo atiende; Vendido o Descartar lo cierra.
+[stock] Stock: cuánto hay de cada producto. Escanear abre la cámara; también se busca por nombre. Al tocar un producto: Entró suma, Salió resta (con el motivo) y Contar guarda lo que se contó de verdad. La primera vez hay que contarlo. Cuando sale por una venta se elige cuál. Me equivoqué, deshacer, corrige lo recién anotado. En Movimientos está todo lo que pasó, con número; quien administra puede borrar uno con el tacho (el stock se corrige solo) y volver a ponerlo desde Ver borrados, Restablecer. En Baches están los conteos que no dieron y quién movió ese producto.
+[etiquetas] Etiquetas y QR: se toca un producto, o Una familia entera (como todos los clips), y sale el sticker. Se elige qué dice: Cómo se usa o Pedir más. Si la impresora no hace color, se prende Mi impresora solo imprime en negro. Se elige el tamaño, las copias y se toca Imprimir, o se descarga la imagen.
+[ventas] Ventas: + Anotar venta guarda a quién se le vendió y qué, sea directa o de Mercado Libre. Anotarla no resta stock: queda Por despachar hasta que alguien escanea el producto en Stock, toca Salió, motivo Venta, y elige esa venta. Corregir, Cancelar venta y Terminar así la cambian. Las de Mercado Libre entran solas si quien administra tocó Conectar Mercado Libre; en Publicaciones se elige a qué producto corresponde cada una, una sola vez.
+[pedidos] Pedidos: lo que piden los clientes al escanear el QR. Responder abre WhatsApp; Lo tomo yo lo pone a nombre de quien lo atiende; Anotar venta lo pasa a Ventas y Descartar lo cierra.
 [usuarios] Usuarios: solo lo ve quien administra. + Nuevo usuario crea la cuenta de una persona: nombre, usuario, PIN de 6 números (el panel sugiere uno) y qué secciones puede usar. Se entra una vez y la sesión queda abierta. Con 5 PIN mal seguidos hay que esperar 15 minutos, o que quien administra ponga otro PIN. Al tocar a una persona se cambian los permisos, se pone otro PIN o se desactiva a alguien, que deja de poder entrar en el momento. Abajo está el historial: quién cambió cada cosa. Cada persona ve en el menú solo las secciones que tiene habilitadas."""
 
 

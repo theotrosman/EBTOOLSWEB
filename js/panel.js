@@ -204,7 +204,7 @@ async function doLogout() {
 /* ---------- QUIÉN ENTRÓ Y QUÉ PUEDE ----------
    Acá se decide qué se muestra. Lo que de verdad frena son las reglas de la base (db/schema.sql). */
 let yo = null;
-const PERMISO_DE = { stock: ['escaneo', 'conteo'], etiquetas: ['escaneo', 'catalogo'], pedidos: 'pedidos', productos: 'catalogo', categorias: 'catalogo', subcategorias: 'catalogo', compra: 'compra', portada: 'web', orden: 'web', banner: 'web',
+const PERMISO_DE = { stock: ['escaneo', 'conteo'], etiquetas: ['escaneo', 'catalogo'], pedidos: 'pedidos', ventas: 'ventas', productos: 'catalogo', categorias: 'catalogo', subcategorias: 'catalogo', compra: 'compra', portada: 'web', orden: 'web', banner: 'web',
   estadisticas: 'estadisticas', mail: 'estadisticas', prospeccion: 'prospeccion' };  // la que no figura es solo para quien administra
 const puede = tab => yo.admin || [].concat(PERMISO_DE[tab] || []).some(p => yo.permisos.includes(p));
 async function entrar() {
@@ -236,6 +236,7 @@ async function showAdmin() {
   marcarBarra(tabActiva());
   Pedidos.vigilar();
   await loadAll();
+  if (yo.admin) Ventas.volver();  // si viene de dar el permiso en Mercado Libre
   const t = pestana(location.hash.slice(1)) || primera;  // al recargar, sigue donde estabas
   if (!t.classList.contains('active')) t.click();
 }
@@ -258,6 +259,9 @@ async function loadAll() {
   renderSubcats();
   await cargarPortada();
   if ($('tab-orden').classList.contains('active')) renderOrder();
+  // si ya estaban en una pantalla que muestra productos, se dibuja de nuevo ahora que están
+  if ($('tab-stock').classList.contains('active')) Stock.abrir();
+  if ($('tab-etiquetas').classList.contains('active')) Etiquetas.abrir();
 }
 
 const catLabel = k => state.cats.find(c => c.key === k)?.label || k;
@@ -2477,7 +2481,7 @@ function initCelular() {
   window.addEventListener('popstate', () => {
     if ($('admin-view').style.display === 'none') return;
     const activa = document.querySelector('.admin-tabs .tab.active')?.dataset.tab, pr = [...document.querySelectorAll('.pr-modal-bg')].pop(), chat = document.querySelector('#guia-c:not([hidden])'), op = document.querySelector('.pr-menu[open]');
-    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : $('escaner').open ? Escaner.cerrar : $('st-hoja').open ? Stock.cerrarHoja : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
+    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : $('escaner').open ? Escaner.cerrar : $('ve-hoja').open ? Ventas.cerrarHoja : $('st-hoja').open ? Stock.cerrarHoja : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
     if (cerrar) { cerrar(); history.pushState(null, '', '#' + activa); return; }
     const t = pestana(location.hash.slice(1)) || document.querySelector('.admin-tabs .tab');
     if (t && !t.classList.contains('active')) t.click();
@@ -2516,6 +2520,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'stock') Stock.abrir();
     if (t.dataset.tab === 'etiquetas') Etiquetas.abrir();
     if (t.dataset.tab === 'pedidos') Pedidos.abrir();
+    if (t.dataset.tab === 'ventas') Ventas.abrir();
     pintarGuardar();
   }));
 

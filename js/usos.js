@@ -1,6 +1,6 @@
 /* ===== EBTOOLS — GUÍAS DE USO E INSUMOS =====
-   Lo que ve un cliente cuando escanea el QR (q.html). Pasos cortos por tipo de producto: son generales, para arrancar bien.
-   Lo propio de cada uno (medidas, fotos, video) sale del catálogo. Cambiar un texto acá lo cambia en todos los de ese tipo.
+   Lo que ve un cliente cuando escanea el QR (q.html). Estos pasos son generales, por tipo de producto:
+   los usan los que no tienen su guía propia en js/guias.js. Medidas, fotos y video salen del catálogo. Cambiar un texto acá lo cambia en todos los de ese tipo.
    Cada paso: 'dibujo|título|detalle'. Los dibujos están en js/q.js. */
 const Usos = (() => {
   const AIRE = ['anteojos|Ponete anteojos|Y protección en los oídos si es ruidosa.', 'aceite|Una gota de aceite|En la entrada de aire, antes de empezar.', 'aire|Conectá el aire|Con la presión que dice la ficha, nunca de más.'];
@@ -78,7 +78,19 @@ const Usos = (() => {
     [/^engrasadora manual/i, 'engrasar'], [/^engrasadora/i, 'engrasar-aire'], [/sopletear/i, 'sopletear'], [/^kit 5/i, 'kit-aire'], [/inflar/i, 'inflar'], [/^manguera/i, 'manguera'], [/^man[oó]metro medidor/i, 'medir'], [/^man[oó]metro/i, 'valvula'],
     [/^mini lubric/i, 'lubricador'], [/acople r[aá]pido/i, 'acople'], [/^filtro/i, 'filtro'], [/presostato/i, 'presostato'], [/^regulador/i, 'regulador'], [/^v[aá]lvula/i, 'valvula']];
   const tipo = p => (TIPOS.find(([r]) => r.test(p.name)) || [0, 'general'])[1];
-  const pasos = p => GUIAS[tipo(p)].map(x => { const [dibujo, titulo, detalle] = x.split('|'); return { dibujo, titulo, detalle }; });
+  /** La guía de esa máquina (js/guias.js) o, si no tiene una propia, la general de su tipo: { pasos, datos, fallas, propia }. */
+  function guia(p) {
+    const g = window.GUIAS?.(p.id);
+    return g ? { ...g, propia: true } : { pasos: GUIAS[tipo(p)].map(x => { const [ver, titulo, detalle] = x.split('|'); return { ver, titulo, detalle }; }), datos: [], fallas: [] };
+  }
+  /** Cómo se cuenta cada insumo, y cuántas piezas trae cada uno: 3 cajas son 13.200 clips. */
+  const NOMBRES = { clips: ['caja', 'cajas'], 'cuchilla-disco': ['juego', 'juegos'], boquillas: ['juego', 'juegos'], discos: ['juego', 'juegos'], 'cinta-injerto': ['pack', 'packs'], pasta: ['pote', 'potes'], manguera: ['manguera', 'mangueras'], resorte: ['resorte', 'resortes'] };
+  const cosas = (p, n) => (p.id === 158 ? ['kit', 'kits'] : NOMBRES[tipo(p)] || ['unidad', 'unidades'])[n === 1 ? 0 : 1];
+  const TRAE = { 61: 1000 };  // lo que no dice el nombre pero sí la caja
+  function trae(p) {
+    if (tipo(p) === 'clips') { const n = TRAE[p.id] || Number((corto(p).trae || '').replace(/\D/g, '')); return n ? [n, 'clips'] : null; }
+    return { 141: [3, 'rollos'], 158: [20, 'rollos y sus clips'], 76: [4, 'boquillas'] }[p.id] || null;
+  }
 
   // ---------- qué insumo lleva cada uno: solo lo que dice la web. Lo que falta, el cliente lo pregunta por WhatsApp ----------
   const LLEVA = { 1: [154], 4: [159], 5: [57], 6: [61], 14: [161], 56: [161], 137: [160], 16: [143, 158], 9: [98], 71: [98], 24: [117], 122: [117], 17: [141, 145], 142: [141, 145], 3: [51], 134: [51], 135: [51], 136: [51],
@@ -121,5 +133,5 @@ const Usos = (() => {
     return /^\d{1,9}$/.test(c) ? { id: MOVIDOS[c] || Number(c), insumos: pedir } : Object.hasOwn(FAMILIAS, c) ? { familia: c, insumos: pedir } : null;
   }
   const link = (codigo, pedir) => `https://www.ebtools.com.ar/q/${codigo}${pedir ? '/insumos' : ''}`;
-  return { tipo, corto, pasos, insumos, esInsumo, maquinasDe, numero, FAMILIAS, GUIAS, leer, link };
+  return { tipo, corto, guia, cosas, trae, insumos, esInsumo, maquinasDe, numero, FAMILIAS, GUIAS, leer, link };
 })();

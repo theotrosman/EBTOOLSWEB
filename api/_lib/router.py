@@ -8,7 +8,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import ai, ajeno, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, usuarios, whatsapp
+from . import ai, ajeno, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, mercadolibre, registro, rubros, sources, stats, store, tasks, usuarios, whatsapp
 from .config import BOT_NOMBRE, CLAVES, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -1070,7 +1070,12 @@ def handle(method, query, body, headers, ip):
         if a == "cron":
             if not auth.is_cron(headers):
                 return 401, {"error": "cron no autorizado"}
-            return 200, tasks.tick(budget_s=45, cron=True)
+            t0 = time.time()
+            try:
+                mercadolibre.traer(presupuesto=12)
+            except Exception as e:  # que Mercado Libre falle no frena lo demás
+                store.log("Mercado Libre: %s" % _sin_claves(e), "warn")
+            return 200, tasks.tick(budget_s=45 - (time.time() - t0), cron=True)
         tok = headers.get("authorization", "")[7:] if headers.get("authorization", "").startswith("Bearer ") else ""
         if a == "preguntar":  # se puede preguntar desde todo el panel; los datos de clientes, solo con el PIN
             con_pin = auth.check_token(tok)
@@ -1087,6 +1092,17 @@ def handle(method, query, body, headers, ip):
             adentro = True  # si algo falla, a quien administra se le dice qué
             try:
                 return 200, usuarios.guardar(body, jefe)
+            except ValueError as e:
+                return 400, {"error": str(e)}
+        if a in ("ml_traer", "ml_dudosas", "ml_conectar", "ml_volver", "ml_desconectar"):  # Mercado Libre: con la sesión del panel
+            quien = auth.yo(headers.get("x-panel", ""))
+            jefe, puede = bool(quien) and quien.get("admin") is True, set((quien or {}).get("permisos") or [])
+            if not (jefe or a == "ml_traer" and puede & {"ventas", "escaneo"} or a == "ml_dudosas" and "ventas" in puede):
+                return 403, {"error": "Tu usuario no puede hacer eso."}
+            adentro = jefe
+            try:
+                return 200, {"ml_traer": mercadolibre.traer, "ml_dudosas": mercadolibre.dudosas, "ml_conectar": lambda: mercadolibre.conectar(quien),
+                             "ml_volver": lambda: mercadolibre.volver(body, quien), "ml_desconectar": lambda: mercadolibre.desconectar(quien)}[a]()
             except ValueError as e:
                 return 400, {"error": str(e)}
         if not auth.check_token(tok):

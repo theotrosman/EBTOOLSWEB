@@ -147,6 +147,16 @@ class Repo(unittest.TestCase):
             self.assertNotRegex(regla, r"on pr_|on %I.*pr_")
 
 
+    def test_clips_de_las_guias(self):
+        """Cada pedacito de video que nombra js/guias.js está con su foto, y no sobra ninguno."""
+        usados = set(re.findall(r'"v:([\w-]+)\|', (RAIZ / "js/guias.js").read_text(encoding="utf-8")))
+        self.assertGreater(len(usados), 50)
+        estan = {(f.stem, f.suffix) for f in (RAIZ / "assets/guias").iterdir()}
+        self.assertEqual(estan, {(u, s) for u in usados for s in (".mp4", ".jpg")})
+        dibujos = set(re.findall(r"^    (\w+): '<|, (\w+): '<", (RAIZ / "js/q.js").read_text(encoding="utf-8"), re.M))
+        iconos = set(re.findall(r'"([a-z]+)\|', (RAIZ / "js/guias.js").read_text(encoding="utf-8"))) | set(re.findall(r"'([a-z]+)\|[A-ZÁÉÍÓÚ¿]", (RAIZ / "js/usos.js").read_text(encoding="utf-8")))
+        self.assertEqual(iconos - {x for d in dibujos for x in d}, set(), "un paso nombra un dibujo que no existe")
+
     def test_los_permisos_son_los_mismos_en_todos_lados(self):
         leer = lambda f: (RAIZ / f).read_text(encoding="utf-8")
         base = re.search(r"permisos <@ array\[([^\]]+)\]", leer("db/schema.sql"))[1]

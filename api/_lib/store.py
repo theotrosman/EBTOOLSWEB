@@ -32,6 +32,10 @@ TABLES = {
     "pr_log": "id integer primary key autoincrement, level text, msg text, created_at text",
     "panel_usuarios": "id text primary key, usuario text unique, nombre text, es_admin integer default 0, permisos text, activo integer default 1, visto_at text, created_at text",
     "panel_intentos": "id integer primary key autoincrement, created_at text, usuario text, ip text, ok integer default 0",
+    "ml_cuenta": ("id integer primary key default 1, user_id integer, nickname text default '', access_token text, refresh_token text, vence text, candado text default '1970-01-01T00:00:00+00:00', "
+                  "desde text, hasta text, sincronizado text default '1970-01-01T00:00:00+00:00', publicado text default '1970-01-01T00:00:00+00:00', error text, conecto text default ''"),
+    "ml_publicaciones": "item text, variante text default '', titulo text default '', foto text default '', sku text default '', product_id integer, unidades integer default 1, ignorar integer default 0, vinculo text default '', primary key (item, variante)",
+    "ml_lineas": "orden text, item text, variante text default '', venta_id integer, cantidad integer, cancelada integer default 0",
     "panel_historial": "id integer primary key autoincrement, created_at text, quien text, quien_nombre text, accion text, cosa text, cosa_id text, nombre text, detalle text",
 }
 
@@ -131,6 +135,9 @@ class _Rest:
 
     def update(self, table, where, fields):
         return self._call("PATCH", table, self._params(where), fields, prefer="return=representation").json() or []
+
+    def rpc(self, funcion, datos):
+        return self._call("POST", "rpc/" + funcion, None, datos).json()
 
     def upsert(self, table, rows, on_conflict):
         return self._call("POST", table, [("on_conflict", on_conflict)], rows,
@@ -247,8 +254,8 @@ class _Local:
         rows = rows if isinstance(rows, list) else [rows]
         out = []
         for row in rows:
-            ex = self.select(table, [(on_conflict, "eq", row[on_conflict])])
-            out += self.update(table, [(on_conflict, "eq", row[on_conflict])], row) if ex else self.insert(table, row)
+            cual = [(c, "eq", row[c]) for c in on_conflict.split(",")]
+            out += self.update(table, cual, row) if self.select(table, cual) else self.insert(table, row)
         return out
 
     def delete(self, table, where):
@@ -340,6 +347,15 @@ def save_settings(section, value):
 def get_kv(key, default=None):
     r = one("pr_settings", [("key", "eq", key)])
     return r["value"] if r else default
+
+
+def rpc(funcion, **datos):
+    """Una función de la base (db/schema.sql), con la clave del servidor."""
+    return db().rpc(funcion, datos)
+
+
+def upsert(table, rows, on_conflict):
+    return db().upsert(table, rows, on_conflict)
 
 
 def set_kv(key, value):

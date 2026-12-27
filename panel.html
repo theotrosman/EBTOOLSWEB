@@ -12,7 +12,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=34">
+  <link rel="stylesheet" href="css/panel.css?v=35">
 </head>
 <body>
 
@@ -59,6 +59,7 @@
           <button class="tab" data-tab="subcategorias"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Subcategorías</button>
         </div>
         <div class="tab-g"><span>Ventas</span>
+          <button class="tab" data-tab="ventas"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.600 12.500h11.200L21 7H6"/></svg>Ventas</button>
           <button class="tab" data-tab="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></svg>Pedidos<span class="cuantos" data-pedidos hidden></span></button>
           <button class="tab" data-tab="compra"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/></svg>Detalle de compra</button>
         </div>
@@ -312,7 +313,7 @@
         <div class="st-grilla" id="st-lista"></div>
       </div>
       <div id="st-movimientos" hidden>
-        <div class="us-h" data-admin><p>Cada movimiento lleva un número que no se repite ni se saltea, y no se puede cambiar ni borrar.</p><button type="button" class="btn-ghost" id="st-revisar">Revisar faltantes</button></div>
+        <div class="us-h" data-admin><p>Cada movimiento lleva un número que no se repite ni se saltea. Si borrás uno, el stock se corrige solo y queda en Borrados.</p><div class="st-acciones"><button type="button" class="btn-ghost" id="st-borrados">Ver borrados</button><button type="button" class="btn-ghost" id="st-revisar">Revisar faltantes</button></div></div>
         <p class="us-revision" id="st-revision" role="status" hidden></p>
         <div class="us-filtros"><label data-admin><span>Persona</span><select id="st-quien"></select></label><label><span>Día</span><input type="date" id="st-dia"></label></div>
         <button type="button" class="pill on" id="st-solo" hidden><span></span> ×</button>
@@ -323,26 +324,38 @@
     </section>
 
     <section id="tab-etiquetas" class="tab-panel">
-      <div class="panel-head"><div><h2>Etiquetas y QR</h2><p>Elegí un producto y sale la etiqueta con su código, lista para imprimir.</p></div></div>
+      <div class="panel-head"><div><h2>Etiquetas y QR</h2><p>Imprimí stickers con el código de cada producto.</p></div></div>
       <div id="et-elegir">
-        <input type="search" id="et-buscar" class="admin-search" placeholder="Buscar un producto" aria-label="Buscar un producto" autocomplete="off">
-        <div class="et-res" id="et-res"></div>
-        <div class="caja et-familias" id="et-familias"></div>
+        <div class="caja et-intro"><div id="et-muestra" aria-hidden="true"></div><div><h3>Tocá un producto y te armo este sticker</h3>
+          <ul><li><b>Lo escanea el cliente:</b> ve cómo se usa la máquina y pide insumos.</li><li><b>Lo escanean ustedes desde Stock:</b> suman, restan o cuentan ese producto.</li></ul></div></div>
+        <div class="st-vistas et-cuales" id="et-cuales" role="group" aria-label="Para qué es el sticker"><button type="button" data-c="uno" aria-pressed="true">Un producto</button><button type="button" data-c="familia" aria-pressed="false">Una familia entera</button></div>
+        <div id="et-uno">
+          <input type="search" id="et-buscar" class="admin-search" placeholder="Buscar un producto" aria-label="Buscar un producto" autocomplete="off">
+          <div class="st-grilla" id="et-res"></div>
+        </div>
+        <div id="et-familias" hidden></div>
       </div>
+      <button type="button" class="btn-ghost" id="et-otro" hidden>← Elegir otro</button>
       <div class="et-armar" id="et-armar" hidden>
         <div class="caja">
-          <div class="et-cab"><h3 id="et-nombre"></h3><button type="button" class="enlace" id="et-otro">Elegir otro</button></div>
-          <div class="st-modos" id="et-tipos" role="group" aria-label="Para qué es"></div>
-          <p class="check-hint" id="et-que"></p>
-          <div class="st-modos" id="et-estilo" role="group" aria-label="Estilo"><button type="button" data-s="color">A color</button><button type="button" data-s="negro">En negro</button></div>
-          <p class="check-hint" id="et-termica">Para imprenta o impresora color. Una impresora de etiquetas térmica solo hace negro: para esa, elegí En negro.</p>
-          <label class="field"><span>Tamaño de la etiqueta</span><select id="et-tam"></select></label>
-          <div class="field"><label for="et-copias">Copias</label><div class="et-num"><button type="button" class="icon-btn" id="et-menos" aria-label="Una menos">−</button><input id="et-copias" inputmode="numeric" maxlength="3" value="1"><button type="button" class="icon-btn" id="et-mas" aria-label="Una más">+</button></div></div>
+          <h3 id="et-nombre"></h3>
+          <div class="et-tipos" id="et-tipos" role="group" aria-label="Qué dice el sticker"></div>
+          <label class="field"><span>¿De qué tamaño?</span><select id="et-tam"></select><small class="check-hint">La misma medida que el rollo que tiene puesto la impresora.</small></label>
+          <div class="field"><label for="et-copias">¿Cuántos?</label><div class="et-num"><button type="button" class="icon-btn" id="et-menos" aria-label="Una menos">−</button><input id="et-copias" inputmode="numeric" maxlength="3" value="1"><button type="button" class="icon-btn" id="et-mas" aria-label="Una más">+</button></div></div>
+          <label class="check-row"><input type="checkbox" id="et-negro"><strong>Mi impresora solo imprime en negro<small>Prendelo si es una impresora de etiquetas térmica</small></strong></label>
           <button type="button" class="btn-primary has-changes" id="et-imprimir">Imprimir</button>
           <div class="et-mas"><button type="button" class="btn-ghost" id="et-bajar">Descargar imagen</button><a class="btn-ghost" id="et-cliente" target="_blank" rel="noopener">Ver lo que ve el cliente</a></div>
         </div>
-        <div class="et-previa"><div id="et-ver"></div><p class="st-aviso" id="et-chico" hidden>En este tamaño el código sale muy chico y puede costar leerlo. Usá una etiqueta más grande.</p></div>
+        <div class="et-previa"><div id="et-ver"></div><p id="et-que"></p><p class="st-aviso" id="et-chico" hidden>En este tamaño el código sale muy chico y puede costar leerlo. Usá una etiqueta más grande.</p></div>
       </div>
+    </section>
+
+    <section id="tab-ventas" class="tab-panel" data-privado>
+      <div class="panel-head"><div><h2>Ventas</h2><p>Anotá lo que se vende. El stock baja cuando lo escanean al salir y eligen la venta.</p></div><button type="button" class="btn-primary" id="ve-nueva">+ Anotar venta</button></div>
+      <div class="ve-ml" id="ve-ml" hidden></div>
+      <input type="search" id="ve-buscador" class="admin-search" placeholder="Buscar por cliente, número o producto" aria-label="Buscar una venta" autocomplete="off">
+      <div class="pills" id="ve-estados"></div>
+      <div class="pe-lista" id="ve-lista"></div>
     </section>
 
     <section id="tab-pedidos" class="tab-panel" data-privado>
@@ -372,9 +385,9 @@
 <!-- En el celular, los cuatro lugares de todos los días quedan abajo; el resto, en Más -->
 <nav class="barra" id="barra" aria-label="Accesos rápidos">
   <button type="button" data-ir="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 9l2-5h14l2 5M10 13h4"/></svg><span>Stock</span></button>
-  <button type="button" data-ir="productos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg><span>Productos</span></button>
+  <button type="button" data-ir="ventas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.5h11.2L21 7H6"/></svg><span>Ventas</span></button>
   <button type="button" data-ir="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></svg><span>Pedidos</span><span class="cuantos" data-pedidos hidden></span></button>
-  <button type="button" data-ir="prospeccion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span>Prospección</span></button>
+  <button type="button" data-ir="productos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg><span>Productos</span></button>
   <button type="button" id="barra-mas" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Más</span></button>
 </nav>
 <div class="velo" id="velo" hidden></div>
@@ -408,6 +421,7 @@
   <button type="button" class="btn-ghost" data-que="seguir">Seguir editando</button>
 </dialog>
 <dialog id="escaner" class="escaner" aria-label="Escanear un código"><video playsinline muted></video><div class="mira" aria-hidden="true"></div><p role="status"></p><button type="button">Cerrar</button></dialog>
+<dialog id="ve-hoja" class="st-hoja ve-hoja" aria-labelledby="ve-hoja-t"></dialog>
 <dialog id="st-hoja" class="st-hoja" aria-labelledby="st-hoja-t"></dialog>
 <div id="toast" class="toast"></div>
 
@@ -415,14 +429,15 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="js/config.js?v=21"></script>
 <script src="js/seguro.js?v=2"></script>
-<script src="js/panel.js?v=33"></script>
-<script src="js/usuarios.js?v=3"></script>
-<script src="js/usos.js?v=1"></script>
+<script src="js/panel.js?v=34"></script>
+<script src="js/usuarios.js?v=4"></script>
+<script src="js/usos.js?v=2"></script>
 <script src="js/qr.js?v=1"></script>
 <script src="js/escaner.js?v=1"></script>
-<script src="js/stock.js?v=1"></script>
-<script src="js/etiquetas.js?v=1"></script>
-<script src="js/pedidos.js?v=1"></script>
+<script src="js/stock.js?v=2"></script>
+<script src="js/etiquetas.js?v=2"></script>
+<script src="js/pedidos.js?v=2"></script>
+<script src="js/ventas.js?v=1"></script>
 <script src="js/compras.js?v=4"></script>
 <script src="js/prospector-gate.js?v=5"></script>
 <script src="js/guia.js?v=7"></script>

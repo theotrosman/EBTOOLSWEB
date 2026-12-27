@@ -1,6 +1,7 @@
 /* ===== EBTOOLS — LO QUE SE VE AL ESCANEAR UN QR =====
    /q/57 el producto · /q/57/insumos directo a pedir · /q/clips el cliente elige el suyo · /q todas las guías.
-   Los textos y qué insumo lleva cada uno están en js/usos.js; nombres, fotos, videos y medidas salen del catálogo. */
+   La guía de cada máquina está en js/guias.js, qué insumo lleva cada una en js/usos.js y los dibujos en 3D en js/pila.js.
+   Nombres, fotos, videos y medidas salen del catálogo. */
 (() => {
   const CFG = window.EBTOOLS_CONFIG, WA = '5491171349389', caja = document.getElementById('q');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,14 +23,14 @@
   const leer = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
   const api = (ruta, op = {}) => fetch(CFG.SUPABASE_URL + '/rest/v1/' + ruta, { ...op, headers: { apikey: CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout?.(12000) });
 
-  let todos = [], codigo = '', lista = [], cant = new Map(), modo = 'insumo', pedidoId = '', pasos = [], paso = 0, junto = leer('q_junto').si === true;
+  let todos = [], codigo = '', lista = [], cant = new Map(), modo = 'insumo', pedidoId = '', pasos = [], paso = 0, poner = null, listos = false, junto = leer('q_junto').si === true;
   const de = id => todos.find(p => p.id === Number(id));
 
   const corto = Usos.corto;
-  const plural = (p, n) => Usos.tipo(p) === 'clips' ? (n === 1 ? 'caja' : 'cajas') : n === 1 ? 'unidad' : 'unidades';
+  const plural = Usos.cosas, miles = n => Number(n).toLocaleString('es-AR');
   const volver = (t, href) => `<a class="q-volver" href="${href}">‹ ${esc(t)}</a>`;
   const ayuda = t => `<a class="q-wa claro" href="${esc(wa(t))}">${dibujo('wa')}No sé cuál es: mandar una foto</a>`;
-  function mostrar(html, titulo) { caja.innerHTML = html; if (titulo) document.title = titulo + ' | EBTOOLS'; }
+  function mostrar(html, titulo) { caja.innerHTML = html; prender(); if (titulo) document.title = titulo + ' | EBTOOLS'; }
 
   // ---------- elegir ----------
   const carta = (p, href, b, sub, sigla) => `<a class="q-carta" href="${href}"><span class="foto">${foto(p)}</span><b${sigla ? ' class="codigo"' : ''}>${esc(b)}</b><span>${esc(sub)}</span></a>`;
@@ -65,30 +66,69 @@
     const id = yt(u);
     return id ? `<button type="button" class="q-video" data-yt="${id}" aria-label="Ver el video"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""><span>${dibujo('play')}Ver el video</span></button>` : `<div class="q-video"><video src="${esc(u)}" controls playsinline preload="metadata"></video></div>`;
   }
-  const guia = p => `${video(p)}<h2>Paso a paso</h2><div id="q-tuto">${tutorial(p)}</div>${fotos(p)}${datos(p)}`;
+  function guia(p) {
+    const g = Usos.guia(p); pasos = g.pasos; paso = 0;
+    return `${g.datos.length ? `<ul class="q-ficha">${g.datos.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${g.propia ? '' : video(p)}<h2>Paso a paso</h2><div id="q-tuto">${tutorial()}</div>
+      ${g.fallas.length ? `<h2>Si algo no anda</h2><div class="q-fallas">${g.fallas.map(([que, hacer]) => `<details><summary>${esc(que)}</summary><p>${esc(hacer)}</p></details>`).join('')}</div><a class="q-wa claro" href="${esc(wa(`¡Hola, EBTOOLS! Tengo una duda con mi ${p.name}.`))}">${dibujo('wa')}Preguntarnos por WhatsApp</a>` : ''}
+      ${g.propia && video(p) ? `<h2>El video entero</h2>${video(p)}` : ''}${fotos(p)}${datos(p)}`;
+  }
   /** Las demás fotos del catálogo, para mirar de cerca. */
   function fotos(p) {
     const l = [...new Set([p.img, ...(p.images || [])])].filter(u => /^https:\/\//.test(u || '')).slice(0, 8);
     return l.length < 2 ? '' : `<h2>Fotos</h2><div class="q-fotos">${l.map((u, i) => `<a href="${esc(mini(u, 1400))}" target="_blank" rel="noopener" aria-label="Agrandar la foto ${i + 1}"><img src="${esc(mini(u, 420))}" alt="" loading="lazy"></a>`).join('')}</div>`;
   }
+  // ---------- los pasos ----------
+  const GRANDES = {
+    // la boca de la picadora desarmada, en el orden en que va cada cosa
+    picadora: () => {
+      const elipse = (x, rx, ry, f, mas = '') => `<ellipse cx="${x}" cy="118" rx="${rx}" ry="${ry}" fill="${f}" ${mas}/>`, num = (n, x) => `<circle cx="${x}" cy="222" r="13" fill="#16181c"/><text x="${x}" y="227" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">${n}</text>`;
+      let ag = ''; for (let i = -4; i <= 4; i++) for (let j = -7; j <= 7; j++) { const x = i * 13 + (j & 1 ? 6.5 : 0), y = j * 11; const l = Math.hypot(x, y); if (l < 62 && l > 15) ag += `<circle cx="${x}" cy="${y}" r="4.200"/>`; }
+      const ala = '<path d="M-9 -8C-20 -26 -14 -52 8 -64C2 -46 3 -26 11 -11Z"/>', cruz = [0, 90, 180, 270].map(g => `<g transform="rotate(${g})">${ala}</g>`).join('');
+      return `<svg viewBox="0 0 400 260" font-family="Inter,system-ui,sans-serif" role="img" aria-label="Orden para armar la boca: primero la cuchilla con el lado plano para afuera, después el disco y al final la tuerca"><defs><linearGradient id="gm" x2="0" y2="1"><stop offset="0" stop-color="#f7f8f9"/><stop offset=".45" stop-color="#c6cad0"/><stop offset="1" stop-color="#8b9098"/></linearGradient></defs>
+        <path d="M20 118H385" stroke="#e5700f" stroke-width="2" stroke-dasharray="5 6"/>
+        <path d="M8 50H78V186H8Z" fill="url(#gm)"/>${elipse(78, 24, 68, '#aeb3ba')}${elipse(78, 19, 56, '#4a4f57')}<path d="M62 112H112V124H62Z" fill="url(#gm)"/><rect x="104" y="111" width="10" height="14" fill="#9298a0"/>
+        <g transform="translate(163 118) scale(.42 1)"><g fill="#7c828a" transform="translate(-22 0)">${cruz}<circle r="17"/></g><g fill="url(#gm)" stroke="#e5700f" stroke-width="3.500" stroke-linejoin="round">${cruz}</g><circle r="17" fill="#dfe2e5"/><rect x="-8" y="-8" width="16" height="16" fill="#33373c"/></g>
+        <path d="M232 50V186H243V50Z" fill="#8b9098"/>${elipse(232, 28, 68, '#8b9098')}${elipse(243, 28, 68, 'url(#gm)')}<g transform="translate(243 118) scale(.41 1)" fill="#33373c">${ag}<circle r="9"/></g><path d="M238 46h10v12h-10z" fill="#33373c"/>
+        <path d="M322 40V196H346V40Z" fill="url(#gm)"/>${elipse(322, 32, 78, '#8b9098')}${elipse(346, 32, 78, 'url(#gm)')}${elipse(346, 25, 62, '#fff')}${elipse(346, 25, 62, 'none', 'stroke="#8b9098" stroke-width="2"')}
+        <path d="M212 20h34m0 0-9-7m9 7-9 7" fill="none" stroke="#a8500c" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/><text x="203" y="25" text-anchor="end" font-size="15" font-weight="800" fill="#a8500c">El filo, para este lado</text>
+        ${num(1, 158)}${num(2, 243)}${num(3, 338)}<g font-size="14" font-weight="700" fill="#16181c" text-anchor="middle"><text x="158" y="253">Cuchilla</text><text x="243" y="253">Disco</text><text x="338" y="253">Tuerca</text></g></svg>`;
+    },
+  };
+  /** Lo que se ve en un paso: un pedacito del video de esa máquina, una foto, un dibujo grande o un dibujito. */
+  const clip = k => `/assets/guias/${k}`, deCatalogo = (k, an) => mini(`${CFG.SUPABASE_URL}/storage/v1/object/public/${k}`, an);
+  function medio(x, chico) {
+    const [t, k] = [x.ver.slice(0, 2), x.ver.slice(2)];
+    if (t === 'v:') return chico ? `<img src="${clip(k)}.jpg" alt="" loading="lazy">` : `<div class="q-ver${/^11-/.test(k) ? ' ancho' : ''}"><video src="${clip(k)}.mp4" poster="${clip(k)}.jpg" muted loop playsinline preload="none" aria-label="Video de este paso"></video></div>`;
+    if (t === 'f:') return chico ? `<img src="${esc(deCatalogo(k, 120))}" alt="" loading="lazy">` : `<div class="q-ver foto"><img src="${esc(deCatalogo(k, 800))}" alt="${esc(x.titulo)}"></div>`;
+    if (t === 'd:') return chico ? dibujo('cuchilla') : `<div class="q-ver dibujada">${GRANDES[k]()}</div>`;
+    return chico ? dibujo(x.ver) : `<div class="q-ver icono">${dibujo(x.ver)}</div>`;
+  }
+  /** Los videos andan solos mientras se ven, y paran al salir de la pantalla. Si alguien pidió menos movimiento, se tocan. */
+  const quieto = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const mira = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(({ target: v, isIntersecting: si }) => si ? v.play().catch(e => { if (e.name === 'NotAllowedError') v.controls = true; }) : v.pause()), { threshold: .35 }) : null;
+  function prender() {
+    mira?.disconnect();
+    caja.querySelectorAll('.q-ver video').forEach(v => { v.muted = true; if (quieto || !mira) v.controls = true; else mira.observe(v); });
+    caja.querySelectorAll('.q-ver img').forEach(i => { i.onerror = () => { i.closest('.q-ver').hidden = true; }; });
+    const a = caja.querySelector('.q-saltar [aria-current]'); if (a) a.parentNode.scrollLeft = a.offsetLeft - a.parentNode.clientWidth / 2 + a.clientWidth / 2;
+  }
   /** De a un paso, grande y con los números arriba para saltar al que haga falta; o todos juntos, para mirarlos de una. */
-  function tutorial(p) {
-    if (p) { pasos = Usos.pasos(p); paso = 0; }
-    const ojo = x => x.dibujo === 'mano' || x.dibujo === 'anteojos', x = pasos[paso], n = pasos.length;
+  function tutorial() {
+    const ojo = x => x.ver === 'mano' || x.ver === 'anteojos', x = pasos[paso], n = pasos.length;
     const modos = `<div class="q-modos" role="group" aria-label="Cómo verlo"><button type="button" data-junto="no" aria-pressed="${!junto}">De a un paso</button><button type="button" data-junto="si" aria-pressed="${junto}">Ver todo junto</button></div>`;
-    if (junto) return `${modos}<ol class="q-pasos">${pasos.map((y, i) => `<li${ojo(y) ? ' class="ojo"' : ''}><span class="dib">${dibujo(y.dibujo)}<i>${i + 1}</i></span><div><b>${esc(y.titulo)}</b>${y.detalle ? `<p>${esc(y.detalle)}</p>` : ''}</div></li>`).join('')}</ol>`;
-    return `${modos}<div class="q-saltar" role="group" aria-label="Ir a un paso">${pasos.map((y, i) => `<button type="button" data-paso="${i}" aria-label="Paso ${i + 1}: ${esc(y.titulo)}"${i === paso ? ' aria-current="step"' : ''}${i < paso ? ' class="hecho"' : ''}>${dibujo(y.dibujo)}<b>${i + 1}</b></button>`).join('')}</div>
-      <div class="q-paso${ojo(x) ? ' ojo' : ''}" id="q-paso" aria-live="polite"><span class="dib">${dibujo(x.dibujo)}</span><small>Paso ${paso + 1} de ${n}</small><h3>${esc(x.titulo)}</h3><p>${esc(x.detalle)}</p></div>
+    if (junto) return `${modos}<ol class="q-pasos">${pasos.map((y, i) => `<li${ojo(y) ? ' class="ojo"' : ''}>${medio(y)}<div><i>${i + 1}</i><span><b>${esc(y.titulo)}</b>${y.detalle ? `<p>${esc(y.detalle)}</p>` : ''}</span></div></li>`).join('')}</ol>`;
+    return `${modos}<div class="q-saltar" role="group" aria-label="Ir a un paso">${pasos.map((y, i) => `<button type="button" data-paso="${i}" aria-label="Paso ${i + 1}: ${esc(y.titulo)}"${i === paso ? ' aria-current="step"' : ''}${i < paso ? ' class="hecho"' : ''}><span>${medio(y, true)}</span><b>${i + 1}</b></button>`).join('')}</div>
+      <div class="q-paso${ojo(x) ? ' ojo' : ''}" id="q-paso" aria-live="polite">${medio(x)}<div><small>Paso ${paso + 1} de ${n}</small><h3>${esc(x.titulo)}</h3><p>${esc(x.detalle)}</p></div></div>
       <div class="q-mover"><button type="button" data-paso="${paso - 1}"${paso ? '' : ' disabled'}>Anterior</button>${paso < n - 1 ? `<button type="button" class="si" data-paso="${paso + 1}">Siguiente</button>` : '<button type="button" class="si" data-paso="0">Empezar de nuevo</button>'}</div>`;
   }
-  function irA(n) { if (n < 0 || n >= pasos.length) return; paso = n; document.getElementById('q-tuto').innerHTML = tutorial(); }
+  function irA(n) { if (n < 0 || n >= pasos.length) return; paso = n; document.getElementById('q-tuto').innerHTML = tutorial(); prender(); }
   function datos(p) {
     const l = String(p.descr || '').split('\n').map(x => /^\W*([A-ZÁÉÍÓÚ][^:.]{2,34}):\s*([^:]{1,60})$/.exec(x.trim())).filter(m => m && !/importante|nota|atenci|incluye|ideal/i.test(m[1])).slice(0, 14);
     return l.length ? `<details class="q-datos"><summary>Medidas y datos</summary><dl>${l.map(m => `<div><dt>${esc(m[1])}</dt><dd>${esc(m[2].replace(/\.$/, ''))}</dd></div>`).join('')}</dl></details>` : '';
   }
   function verProducto(p, aPedir) {
     const ins = Usos.insumos(p, todos), propio = Usos.esInsumo(p), c = corto(p), clip = Usos.tipo(p) === 'clips';
-    const cabeza = `<div class="q-prod">${foto(p, 240)}<div><h1>${esc(p.name)}</h1></div></div>`;
+    listos = false; const cabeza = `<div class="q-prod">${foto(p, 240)}<div><h1>${esc(p.name)}</h1></div></div>`;
     if (propio) return mostrar(`${clip ? volver('No es este, ver todos los clips', '/q/clips') : ''}<h1>${clip ? 'Pedí más clips' : 'Pedí más'}</h1><p class="q-sub">${esc([c.sigla, c.para].filter(Boolean).join(' · '))}</p>${pedir([p])}<h2>Cómo se usa</h2>${guia(p).replace('<h2>Paso a paso</h2>', '')}`, p.name);
     const sinDato = `<p class="q-sub" style="margin:18px 0 0">Decinos qué te falta y te respondemos con lo que lleva tu máquina.</p><a class="q-wa" href="${esc(wa(`¡Hola, EBTOOLS! Tengo esta máquina: ${p.name}. Necesito pedir insumos o repuestos.`))}">${dibujo('wa')}Preguntar por WhatsApp</a>`;
     mostrar(`${cabeza}<div class="q-modos" role="group" aria-label="Qué querés ver"><button type="button" data-ver="guia" aria-pressed="${!aPedir}">Cómo se usa</button><button type="button" data-ver="pedir" aria-pressed="${!!aPedir}">Pedir insumos</button></div>
@@ -96,41 +136,64 @@
   }
 
   // ---------- pedir ----------
+  /** Elegir cuántas (con la pila que crece) y, después, los datos. Quien ya pidió no los vuelve a escribir: con un toque está. */
   function pedir(ps) {
     ps = [...ps].sort((a, b) => (corto(a).orden || 0) - (corto(b).orden || 0));
-    lista = ps; cant = new Map(ps.map(p => [p.id, ps.length === 1 ? 1 : 0])); pedidoId = '';
-    const d = leer('q_datos'), uno = ps.length === 1;
+    lista = ps; cant = new Map(ps.map(p => [p.id, ps.length === 1 ? 1 : 0])); pedidoId = ''; poner = null;
+    const d = leer('q_datos'), uno = ps.length === 1; listos = !!(d.nombre && d.contacto && d.direccion);
     const cuantos = p => `<div class="q-cuantos"><button type="button" data-menos="${p.id}" aria-label="Una menos">−</button><input data-n="${p.id}" inputmode="numeric" maxlength="4" value="${cant.get(p.id)}" aria-label="Cantidad de ${esc(p.name)}"><button type="button" class="mas" data-mas="${p.id}" aria-label="Una más">+</button></div>`;
-    return `<div style="margin-top:16px">${ps.map(p => `<div class="q-item${uno ? ' q-uno si' : ''}" data-item="${p.id}">${foto(p, uno ? 480 : 160)}${uno ? '' : corto(p).orden ? `<b><strong>${esc(corto(p).sigla)}</strong>${esc(corto(p).para)}</b>` : `<b>${esc(p.name)}</b>`}${cuantos(p)}${uno ? `<small data-que="${p.id}">${plural(p, 1)}${corto(p).trae && Usos.tipo(p) === 'clips' ? ` ${esc(corto(p).trae.replace('Caja ', ''))} clips` : ''}</small>` : ''}</div>`).join('')}</div>
-      <h2>Tus datos</h2><form class="q-form" id="q-form" novalidate>
-        <label>Nombre<input name="nombre" autocomplete="name" maxlength="80" value="${esc(d.nombre)}"></label>
-        <label>WhatsApp o teléfono<input name="contacto" type="tel" autocomplete="tel" maxlength="80" value="${esc(d.contacto)}"></label>
-        <label>Dirección<input name="direccion" autocomplete="street-address" maxlength="160" value="${esc(d.direccion)}" placeholder="Calle, número y localidad"></label>
+    const sirve = p => (/ideal para ([^.]+)/i.exec(p.short || '') || [])[1] || '';
+    setTimeout(pintar);
+    return `<div class="q-pedido"><div class="q-mesa"><div class="pila" id="q-pila"></div><p class="q-total" id="q-total" aria-live="polite"></p></div>
+      ${uno ? `${cuantos(ps[0])}<div class="q-rapido" role="group" aria-label="Cantidades rápidas">${[1, 3, 5, 10, 20].map(n => `<button type="button" data-cuantas="${n}">${n}</button>`).join('')}</div>`
+        : `<div class="q-items">${ps.map(p => { const c = corto(p); return `<div class="q-item" data-item="${p.id}"><div class="q-mini">${Pila.uno(p)}</div><b>${c.orden ? `<strong>${esc(c.sigla)}</strong>${esc(sirve(p) ? sirve(p)[0].toUpperCase() + sirve(p).slice(1) : c.para)}` : esc(p.name)}</b>${cuantos(p)}</div>`; }).join('')}</div>`}
+      <form class="q-form" id="q-form" novalidate>
+        <div class="q-quien" id="q-quien"${listos ? '' : ' hidden'}><div><small>Te lo mandamos a</small><b>${esc(d.nombre)}</b><span>${esc(d.direccion)}<br>${esc(d.contacto)}</span></div><button type="button" data-h="cambiar">Cambiar</button></div>
+        <div id="q-campos" hidden><h2>¿A dónde te lo mandamos?</h2>
+          <label>Nombre<input name="nombre" autocomplete="name" maxlength="80" value="${esc(d.nombre)}"></label>
+          <label>WhatsApp o teléfono<input name="contacto" type="tel" autocomplete="tel" maxlength="80" value="${esc(d.contacto)}"></label>
+          <label>Dirección<input name="direccion" autocomplete="street-address" maxlength="160" value="${esc(d.direccion)}" placeholder="Calle, número y localidad"></label>
+          <small>Usamos tus datos para preparar el pedido y quedan guardados en este celular para la próxima. <a href="/privacidad">Privacidad</a></small></div>
         <p class="q-error" id="q-error" role="alert"></p>
-        <button class="q-wa">${dibujo('wa')}Pedir por WhatsApp</button>
-        <small>Se abre WhatsApp con el mensaje listo: solo tocás enviar. Usamos tus datos para preparar el pedido. <a href="/privacidad">Privacidad</a></small>
-      </form>`;
+        <div class="q-barra">${listos ? `<button class="q-wa">${dibujo('wa')}Pedir por WhatsApp</button>` : '<button type="button" class="q-wa seguir" data-h="seguir">Seguir</button>'}</div>
+      </form></div>`;
   }
-  function pintarCant(id) {
-    const n = cant.get(id), i = caja.querySelector(`input[data-n="${id}"]`), q = caja.querySelector(`[data-que="${id}"]`);
-    if (document.activeElement !== i) i.value = n;
-    if (q) q.firstChild.textContent = q.textContent.replace(/^\S+/, plural(de(id), n));
-    caja.querySelector(`[data-item="${id}"]`).classList.toggle('si', n > 0);
+  function pintar(id) {
+    const el = document.getElementById('q-pila'); if (!el || !el.clientWidth) return;  // todavía no está a la vista
+    poner ||= Pila.escena(el, lista); poner(lista.map(p => cant.get(p.id)));
+    const hay = lista.filter(p => cant.get(p.id) > 0), uno = lista.length === 1;
+    // "de clips C506", "de 6 mm", "de rollos y clips": corto, para que entre en un renglón
+    const que = (p, n) => { const s = corto(p).sigla, b = p.name.split(/ para |,/)[0].replace(/^(kit|juego|\d+) (de )?/i, '').toLowerCase(), u = plural(p, 1); return b.startsWith(u) ? b.slice(u.length) : 'de ' + (corto(p).orden ? s : [b, s].filter(Boolean).join(' ')); };
+    const renglon = p => { const n = cant.get(p.id), t = Usos.trae(p); return `<strong>${miles(n)} ${plural(p, n)}</strong>${`<span>${uno && t ? `${miles(n * t[0])} ${esc([t[1], corto(p).sigla].filter(Boolean).join(' '))}` : esc(que(p, n))}</span>`}`; };
+    document.getElementById('q-total').innerHTML = hay.length ? hay.map(p => `<span class="q-suma">${renglon(p)}</span>`).join('') : '<span class="q-suma"><strong>Tocá + en lo que necesitás</strong></span>';
+    lista.forEach(p => { const i = caja.querySelector(`input[data-n="${p.id}"]`), n = cant.get(p.id); if (document.activeElement !== i) i.value = n; caja.querySelector(`[data-item="${p.id}"]`)?.classList.toggle('si', n > 0); });
+    caja.querySelectorAll('[data-cuantas]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.cuantas) === cant.get(lista[0].id))));
+    if (id) { document.getElementById('q-error').textContent = ''; navigator.vibrate?.(8); }
+  }
+  const FALTA = 'Elegí cuántas querés, con el botón +.';
+  function seguir() {
+    if (!lista.some(p => cant.get(p.id) > 0)) { document.getElementById('q-error').textContent = FALTA; return; }
+    const c = document.getElementById('q-campos'); c.hidden = false; listos = true;
+    caja.querySelector('.q-barra').innerHTML = `<button class="q-wa">${dibujo('wa')}Pedir por WhatsApp</button>`;
+    c.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' }); c.querySelector('input').focus({ preventScroll: true });
   }
   async function mandar(f) {
-    const v = k => f.elements[k].value.trim(), items = lista.filter(p => cant.get(p.id) > 0), err = document.getElementById('q-error'), b = f.querySelector('button');
-    const falta = !items.length ? 'Elegí cuántas querés, con el botón +.' : v('nombre').length < 2 ? ['nombre', 'Falta tu nombre.'] : v('contacto').replace(/\D/g, '').length < 6 && !/^\S+@\S+\.\S+$/.test(v('contacto')) ? ['contacto', 'Falta un teléfono para responderte.'] : v('direccion').length < 4 ? ['direccion', 'Falta la dirección de entrega.'] : '';
+    const v = k => f.elements[k].value.trim(), items = lista.filter(p => cant.get(p.id) > 0), err = document.getElementById('q-error'), b = f.querySelector('.q-wa');
+    if (!listos) return seguir();
+    const falta = !items.length ? FALTA : v('nombre').length < 2 ? ['nombre', 'Falta tu nombre.'] : v('contacto').replace(/\D/g, '').length < 6 && !/^\S+@\S+\.\S+$/.test(v('contacto')) ? ['contacto', 'Falta un teléfono para responderte.'] : v('direccion').length < 4 ? ['direccion', 'Falta la dirección de entrega.'] : '';
     err.textContent = Array.isArray(falta) ? falta[1] : falta;
-    if (falta) { if (Array.isArray(falta)) f.elements[falta[0]].focus(); return; }
+    if (falta) { if (Array.isArray(falta)) { document.getElementById('q-quien').hidden = true; document.getElementById('q-campos').hidden = false; f.elements[falta[0]].focus(); } return; }
     b.disabled = true; guardar('q_datos', { nombre: v('nombre'), contacto: v('contacto'), direccion: v('direccion') });
     pedidoId ||= crypto.randomUUID();
-    let numero = '';
+    let llego = false;
     try {
       const r = await api('rpc/pedido_crear', { method: 'POST', body: JSON.stringify({ codigo, items: items.map(p => ({ id: p.id, cantidad: cant.get(p.id) })), nombre: v('nombre'), contacto: v('contacto'), direccion: v('direccion'), pedido: pedidoId }) }), j = await r.json();
-      if (r.ok) numero = j; else if (j.code === 'P0001') { err.textContent = j.message + '.'; b.disabled = false; return; }
+      if (r.ok) llego = true; else if (j.code === 'P0001') { err.textContent = j.message + '.'; b.disabled = false; return; }
     } catch (_) { /* sin guardar en el panel, igual llega por WhatsApp */ }
-    const link = wa(`¡Hola, EBTOOLS! Quiero pedir:\n${items.map(p => `• ${cant.get(p.id)} ${plural(p, cant.get(p.id))} de ${p.name}`).join('\n')}\n\nNombre: ${v('nombre')}\nContacto: ${v('contacto')}\nDirección: ${v('direccion')}${numero ? `\n\nPedido N.º ${numero}` : ''}`);
-    mostrar(`<div class="q-listo"><span class="tilde">${dibujo('bien')}</span><h1>${numero ? `Tu pedido es el N.º ${esc(numero)}` : 'Falta un paso'}</h1><p class="q-sub">${numero ? 'Ya nos llegó. Mandanos el mensaje por WhatsApp y te confirmamos.' : 'Mandanos el mensaje por WhatsApp y te confirmamos el pedido.'}</p><a class="q-wa" href="${esc(link)}">${dibujo('wa')}Abrir WhatsApp</a></div>`, 'Pedido');
+    const link = wa(`¡Hola, EBTOOLS! Quiero pedir:\n${items.map(p => `• ${cant.get(p.id)} ${plural(p, cant.get(p.id))}${/^(unidad|resorte|manguera)/.test(plural(p, 2)) && !/^unidad/.test(plural(p, 2)) ? ':' : ' de'} ${p.name}`).join('\n')}\n\nNombre: ${v('nombre')}\nContacto: ${v('contacto')}\nDirección: ${v('direccion')}`);
+    const pila = items.length === lista.length || items.length < 4 ? items : items.slice(0, 3), n = pila.map(p => cant.get(p.id));
+    mostrar(`<div class="q-listo"><div class="pila" id="q-pila"></div><h1>${llego ? `¡Listo, ${esc(v('nombre').split(' ')[0])}!` : 'Falta un toque'}</h1><p class="q-sub">${llego ? 'Ya tenemos tu pedido.' : ''} Se abre WhatsApp con todo escrito: tocá enviar y te confirmamos.</p><a class="q-wa" href="${esc(link)}">${dibujo('wa')}Abrir WhatsApp</a></div>`, 'Pedido');
+    Pila.escena(document.getElementById('q-pila'), pila)(n);
     scrollTo(0, 0); location.href = link;
   }
 
@@ -138,19 +201,22 @@
   caja.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.paso) { const sig = b.classList.contains('si'); irA(Number(x.paso)); (sig ? caja.querySelector('.q-mover .si') : caja.querySelector(`.q-saltar [data-paso="${paso}"]`))?.focus({ preventScroll: true }); return; }
-    if (x.junto) { junto = x.junto === 'si'; guardar('q_junto', { si: junto }); document.getElementById('q-tuto').innerHTML = tutorial(); return; }
+    if (x.junto) { junto = x.junto === 'si'; guardar('q_junto', { si: junto }); document.getElementById('q-tuto').innerHTML = tutorial(); prender(); return; }
     if (x.modo) { modo = x.modo; verFamilia('clips'); }
     if (x.n && b.closest('.q-nums')) { history.pushState(null, '', '?n=' + x.n); rutear(); }
-    if (x.ver) { caja.querySelectorAll('[data-ver]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); document.getElementById('q-guia').hidden = x.ver !== 'guia'; document.getElementById('q-pedir').hidden = x.ver !== 'pedir'; }
+    if (x.ver) { caja.querySelectorAll('[data-ver]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); document.getElementById('q-guia').hidden = x.ver !== 'guia'; document.getElementById('q-pedir').hidden = x.ver !== 'pedir'; pintar(); }
     if (x.yt) { const d = document.createElement('div'); d.className = 'q-video'; d.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${x.yt}?autoplay=1&playsinline=1&rel=0" title="Video" allow="autoplay; fullscreen" allowfullscreen></iframe>`; b.replaceWith(d); }
-    const id = Number(x.mas || x.menos); if (id) { cant.set(id, Math.min(9999, Math.max(lista.length === 1 ? 1 : 0, cant.get(id) + (x.mas ? 1 : -1)))); pintarCant(id); }
+    const id = Number(x.mas || x.menos); if (id) { cant.set(id, Math.min(9999, Math.max(lista.length === 1 ? 1 : 0, cant.get(id) + (x.mas ? 1 : -1)))); pintar(id); }
+    if (x.cuantas) { cant.set(lista[0].id, Number(x.cuantas)); pintar(lista[0].id); }
+    if (x.h === 'seguir') seguir();
+    if (x.h === 'cambiar') { document.getElementById('q-quien').hidden = true; document.getElementById('q-campos').hidden = false; caja.querySelector('[name=nombre]').focus(); }
   });
   // también se pasa deslizando el dedo
   let x0 = null;
   caja.addEventListener('touchstart', e => { x0 = e.target.closest('#q-paso') ? e.touches[0].clientX : null; }, { passive: true });
   caja.addEventListener('touchend', e => { if (x0 === null) return; const d = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(d) > 50) irA(paso + (d < 0 ? 1 : -1)); }, { passive: true });
-  caja.addEventListener('input', e => { const id = e.target.matches('input[data-n]') && Number(e.target.dataset.n); if (id && lista.length) { e.target.value = e.target.value.replace(/\D/g, ''); cant.set(id, Number(e.target.value) || 0); pintarCant(id); } });
-  caja.addEventListener('focusout', e => { const id = e.target.matches('input[data-n]') && Number(e.target.dataset.n); if (id && lista.length) { if (lista.length === 1 && !cant.get(id)) cant.set(id, 1); e.target.value = cant.get(id); pintarCant(id); } });
+  caja.addEventListener('input', e => { const id = e.target.matches('input[data-n]') && Number(e.target.dataset.n); if (id && lista.length) { e.target.value = e.target.value.replace(/\D/g, ''); cant.set(id, Number(e.target.value) || 0); pintar(id); } });
+  caja.addEventListener('focusout', e => { const id = e.target.matches('input[data-n]') && Number(e.target.dataset.n); if (id && lista.length) { if (lista.length === 1 && !cant.get(id)) cant.set(id, 1); e.target.value = cant.get(id); pintar(id); } });
   caja.addEventListener('submit', e => { e.preventDefault(); mandar(e.target); });
 
   async function rutear() {

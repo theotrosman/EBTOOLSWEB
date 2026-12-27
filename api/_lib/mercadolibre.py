@@ -1,0 +1,352 @@
+"""Las ventas de Mercado Libre, por su conexión oficial (OAuth). No se guarda ninguna contraseña.
+
+La cuenta principal da permiso una vez (conectar -> Mercado Libre -> volver) y queda un permiso que se renueva solo. traer() pide lo nuevo cuando
+alguien abre Ventas o Stock, y con el reloj de Vercel. Cada orden pagada entra como venta por despachar (ml_orden, en db/schema.sql); el stock baja al escanear.
+Lo que despacha Mercado Libre desde su depósito (Full) no entra: no sale del nuestro.
+Las publicaciones se unen solas con los productos de la página cuando no hay dudas (parecido); las demás las elige una persona en el panel."""
+import base64
+import hashlib
+import hmac
+import json
+import math
+import re
+import secrets
+import time
+import unicodedata
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+
+from . import http, store
+from .config import ML_APP_ID, ML_APP_SECRET
+
+API = "https://api.mercadolibre.com"
+PERMISO = "https://auth.mercadolibre.com.ar/authorization"
+VUELTA = "https://www.ebtools.com.ar/panel"  # tiene que ser igual, letra por letra, a la de la aplicación en Mercado Libre
+SIN_SALIR = ("pending", "handling", "ready_to_ship")  # estados de un envío que todavía no salió
+OPERADOR = "Ese usuario de Mercado Libre es un operador. El permiso lo tiene que dar la cuenta principal."
+
+
+class Desconectada(RuntimeError):
+    """El permiso ya no sirve: hay que volver a conectar."""
+
+
+def _ahora():
+    return datetime.now(timezone.utc)
+
+
+def cuenta():
+    return store.one("ml_cuenta", [("id", "eq", 1)])
+
+
+def estado(c=None):
+    c = c or cuenta()
+    return {"configurada": bool(ML_APP_ID and ML_APP_SECRET), "conectada": bool(c), **({"cuenta": c["nickname"], "sincronizado": c["sincronizado"] if store.parse_iso(c["sincronizado"]).year > 1971 else None, "error": c["error"]} if c else {})}
+
+
+# =========================================================================== el permiso
+def _b64(b):
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def _hmac(t):
+    return hmac.new(ML_APP_SECRET.encode(), t.encode(), hashlib.sha256).digest()
+
+
+def conectar(jefe):
+    """La dirección de Mercado Libre donde la cuenta principal toca Permitir. `state` va firmado y atado a quien lo pidió: nadie puede colar otra cuenta."""
+    if not (ML_APP_ID and ML_APP_SECRET):
+        raise ValueError("Faltan ML_APP_ID y ML_APP_SECRET en Vercel.")
+    base = "%s.%d.%s" % (secrets.token_urlsafe(12), int(time.time()) + 900, jefe["id"])
+    return {"url": PERMISO + "?" + urllib.parse.urlencode({
+        "response_type": "code", "client_id": ML_APP_ID, "redirect_uri": VUELTA, "state": base + "." + _b64(_hmac("state|" + base)),
+        "code_challenge": _b64(hashlib.sha256(_b64(_hmac("pkce|" + base)).encode()).digest()), "code_challenge_method": "S256"})}
+
+
+def _pedir_token(**datos):
+    r = http.request("POST", API + "/oauth/token", form={"client_id": ML_APP_ID, "client_secret": ML_APP_SECRET, **datos}, headers={"Accept": "application/json"}, timeout=20)
+    try:
+        j = r.json()
+    except ValueError:
+        j = {}
+    if r.status == 200 and j.get("access_token"):
+        return j
+    e = str(j.get("error") or "")[:60]
+    if "operator" in e or "operator" in str(j.get("message") or ""):
+        raise ValueError(OPERADOR)
+    if r.status in (400, 401) and e in ("invalid_grant", "invalid_token", "unauthorized_client"):
+        raise Desconectada("Mercado Libre pide volver a dar el permiso (%s)." % e)
+    raise RuntimeError("Mercado Libre no dio el permiso (%s %s)." % (r.status, e))  # nunca la respuesta entera: puede traer claves
+
+
+def volver(b, jefe):
+    """La vuelta de Mercado Libre: cambia el código por el permiso y lo guarda."""
+    state, code = str(b.get("state") or ""), str(b.get("code") or "")
+    base, _, firma = state.rpartition(".")
+    partes = base.split(".")
+    if not ML_APP_SECRET or len(partes) != 3 or not hmac.compare_digest(firma.encode(), _b64(_hmac("state|" + base)).encode()) or partes[2] != str(jefe["id"]) or not partes[1].isdigit() or int(partes[1]) < time.time():
+        raise ValueError("Ese permiso ya venció. Tocá Conectar Mercado Libre de nuevo.")
+    if not re.fullmatch(r"[\w-]{10,200}", code):
+        raise ValueError("Mercado Libre no mandó el permiso. Probá de nuevo.")
+    try:
+        t = _pedir_token(grant_type="authorization_code", code=code, redirect_uri=VUELTA, code_verifier=_b64(_hmac("pkce|" + base)))
+    except Desconectada:
+        raise ValueError("Ese permiso ya se usó o venció. Tocá Conectar Mercado Libre de nuevo.")
+    if not t.get("refresh_token"):
+        raise ValueError("A la aplicación de Mercado Libre le falta el acceso sin conexión (offline_access). Activalo ahí y conectá de nuevo.")
+    yo = http.get(API + "/users/me", headers={"Authorization": "Bearer " + t["access_token"]}, timeout=15)
+    nick = str((yo.json() if yo.status == 200 else {}).get("nickname") or "")[:80]
+    antes, ahora = cuenta(), store.now_iso()
+    if antes and int(antes["user_id"]) != int(t["user_id"]):
+        raise ValueError("Ya está conectada la cuenta %s. Para usar otra, primero desconectala." % antes["nickname"])
+    fila = {"id": 1, "user_id": int(t["user_id"]), "nickname": nick, "error": None, "conecto": jefe.get("nombre") or "", **_claves(t)}
+    store.upsert("ml_cuenta", {**fila, **({} if antes else {"desde": ahora})}, "id")
+    _anotar(jefe, "creó" if not antes else "cambió", nick)
+    return estado()
+
+
+def desconectar(jefe):
+    c = cuenta()
+    if c:
+        try:  # también se le avisa a Mercado Libre; si no contesta, igual se borra de acá
+            http.request("DELETE", API + "/users/%s/applications/%s" % (c["user_id"], ML_APP_ID), headers={"Authorization": "Bearer " + c["access_token"]}, timeout=10)
+        except Exception:
+            pass
+        store.delete("ml_cuenta", [("id", "eq", 1)])
+        _anotar(jefe, "borró", c["nickname"])
+    return estado()
+
+
+def _anotar(jefe, accion, nick):
+    store.insert("panel_historial", {"quien": jefe["id"], "quien_nombre": jefe.get("nombre") or "", "accion": accion, "cosa": "ml_cuenta", "cosa_id": "1", "nombre": nick})
+
+
+def _claves(t):
+    return {"access_token": t["access_token"], "refresh_token": t["refresh_token"], "vence": (_ahora() + timedelta(seconds=int(t.get("expires_in") or 21600))).isoformat(timespec="seconds"), "candado": "1970-01-01T00:00:00+00:00"}
+
+
+def _renovar(c):
+    """El permiso dura 6 horas y se renueva con uno que sirve una sola vez: lo hace uno solo (candado) y los demás esperan a que termine."""
+    if not store.update("ml_cuenta", [("id", "eq", 1), ("candado", "lt", store.ago_iso(seconds=60))], {"candado": store.now_iso()}):
+        for _ in range(6):
+            time.sleep(1)
+            otra = cuenta()
+            if otra and otra["access_token"] != c["access_token"]:
+                return otra
+        raise RuntimeError("Otra persona está renovando el permiso de Mercado Libre. Probá en un minuto.")
+    fresca = cuenta()
+    if fresca["access_token"] != c["access_token"]:  # alguien lo renovó justo antes de que tomáramos el candado
+        store.update("ml_cuenta", [("id", "eq", 1)], {"candado": "1970-01-01T00:00:00+00:00"})
+        return fresca
+    nuevas = _claves(_pedir_token(grant_type="refresh_token", refresh_token=c["refresh_token"]))
+    for intento in range(4):  # el permiso viejo ya no sirve: el nuevo no se puede perder
+        try:
+            return store.update("ml_cuenta", [("id", "eq", 1)], nuevas)[0]
+        except Exception:
+            if intento == 3:
+                raise
+            time.sleep(1)
+
+
+class _Cliente:
+    def __init__(self, c):
+        self.c = c
+
+    def get(self, ruta, params=None, headers=None):
+        if store.parse_iso(self.c["vence"]) < _ahora() + timedelta(minutes=5):
+            self.c = _renovar(self.c)
+        for vez in (1, 2):
+            r = http.get(API + ruta + ("?" + urllib.parse.urlencode(params) if params else ""), headers={"Authorization": "Bearer " + self.c["access_token"], "Accept": "application/json", **(headers or {})}, timeout=20)
+            if r.status == 401 and vez == 1:
+                self.c = _renovar(self.c)
+                continue
+            if r.status >= 300:
+                raise RuntimeError("Mercado Libre contestó %s en %s" % (r.status, re.sub(r"\d+", "N", ruta)))
+            return r.json()
+
+
+# =========================================================================== traer lo nuevo
+def traer(espera=45, presupuesto=25):
+    """Lo que cambió desde la última vez. Si alguien lo pidió hace menos de `espera` segundos, no se vuelve a pedir."""
+    c = cuenta()
+    if not c or not store.update("ml_cuenta", [("id", "eq", 1), ("sincronizado", "lt", store.ago_iso(seconds=espera))], {"sincronizado": store.now_iso()}):
+        return estado(c)
+    fin, ml = time.time() + presupuesto, _Cliente(c)
+    try:
+        if store.parse_iso(c["publicado"]) < _ahora() - timedelta(hours=12):
+            _publicaciones(ml, fin)
+        r = _ordenes(ml, c, fin)
+        _unir_solas()
+        store.update("ml_cuenta", [("id", "eq", 1)], {"error": None})
+        return {**estado(), **r}
+    except Desconectada as e:
+        store.update("ml_cuenta", [("id", "eq", 1)], {"error": str(e), "candado": "1970-01-01T00:00:00+00:00"})
+        return estado()
+    except Exception as e:
+        store.update("ml_cuenta", [("id", "eq", 1)], {"error": "La última vez no se pudo traer todo. Se vuelve a intentar solo."})
+        store.log("Mercado Libre: %s" % str(e)[:200], "warn")
+        return estado()
+
+
+def _ordenes(ml, c, fin):
+    empezo, desde = store.now_iso(), store.parse_iso(c["desde"])
+    pedir = (store.parse_iso(c["hasta"]) - timedelta(minutes=15)) if c["hasta"] else desde - timedelta(days=10)  # al conectar, también lo que quedó por mandar
+    n, salto, cuentas = 0, 0, {"nuevas": 0, "full": 0}
+    while time.time() < fin:
+        j = ml.get("/orders/search", {"seller": c["user_id"], "order.date_last_updated.from": pedir.strftime("%Y-%m-%dT%H:%M:%S.000-00:00"), "sort": "date_asc", "limit": 50, "offset": salto})
+        lote = j.get("results") or []
+        ya = {str(x["orden"]): bool(x["cancelada"]) for x in store.select("ml_lineas", [("orden", "in", [str(o["id"]) for o in lote])])} if lote else {}
+        for o in lote:
+            if time.time() > fin:
+                return cuentas  # sigue la próxima vez: lo que ya entró no se repite
+            _orden(ml, o, ya, desde, cuentas)
+        n, salto = n + len(lote), salto + 50
+        if not lote or salto >= int((j.get("paging") or {}).get("total") or 0):
+            store.update("ml_cuenta", [("id", "eq", 1)], {"hasta": empezo})
+            break
+    return cuentas
+
+
+def _orden(ml, o, ya, desde, cuentas):
+    id_, tags = str(o["id"]), o.get("tags") or []
+    cancela = o.get("status") in ("cancelled", "invalid") or "fraud_risk_detected" in tags
+    if id_ in ya:
+        if ya[id_] != cancela:
+            store.rpc("ml_orden", o={"orden": id_, "pack": str(o.get("pack_id") or ""), "cancelada": cancela})
+        return
+    if cancela or o.get("status") != "paid":
+        return
+    vieja, envio = store.parse_iso(o["date_created"]) < desde, (o.get("shipping") or {}).get("id")
+    if envio:
+        s = ml.get("/shipments/%s" % int(envio), headers={"x-format-new": "true"})
+        if ((s.get("logistic") or {}).get("type") or s.get("logistic_type")) == "fulfillment":
+            cuentas["full"] += 1
+            return
+        if vieja and s.get("status") not in SIN_SALIR:  # de antes de conectar y ya mandada: no hay nada que escanear
+            return
+    elif vieja and "not_delivered" not in tags:
+        return
+    items = [{"item": str(x["item"]["id"]), "variante": str(x["item"].get("variation_id") or ""), "titulo": _titulo(x["item"].get("title"), x["item"].get("variation_attributes")), "cantidad": int(x["quantity"]),
+              "sku": str(x["item"].get("seller_sku") or x["item"].get("seller_custom_field") or "")} for x in o.get("order_items") or []]
+    if items and store.rpc("ml_orden", o={"orden": id_, "pack": str(o.get("pack_id") or ""), "fecha": o["date_created"], "cliente": str((o.get("buyer") or {}).get("nickname") or ""), "cancelada": False, "items": items}) == "nueva":
+        cuentas["nuevas"] += 1
+
+
+def _titulo(t, atributos):
+    v = ", ".join(str(a.get("value_name") or "") for a in atributos or [] if a.get("value_name"))
+    return (str(t or "") + (" (%s)" % v if v else ""))[:200]
+
+
+def _publicaciones(ml, fin):
+    """Todas las publicaciones de la cuenta, con cada variante aparte: así quedan unidas antes de la primera venta."""
+    ids, sigue = [], None
+    while time.time() < fin - 8:
+        j = ml.get("/users/%s/items/search" % ml.c["user_id"], {"search_type": "scan", "limit": 100, **({"scroll_id": sigue} if sigue else {})})
+        ids += j.get("results") or []
+        sigue = j.get("scroll_id")
+        if not j.get("results") or not sigue:
+            break
+    filas = []
+    for i in range(0, len(ids), 20):
+        if time.time() > fin - 6:
+            break
+        for x in ml.get("/items", {"ids": ",".join(ids[i:i + 20]), "attributes": "id,title,secure_thumbnail,thumbnail,seller_custom_field,variations,status"}):
+            b = x.get("body") or {}
+            if x.get("code") != 200 or b.get("status") == "closed":
+                continue
+            foto = str(b.get("secure_thumbnail") or b.get("thumbnail") or "").replace("http://", "https://")
+            for v in b.get("variations") or [{}]:
+                filas.append({"item": str(b["id"]), "variante": str(v.get("id") or ""), "titulo": _titulo(b.get("title"), v.get("attribute_combinations")), "foto": foto if foto.startswith("https://") else "",
+                              "sku": str(v.get("seller_custom_field") or b.get("seller_custom_field") or "")[:80]})
+    else:
+        store.update("ml_cuenta", [("id", "eq", 1)], {"publicado": store.now_iso()})
+    for i in range(0, len(filas), 200):
+        store.upsert("ml_publicaciones", filas[i:i + 200], "item,variante")
+
+
+# =========================================================================== qué producto es cada publicación
+VACIAS = set("de del la el los las un una para por con sin y o a en al tipo marca nuevo nueva original profesional premium oferta ebtools eb tools envio gratis u unidades x su lt lts litro litros mm cm kg kilos cc n nro numero hp w watts v volts".split())
+UNIDAD = {"litro": "l", "litros": "l", "lts": "l", "lt": "l", "l": "l", "mm": "mm", "cm": "cm", "mts": "m", "mt": "m", "metros": "m", "metro": "m", "m": "m", "kg": "kg", "kilos": "kg", "kilo": "kg", "kgs": "kg", "cc": "cc", "cm3": "cc", "ml": "cc",
+          "hp": "hp", "w": "w", "watts": "w", "v": "v", "volts": "v", "u": "u", "un": "u", "uds": "u", "unidades": "u", "clips": "u", "bar": "bar", "psi": "psi", "discos": "discos", "paletas": "paletas", "boquillas": "boquillas", "\"": "pulg", "pulgadas": "pulg"}
+_MEDIDA = re.compile(r"(\d+(?:[.,]\d+)?(?:/\d+)?)\s*(%s)(?![a-z0-9])" % "|".join(sorted(map(re.escape, UNIDAD), key=len, reverse=True)))
+VARIOS = re.compile(r"\b(pack|combo|promo|oferta x|lote)\b|\b([2-9]|\d\d)\s*(cajas|juegos|kits|rollos)\b|\bx\s*([2-9]|\d\d)\s*(cajas|juegos|kits)?\s*$")
+
+
+IGUALES = {"churrer": "embutidor", "grap": "clip", "gramp": "clip", "broch": "clip", "engrampador": "abrochador", "grapador": "abrochador", "triturador": "picador", "moledor": "picador", "prensa": "formador", "slicer": "cortador", "sopl": "pistol", "soplet": "pistol"}
+SUELTAS = {"kit", "jueg", "set", "maquin", "mini", "bas", "combo", "pack", "caj", "repuest", "herramient", "equip", "gran", "super", "acer", "inox", "inoxidabl", "industrial", "comercial", "carnic"}  # no dicen qué es
+ANDA = {"manual", "electric", "neumatic"}  # cómo funciona: si los dos lo dicen y no coincide, no es
+
+
+def _raiz(p):
+    p = re.sub(r"(?:es|s|as|os|a|o)$", "", p) if len(p) > 4 else p
+    p = re.sub(r"(?:ic)$", "ic", p[:-1] if len(p) > 5 and p[-1] in "ao" else p)
+    return IGUALES.get(p, p)
+
+
+def _leer(t):
+    """Un título en palabras y medidas: ["picador", "carn", "electric"] en orden, y {("n", 22.0), ("mm", 6.0)}."""
+    t = "".join(c for c in unicodedata.normalize("NFD", str(t or "").lower()) if not unicodedata.combining(c)).replace("°", " ").replace("º", " ")
+    t = re.sub(r"(\d)\.(\d{3})(?!\d)", r"\1\2", t)  # 4.400 -> 4400
+    med = {("n", float(n)) for n in re.findall(r"\b(?:n|nro|numero|num)\.?\s*(\d{1,3})\b", t)}
+    for n, u in _MEDIDA.findall(t):
+        med.add((UNIDAD[u], n if "/" in n else float(n.replace(",", "."))))
+    codigos = ["#" + re.sub(r"^u(?=5)", "c", re.sub(r"\W", "", x)) for x in re.findall(r"\b(?:[ucar]|hr|sr)-?\d{2,3}\b|\b711\b|\b604c\b", t)]
+    return [_raiz(p) for p in re.findall(r"[a-z]{2,}", t) if p not in VACIAS] + codigos, med
+
+
+def parecido(publicaciones, productos):
+    """Para cada publicación, sus productos más parecidos con puntaje, y si el primero es seguro. Unir mal descuadra el stock, así que es seguro solo si:
+    es el mismo tipo de cosa (clips no es clipeadora), ninguna medida ni forma de andar se contradice, está casi todo el nombre del producto, y el título
+    dice lo que lo distingue de cada uno de sus parecidos. Los packs tampoco se unen solos. Lo que queda dudoso lo elige una persona."""
+    leidos = {p["id"]: _leer(p["name"]) for p in productos}
+    primera = lambda l: next((x for x in l if x not in SUELTAS), "")
+    tipos = {i: primera(l) for i, (l, _) in leidos.items()}
+    conocidos, juntas = set(tipos.values()), {i: set(l) | m for i, (l, m) in leidos.items()}
+    veces = {}
+    for x in (x for s in juntas.values() for x in s):
+        veces[x] = veces.get(x, 0) + 1
+    pesa = lambda s: sum(math.log(1 + len(leidos) / veces.get(x, 1)) for x in s)
+
+    def choca(id_, pal, med):
+        l, m = leidos[id_]
+        if ANDA & set(l) and ANDA & pal and not ANDA & set(l) & pal:
+            return True
+        return any(not {v for u, v in m if u == uni} & suyas for uni in {u for u, _ in m} for suyas in [{v for u, v in med if u == uni}] if suyas)
+
+    out = {}
+    for pub in publicaciones:
+        l, med = _leer(pub["titulo"])
+        pal, tipo = set(l), next((x for x in l if x in conocidos), "")
+        dice = pal | med
+        lista = sorted(((i, round(pesa(s & dice) / (pesa(s) + .35 * pesa({x for x in pal - s if x in veces})) + (.15 if tipos[i] == tipo else 0), 3)) for i, s in juntas.items() if s & dice and not choca(i, pal, med)), key=lambda x: -x[1])
+        seguro = False
+        if lista and tipo and tipos[lista[0][0]] == tipo and not VARIOS.search(" ".join(re.findall(r"\w+", pub["titulo"].lower()))):
+            a = juntas[lista[0][0]]
+            sigue = {i for i in juntas if not choca(i, pal, med)}
+
+            def gana(i):  # ¿el título dice algo que el elegido tiene y este no?
+                b = juntas[i]
+                a_favor, en_contra = pesa((a - b) & dice), pesa((b - a) & dice) if i in sigue else 0
+                if a_favor or en_contra or a - b or i not in sigue:
+                    return a_favor > 1.4 * en_contra
+                return not any(isinstance(x, tuple) for x in b - a)  # el otro es igual más una medida que el título no dice: puede ser cualquiera
+            seguro = pesa(a & dice) >= .6 * pesa(a) and all(gana(i) for i in juntas if tipos[i] == tipo and i != lista[0][0])
+        out[(pub["item"], pub["variante"])] = (lista[:3], seguro)
+    return out
+
+
+def _unir_solas():
+    """Une las que no dejan dudas. Nunca toca las que ya eligió una persona."""
+    faltan = store.select("ml_publicaciones", [("product_id", "is", None), ("ignorar", "eq", False), ("vinculo", "eq", "")], limit=1000)
+    if not faltan:
+        return
+    r = parecido(faltan, store.select("products", [("active", "eq", True)], cols="id,name", limit=2000))
+    lista = [{"item": k[0], "variante": k[1], "producto": l[0][0]} for k, (l, seguro) in r.items() if seguro]
+    if lista:
+        store.rpc("ml_unir", lista=lista, quien_="automático")
+
+
+def dudosas():
+    """Las que faltan unir, cada una con los productos más parecidos primero: para la pantalla."""
+    faltan = store.select("ml_publicaciones", [("product_id", "is", None), ("ignorar", "eq", False)], limit=1000)
+    r = parecido(faltan, store.select("products", [("active", "eq", True)], cols="id,name", limit=2000)) if faltan else {}
+    return {"publicaciones": [{**{k: p[k] for k in ("item", "variante", "titulo", "foto", "sku")}, "parecidos": [x[0] for x in r[(p["item"], p["variante"])][0]]} for p in faltan]}
