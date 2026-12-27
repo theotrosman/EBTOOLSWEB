@@ -64,7 +64,7 @@ class Base(unittest.TestCase):
         psql(SUPABASE)
         esquema = (RAIZ / "db/schema.sql").read_text(encoding="utf-8")
         psql(esquema)
-        psql(GENTE + "insert into products (id, name, active) values (1, 'Picadora', true), (2, 'Oculto', false); insert into categories (key, label) values ('agro', 'Agro');"
+        psql(GENTE + "insert into products (id, name, active) values (1, 'Picadora', true), (2, 'Oculto', false); select setval(pg_get_serial_sequence('products', 'id'), 1000); insert into categories (key, label) values ('agro', 'Agro');"
              "insert into banner (id, text) values (1, 'Hola'); insert into analytics_events (type) values ('pageview');")
         psql(esquema)  # se tiene que poder volver a correr con datos adentro
 
