@@ -12,24 +12,32 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=32">
+  <link rel="stylesheet" href="css/panel.css?v=33">
 </head>
 <body>
 
 <!-- ===== LOGIN ===== -->
 <div id="login-view" class="login-wrap">
-  <form id="login-form" class="login-card" autocomplete="off">
+  <form id="login-form" class="login-card con-pin" autocomplete="off" novalidate>
     <img src="assets/logo-ebtools.svg" alt="EBTOOLS" class="login-logo">
     <div class="login-title">Panel de EBTOOLS</div>
-    <div class="login-sub">Entrá con tu usuario y contraseña</div>
+    <div class="login-sub">Entrá con tu usuario y tu PIN</div>
     <label class="field">
       <span>Usuario</span>
       <input type="text" id="login-user" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
     </label>
-    <label class="field">
-      <span>Contraseña</span>
-      <input type="password" id="login-pass" required autocomplete="current-password">
-    </label>
+    <div class="field">
+      <div class="pin-t"><label for="login-pass" id="login-pass-t">PIN de 6 números</label><span id="login-cuenta" aria-hidden="true">0 de 6</span></div>
+      <div class="us-pin">
+        <div class="pin-casas" aria-hidden="true"><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div>
+        <input type="password" id="login-pass" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <button type="button" class="icon-btn" id="login-ver" aria-controls="login-pass">Ver</button>
+      </div>
+      <div class="teclado" id="teclado" role="group" aria-label="Teclado del PIN">
+        <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+        <button type="button" class="chica" data-k="ver">Ver</button><button type="button" data-k="0">0</button><button type="button" class="chica" data-k="borrar" aria-label="Borrar el último número"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-7 7 7 7h12zM17 9l-6 6M11 9l6 6"/></svg></button>
+      </div>
+    </div>
     <button type="submit" class="btn-primary" id="login-btn">Ingresar</button>
     <div class="login-error" id="login-error"></div>
   </form>
@@ -60,6 +68,9 @@
         </div>
         <div class="tab-g"><span>Clientes nuevos</span>
           <button class="tab" data-tab="prospeccion"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Prospección</button>
+        </div>
+        <div class="tab-g"><span>Tu equipo</span>
+          <button class="tab" data-tab="usuarios"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg>Usuarios</button>
         </div>
       </nav>
       <div class="admin-pie"><span id="admin-user" class="admin-user"></span><a class="btn-ghost" href="/" target="_blank" rel="noopener">Ver la web</a><button id="logout-btn" class="btn-ghost">Salir</button></div>
@@ -286,6 +297,21 @@
       </div>
     </section>
 
+    <section id="tab-usuarios" class="tab-panel" data-privado>
+      <div class="panel-head">
+        <div><h2>Usuarios</h2><p>Quién entra al panel y qué puede usar cada uno.</p></div>
+        <button class="btn-primary" id="us-nuevo">+ Nuevo usuario</button>
+      </div>
+      <div id="us-lista"></div>
+      <div class="us-h"><div><h3>Historial</h3><p>Cada movimiento lleva un número que no se repite ni se saltea, y no se puede cambiar ni borrar.</p></div><button type="button" class="btn-ghost" id="us-revisar">Revisar faltantes</button></div>
+      <p class="us-revision" id="us-revision" role="status" hidden></p>
+      <div class="us-filtros"><label><span>Persona</span><select id="us-quien"></select></label><label><span>Día</span><input type="date" id="us-dia"></label></div>
+      <ul class="us-historial" id="us-historial"></ul>
+      <button type="button" class="btn-ghost" id="us-mas" hidden>Ver más</button>
+    </section>
+
+    <div class="caja" id="sin-permisos" hidden><h3>Todavía no tenés nada habilitado</h3><p>Pedile a quien administra el panel que te dé permisos y volvé a entrar.</p></div>
+
   </main>
   </div>
 
@@ -333,7 +359,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="js/config.js?v=21"></script>
 <script src="js/seguro.js?v=2"></script>
-<script src="js/panel.js?v=30"></script>
+<script src="js/panel.js?v=31"></script>
+<script src="js/usuarios.js?v=1"></script>
 <script src="js/compras.js?v=4"></script>
 <script src="js/prospector-gate.js?v=5"></script>
 <script src="js/guia.js?v=7"></script>

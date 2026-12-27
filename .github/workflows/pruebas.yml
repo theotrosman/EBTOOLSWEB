@@ -26,6 +26,12 @@ jobs:
           cache-dependency-path: tests/requisitos.txt
       - name: Sitio y API
         run: python3 -m unittest tests.test_sitio tests.test_api
+      - name: Permisos de la base
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createuser --superuser "$USER" || true
+          createdb pruebas
+          BASE_PRUEBAS=pruebas python3 -m unittest -v tests.test_base
       - name: Instalar el navegador
         run: pip install -q -r tests/requisitos.txt && playwright install --with-deps chromium
       - name: Web y panel en el navegador

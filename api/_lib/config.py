@@ -99,7 +99,8 @@ En Portada, Orden y Banner, la barra Guardar cambios aparece abajo recién cuand
 [banner] Banner: el aviso de arriba de todo en la web. Se escribe el texto, se prende Mostrar banner en el sitio y se toca Guardar cambios. Al lado se ve cómo queda. Para sacarlo se apaga y se guarda.
 [estadisticas] Estadísticas de la web, en cuatro partes: Resumen (consultas por WhatsApp, personas, visitas), Productos (los más vistos, los que nadie abrió, qué buscan y qué no encuentran), Personas (de dónde llegan, a qué hora, de qué provincia) y Recorridos (el paso a paso de cada visita). Arriba se elige el período. Una persona puede entrar varias veces: cada vez es una visita.
 [mail] Mail: empresas que entraron a la web desde un mail de Prospección, qué miraron y si consultaron.
-[prospeccion] Prospección: buscar clientes nuevos y escribirles. Se entra con PIN."""
+[prospeccion] Prospección: buscar clientes nuevos y escribirles. Se entra con PIN.
+[usuarios] Usuarios: solo lo ve quien administra. + Nuevo usuario crea la cuenta de una persona: nombre, usuario, PIN de 6 números (el panel sugiere uno) y qué secciones puede usar. Se entra una vez y la sesión queda abierta. Con 5 PIN mal seguidos hay que esperar 15 minutos, o que quien administra ponga otro PIN. Al tocar a una persona se cambian los permisos, se pone otro PIN o se desactiva a alguien, que deja de poder entrar en el momento. Abajo está el historial: quién cambió cada cosa. Cada persona ve en el menú solo las secciones que tiene habilitadas."""
 
 
 def con_nombre(text):

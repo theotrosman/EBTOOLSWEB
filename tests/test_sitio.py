@@ -138,7 +138,7 @@ class Repo(unittest.TestCase):
         self.assertEqual(set(re.findall(r"create table if not exists (\w+)", t)), cerradas, "toda tabla nueva tiene que quedar cerrada")
         for regla in re.findall(r"create policy (.*?);", t.replace("'')", ")"), re.S):
             if re.search(r"for (?:all|insert|update|delete)\b", regla) and "analytics public insert" not in regla:
-                self.assertIn("is_admin()", regla)
+                self.assertRegex(regla, r"is_admin\(\)|puede\(")
             self.assertNotRegex(regla, r"on pr_|on %I.*pr_")
 
 
