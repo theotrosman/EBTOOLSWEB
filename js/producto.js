@@ -190,7 +190,7 @@ function buildSlideHtml(item, i, productName) {
   }
   if (item.type === 'vid') {
     return `<div class="carousel-slide carousel-slide--vid" data-idx="${i}">
-      <video src="${esc(item.url)}" playsinline preload="metadata"
+      <video src="${esc(item.url)}" playsinline preload="none"
              onerror="this.parentElement.style.display='none'"></video>
       <div class="slide-play-btn">${PLAY_SVG_LG}</div>
     </div>`;
