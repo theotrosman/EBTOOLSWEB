@@ -7,6 +7,7 @@ Lo que no es de El Bahiense S.A.I.C. (EBTOOLS) y se usa en este sitio, con su li
 | [supabase-js](https://github.com/supabase/supabase-js) 2.45.4 | Conexión con la base (se carga desde jsDelivr) | MIT |
 | [Chart.js](https://github.com/chartjs/Chart.js) 4.4.1 | Gráficos del panel (se carga desde cdnjs) | MIT |
 | [SheetJS CE](https://sheetjs.com) 0.20.3 | Importar y exportar Excel en el panel (se carga desde su CDN) | Apache 2.0 |
+| [jsQR](https://github.com/cozmo/jsQR) 1.4.0 | Leer códigos QR con la cámara en el panel (se carga desde jsDelivr) | Apache 2.0 |
 | [Inter](https://github.com/rsms/inter) | Tipografía (se carga desde Google Fonts) | SIL Open Font License 1.1 |
 | [Feather](https://github.com/feathericons/feather) | Parte de los íconos de línea | MIT, texto abajo |
 | [Simple Icons](https://github.com/simple-icons/simple-icons) | Dibujo de los íconos de WhatsApp y otras redes | CC0 1.0 |

@@ -5,14 +5,14 @@ const Usuarios = (() => {
   // los mismos permisos que en db/schema.sql y api/_lib/usuarios.py
   const PERMISOS = [
     ['escaneo', 'Escaneo', 'Sumar y restar stock escaneando con el celular', 'Escaneo'],
-    ['conteo', 'Conteo de stock', 'Contar lo que hay en el depósito', 'Conteo'],
+    ['conteo', 'Conteo de stock', 'Contar lo que hay, sin ver cuánto espera el sistema', 'Conteo'],
+    ['pedidos', 'Pedidos', 'Ver y responder lo que los clientes piden desde el QR', 'Pedidos'],
     ['catalogo', 'Productos y categorías', 'Crear, cambiar y borrar productos, categorías y fotos', 'Productos'],
     ['compra', 'Detalle de compra', 'Armar el PDF para el cliente', 'Compra'],
     ['web', 'Cómo se ve la web', 'Portada, orden y banner', 'Web'],
     ['estadisticas', 'Estadísticas', 'Visitas de la web y de los mails', 'Estadísticas'],
     ['prospeccion', 'Prospección', 'Clientes nuevos. Además pide el PIN de Prospección', 'Prospección'],
   ];
-  const FALTAN = ['escaneo', 'conteo'];  // se pueden ir asignando, pero su sección todavía no está hecha
   // los dibujos de cada sección son los mismos del menú
   const DIBUJOS = {
     catalogo: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
@@ -22,12 +22,13 @@ const Usuarios = (() => {
     prospeccion: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     escaneo: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/>',
     conteo: '<path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M9 2h6v4H9zM8 14l3 3 5-6"/>',
+    pedidos: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
     admin: '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9M17 6l3 3"/>',
     creo: '<path d="M12 5v14M5 12h14"/>', cambio: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', borro: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', freno: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
   const dibujo = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DIBUJOS[k]}</svg>`;
   const ACCION = { 'creó': 'creo', 'cambió': 'cambio', 'borró': 'borro', 'frenó': 'freno' };
-  const COSAS = { products: 'el producto', categories: 'la categoría', subcategories: 'la subcategoría', banner: 'el banner', panel_usuarios: 'el usuario' };
+  const COSAS = { products: 'el producto', categories: 'la categoría', subcategories: 'la subcategoría', banner: 'el banner', panel_usuarios: 'el usuario', stock: 'cómo se cuenta', pedidos: 'el pedido' };
   const DATOS = { name: 'nombre', label: 'nombre', slug: 'link', cats: 'categorías', subcats: 'subcategorías', img: 'foto', images: 'fotos', videos: 'videos', short: 'descripción corta', descr: 'descripción',
     related_ids: 'relacionados', featured: 'portada', featured_sort: 'portada', badge: 'etiqueta', badge_color: 'etiqueta', badge_enabled: 'etiqueta', availability: 'disponibilidad', active: 'visible en la web',
     icon: 'dibujo', cat: 'categoría', text: 'texto', usuario: 'usuario', nombre: 'nombre', 'es_admin:si': 'administra todo', 'es_admin:no': 'ya no administra', 'activo:si': 'puede entrar de nuevo', 'activo:no': 'desactivado: no puede entrar', pin: 'PIN', frenado: 'Alguien puso mal el PIN 5 veces seguidas' };
@@ -48,6 +49,13 @@ const Usuarios = (() => {
   // cada persona tiene su color, según el orden en que se creó: como nadie se borra, no cambia nunca
   const COLORES = 8;
   let color = new Map();
+  const pintarColores = l => { color = new Map(l.map((u, i) => [u.id, i % COLORES])); };
+  /** Para otras pantallas que muestran quién hizo algo. */
+  async function cargarGente() {
+    const { data } = await sb.from('panel_usuarios').select('id,nombre').order('created_at');
+    pintarColores(data || []);
+    return data || [];
+  }
   const iniciales = n => { const p = String(n || '?').trim().split(/\s+/); return (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); };
   const cara = (id, nombre, marca = '') => `<span class="us-cara${color.has(id) ? ' c' + color.get(id) : ''}" aria-hidden="true">${esc(iniciales(nombre))}${marca}</span>`;
   const puedeQue = u => (u.es_admin ? `<span class="us-que admin">${dibujo('admin')}Administra todo</span>` : PERMISOS.filter(([k]) => u.permisos.includes(k)).map(p => `<span class="us-que">${dibujo(p[0])}${p[3]}</span>`).join('')) || '<span class="us-que nada">Sin permisos</span>';
@@ -61,7 +69,7 @@ const Usuarios = (() => {
     $('us-quien').innerHTML = '<option value="">Todos</option>' + gente.map(u => `<option value="${esc(u.id)}"${u.id === quien ? ' selected' : ''}>${esc(u.nombre)}</option>`).join('');
   }
   const permisosDe = v => 'permisos: ' + (v.split('+').filter(Boolean).map(k => PERMISOS.find(p => p[0] === k)?.[1] || k).join(' + ') || 'ninguno');
-  const cambios = d => [...new Set(d.split(',').filter(Boolean).map(k => DATOS[k] || (k.startsWith('permisos:') ? permisosDe(k.slice(9)) : k)))].join(', ');
+  const cambios = d => [...new Set(d.split(',').filter(Boolean).map(k => DATOS[k] || (k.startsWith('permisos:') ? permisosDe(k.slice(9)) : k.startsWith('estado:') ? k.slice(7) : k.startsWith('unidad:') ? 'por ' + k.slice(7) : k.startsWith('minimo:') ? (k === 'minimo:no' ? 'sin aviso' : 'avisar con ' + k.slice(7)) : k)))].join(', ');
   async function historial() {
     let q = sb.from('panel_historial').select('*').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(hasta + 1);
     if (quien) q = q.eq('quien', quien);
@@ -96,7 +104,7 @@ const Usuarios = (() => {
       $('us-lista').innerHTML = `<div class="caja us-vacio"><p>${/42P01|PGRST205/.test(error.code) ? 'Falta actualizar la base: hay que correr db/schema.sql en Supabase.' : 'No se pudo cargar. Fijate si hay internet y probá de nuevo.'}</p></div>`;
       return;
     }
-    color = new Map(data.map((u, i) => [u.id, i % COLORES]));
+    pintarColores(data);
     gente = data.sort((a, b) => b.activo - a.activo || b.es_admin - a.es_admin);
     pintar();
     await historial();
@@ -110,7 +118,7 @@ const Usuarios = (() => {
       <div class="field"><label for="us-pin">PIN de 6 números</label><div class="us-pin"><div class="pin-campo"><div class="pin-casas" aria-hidden="true"><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div><input type="text" id="us-pin" name="pin" value="${u ? '' : pinNuevo()}" inputmode="numeric" autocomplete="off"></div><button type="button" class="icon-btn" id="us-otro">${u ? 'Sugerir uno' : 'Otro'}</button></div>
         <small class="check-hint">${u ? 'Vacío, sigue el que tiene. Si lo cambiás, se cierran sus sesiones y tiene que volver a entrar.' : 'Usá el sugerido o tocá los casilleros y escribí otro. Una fecha va con dos números cada parte: 05 03 98.'}</small></div>` +
       check('es_admin', '1', u?.es_admin, 'Administrador', 'Puede todo, también manejar usuarios', 'admin') +
-      `<fieldset class="us-permisos" id="us-permisos"><legend>Qué puede usar</legend>${PERMISOS.map(([k, t, s]) => check('permisos', k, u?.permisos.includes(k), FALTAN.includes(k) ? `${t} <span class="tag">Próximamente</span>` : t, s, k)).join('')}</fieldset>` +
+      `<fieldset class="us-permisos" id="us-permisos"><legend>Qué puede usar</legend>${PERMISOS.map(([k, t, s]) => check('permisos', k, u?.permisos.includes(k), t, s, k)).join('')}</fieldset>` +
       (u && u.id !== yo.id ? check('activo', '1', u.activo, 'Puede entrar', 'Apagalo si ya no trabaja con vos. Deja de poder usar el panel en el momento', 'freno') : '');
   }
   function preparar(u) {
@@ -165,5 +173,5 @@ const Usuarios = (() => {
     $('us-revisar').addEventListener('click', revisar);
     $('us-mas').addEventListener('click', () => { hasta += POR_VEZ; historial(); });
   });
-  return { abrir, pinNuevo, cambios };
+  return { abrir, pinNuevo, cambios, cara, cargarGente };
 })();
