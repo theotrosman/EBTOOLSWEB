@@ -104,7 +104,7 @@ const Stock = (() => {
     pintarCuenta();
   }
   async function dale() {
-    const n = Number(h.n), nota = (h.nota || '').trim(), yaEra = h;
+    const n = Number(h.n), nota = [h.ml, (h.nota || '').trim()].filter(Boolean).join(' · '), yaEra = h;
     if (h.modo !== 'conteo' && OBLIGA.includes(h.motivo) && nota.length < 3) { $('st-error').textContent = 'Contá qué pasó: queda en el registro.'; $('st-nota').focus(); return; }
     if (['venta', 'devolucion'].includes(h.motivo) && h.modo !== 'conteo' && h.venta === undefined) return elegirVenta();
     $('st-dale').disabled = true; $('st-hoja').classList.add('esperando');
@@ -138,9 +138,22 @@ const Stock = (() => {
       <div class="st-ventas">${data.sort((a, z) => sirve(z) - sirve(a)).map(v => `<button type="button" data-venta="${esc(v.id)}"${sirve(v) ? '' : ' disabled'}><span class="st-letra" aria-hidden="true">${esc(v.cliente.trim().charAt(0).toUpperCase())}</span><span><b>${esc(v.cliente)}</b><small>N.º ${esc(v.id)}${v.referencia ? ` · ${esc(v.referencia)}` : ''} · ${vuelve ? 'salieron' : 'faltan'} ${esc(cosas(v.falta, u))}</small></span>${Ventas.canal(v.canal)}</button>`).join('')
         || `<p class="st-aviso">${vuelve ? 'No hay ninguna venta de este producto que haya salido.' : `No hay ninguna venta anotada con este producto.${puede('ventas') ? '' : ' Pedí que la anoten en Ventas y volvé a escanear.'}`}</p>`}</div>
       <p class="st-error" id="st-error" role="alert"></p>
-      ${vuelve ? '<button type="button" class="btn-ghost" data-venta="0">No sé de cuál es</button>' : puede('ventas') ? '<button type="button" class="btn-ghost" data-h="nueva">+ Anotar una venta nueva</button>' : ''}${vuelve ? '' : '<button type="button" class="btn-ghost" data-h="buscar">Buscar ventas nuevas de Mercado Libre</button>'}<button type="button" class="enlace" data-h="volver">Cambiar la cantidad</button><button type="button" id="st-dale" hidden></button>`;
+      ${vuelve ? '<button type="button" class="btn-ghost" data-venta="0">No sé de cuál es</button>' : puede('ventas') ? '<button type="button" class="btn-ghost" data-h="nueva">+ Anotar una venta nueva</button>' : ''}${vuelve ? '' : Ventas.conectado() ? '<button type="button" class="btn-ghost" data-h="buscar">Buscar ventas nuevas de Mercado Libre</button>' : '<button type="button" class="btn-ghost" data-h="esMl">Es de Mercado Libre</button>'}<button type="button" class="enlace" data-h="volver">Cambiar la cantidad</button><button type="button" id="st-dale" hidden></button>`;
   }
-  function conVenta(id) { h.venta = id || null; $('st-hoja').querySelectorAll('[data-venta]').forEach(b => b.classList.toggle('si', b.dataset.venta === String(id))); dale(); }
+  /** Mientras la cuenta no está conectada, sus ventas no están en la lista: sale con el número de la etiqueta del envío, para poder buscarla después. */
+  function pintarMl() {
+    const n = cosas(Number(h.n), fila(h.p.id).unidad);
+    $('st-hoja').innerHTML = `${cabeza()}<h3 class="st-pregunta">Venta de Mercado Libre</h3><p class="check-hint">Salen ${esc(n)}.</p>
+      <label class="field"><span>Número de venta o comprador</span><input id="st-ml" type="text" maxlength="60" autocomplete="off" placeholder="Está en la etiqueta del envío"></label>
+      <p class="st-error" id="st-error" role="alert"></p><button type="button" class="st-dale" id="st-dale" data-h="dalMl">Restar ${esc(n)}</button><button type="button" class="enlace" data-h="volver">Volver</button>`;
+    $('st-ml').focus();
+  }
+  function darMl() {
+    if (!h.dudoso) h.ml = $('st-ml').value.trim();
+    if (h.ml.length < 3) { $('st-error').textContent = 'Poné el número de venta o el nombre de quien compró.'; $('st-ml').focus(); return; }
+    h.venta = null; dale();
+  }
+  function conVenta(id) { h.ml = ''; h.venta = id || null; $('st-hoja').querySelectorAll('[data-venta]').forEach(b => b.classList.toggle('si', b.dataset.venta === String(id))); dale(); }
   function pintarListo() {
     const r = h.listo, conteo = h.modo === 'conteo', mal = conteo && !r.coincide;
     $('st-hoja').className = 'st-hoja listo' + (mal ? ' ojo' : '');
@@ -323,7 +336,7 @@ const Stock = (() => {
       if (x.motivo) { if (h.dudoso) return; h.motivo = x.motivo; pintarHoja(); if (OBLIGA.includes(x.motivo)) $('st-nota').focus(); return; }
       if (x.unidad) { d.querySelectorAll('[data-unidad]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); $('st-cambia').hidden = x.unidad === fila(h.p.id).unidad || !fila(h.p.id).contado; return; }
       const id = h.p.id;
-      ({ cerrar: cerrarHoja, dale, otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; pintarHoja(); },
+      ({ cerrar: cerrarHoja, dale, otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl,
         buscar: async () => { const era = h; b.disabled = true; b.textContent = 'Buscando…'; await Ventas.traer(true); if (h === era) { h.venta = undefined; elegirVenta(); } },
         nueva: () => { const era = h; Ventas.anotar({ items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
         etiqueta: () => { cerrarHoja(); pestana('etiquetas').click(); Etiquetas.abrir(id); },

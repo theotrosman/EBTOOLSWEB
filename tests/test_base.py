@@ -312,6 +312,19 @@ class Stock(unittest.TestCase):
         self.assertEqual((self.hay(), self.venta(n)), ("70", "pendiente|50|30|0"), "deshacer la salida la vuelve a dejar pendiente")
         self.assertTrue(self.revisar()["ok"])
 
+    def test_salida_de_mercado_libre_sin_conectar(self):
+        self.contar(100)
+        with self.assertRaisesRegex(Error, "de qué venta"):
+            self.mover(2, "venta", nota=" ")
+        ped = self.pedido()
+        a = self.mover(2, "venta", nota="2000012345", pedido=ped)
+        self.assertEqual(self.mover(2, "venta", nota="2000012345", pedido=ped), a)
+        self.assertEqual((self.hay(), psql("select nota, venta_id is null from stock_movimientos where id = %d" % a["numero"])), ("98", "Mercado Libre · 2000012345|t"))
+        self.assertTrue(self.revisar()["ok"])
+        conectada = "insert into ml_cuenta (user_id, access_token, refresh_token, vence) values (1, 'a', 'b', now());"
+        with self.assertRaisesRegex(Error, "de qué venta"):  # ya conectada: están en la lista
+            psql("begin; %s select set_config('request.jwt.claims', '%s', true) \\g /dev/null\n set local role authenticated; select stock_mover(%d, 1, 'venta', '2000012345', '%s'); rollback;" % (conectada, json.dumps({"sub": ID["mueve"]}), self.p, self.pedido()))
+
     def test_devolver_y_cancelar(self):
         self.contar(100)
         n = self.vender(10, canal="mercadolibre")

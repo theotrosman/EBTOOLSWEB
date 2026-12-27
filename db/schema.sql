@@ -741,7 +741,10 @@ begin
   if motivo not in ('compra', 'devolucion', 'venta', 'rotura', 'muestra', 'interno') then raise exception 'Falta el motivo'; end if;
   if cantidad is null or cantidad not between 1 and 1000000 then raise exception 'Poné la cantidad'; end if;
   if motivo in ('rotura', 'muestra', 'interno') and length(trim(coalesce(nota, ''))) < 3 then raise exception 'Contá qué pasó: para quién es o cómo se rompió'; end if;
-  if motivo = 'venta' and venta is null then raise exception 'Elegí de qué venta es'; end if;
+  if motivo = 'venta' and venta is null then  -- solo las de Mercado Libre, y mientras la cuenta no está conectada: con el número de la etiqueta del envío
+    if length(trim(coalesce(nota, ''))) < 3 or exists (select 1 from ml_cuenta) then raise exception 'Elegí de qué venta es'; end if;
+    nota := 'Mercado Libre · ' || trim(nota);
+  end if;
   if venta is not null then
     if motivo not in ('venta', 'devolucion') then raise exception 'Ese motivo no va con una venta'; end if;
     select * into v from ventas x where x.id = venta for update;  -- de a uno por venta: dos personas no despachan lo mismo

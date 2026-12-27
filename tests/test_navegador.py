@@ -608,6 +608,28 @@ class Navegador(unittest.TestCase):
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
+    def test_restar_una_de_mercado_libre(self):
+        """Mientras la cuenta no está conectada, sale con el número de la etiqueta del envío."""
+        p = self.deposito(["escaneo"], self.HAY)
+        p.click(".st-item[data-p='7']")
+        p.click("#st-hoja [data-k='2']")
+        self.contesta["ventas_para"] = (200, [])
+        self.contesta["stock_mover"] = (200, {"numero": 7, "hora": "2026-01-01T10:00:00Z", "cantidad": -2, "antes": 240, "despues": 238, "unidad": "caja"})
+        p.click("#st-dale")
+        self.assertEqual(p.locator("[data-h=buscar]").count(), 0)
+        p.click("[data-h=esMl]")
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_contain_text("Poné el número de venta")
+        p.fill("#st-ml", " 2000012345 ")
+        self.cortes = 1
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_contain_text("no se anota dos veces")
+        p.click("#st-dale")
+        expect(p.locator("#st-hoja-t")).to_have_text("Restaste 2 cajas")
+        a, b = [c for n, c in self.llamadas if n == "stock_mover"]
+        self.assertEqual((a, a["motivo"], a["nota"], "venta" in a), (b, "venta", "2000012345", False))
+        self.sin_fallas()
+
     def test_anotar_una_venta(self):
         p = self.deposito(["ventas"], base={"ventas": [self.VENTA]}, pestana="ventas")
         self.assertEqual(self.pestanas(p), ["ventas"])
@@ -615,7 +637,7 @@ class Navegador(unittest.TestCase):
         p.click("#ve-nueva")
         p.click("[data-h=guardar]")
         expect(p.locator("#ve-error")).to_have_text("Falta el nombre del cliente.")
-        p.click("[data-canal=mercadolibre]")
+        self.assertNotIn("Mercado Libre", p.inner_text("#ve-hoja"), "esas entran solas")
         p.fill("#ve-cliente", "Luis")
         p.click("[data-h=guardar]")
         expect(p.locator("#ve-error")).to_have_text("Agregá qué se vendió.")
@@ -630,7 +652,7 @@ class Navegador(unittest.TestCase):
         p.click("[data-h=guardar]")
         expect(p.locator("#toast")).to_contain_text("N.º 32")
         (_, a), (_, b) = self.llamadas
-        self.assertEqual((a, a["canal"], a["cliente"], a["items"]), (b, "mercadolibre", "Luis", [{"id": 7, "cantidad": 13}]))
+        self.assertEqual((a, a["canal"], a["cliente"], a["items"]), (b, "directo", "Luis", [{"id": 7, "cantidad": 13}]))
         p.on("dialog", lambda d: d.accept())
         self.contesta["venta_cambiar"] = (200, None)
         p.click("[data-a=cancelada]")
@@ -648,6 +670,11 @@ class Navegador(unittest.TestCase):
         pedidos = []
         p.route(re.compile(r"/api/prospector[?]a=ml_"), lambda r: (pedidos.append((r.request.url.split("a=")[1], r.request.post_data_json)), r.fulfill(status=200, content_type="application/json", body=json.dumps(resp[r.request.url.split("a=")[1]]))))
         p.route(re.compile(r"/rpc/ml_vincular"), lambda r: r.fulfill(status=200, headers=self.CORS) if r.request.method == "OPTIONS" else (pedidos.append(("vincular", r.request.post_data_json)), r.fulfill(status=200, headers=self.CORS, content_type="application/json", body="1")))
+        resp["ml_traer"]["configurada"] = False
+        p.evaluate("Ventas.traer()")
+        expect(p.locator("#ve-ml p")).to_contain_text("no hace falta anotarlas")
+        self.assertEqual(p.locator("#ve-ml button").count(), 0)
+        resp["ml_traer"]["configurada"] = True
         p.evaluate("Ventas.abrir()")
         expect(p.locator("[data-ml=conectar]")).to_have_text("Conectar Mercado Libre")
         # vuelve de Mercado Libre con el permiso en la dirección
