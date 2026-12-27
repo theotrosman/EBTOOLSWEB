@@ -3,11 +3,12 @@ import json
 import threading
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from datetime import date
 from unittest import mock
 
 from tests import RAIZ
-from _lib import ajeno, auth, http, mail, registro, ritmo, router, store, telefono, usuarios
+from _lib import ajeno, auth, http, mail, mercadolibre, registro, ritmo, router, store, telefono, usuarios
 
 
 def pedir(a, body=None, token="", device="dispositivo-1", ip="8.8.8.8", metodo="POST", **cab):
@@ -210,6 +211,148 @@ class Usuarios(unittest.TestCase):
         self.yo["id"] = self.guardar(usuario="duena", es_admin=True)[1]["id"]
         for b in ({"es_admin": False}, {"es_admin": True, "activo": False}):
             self.assertIn("vos mismo", self.guardar(id=self.yo["id"], usuario="duena", pin="", **b)[1]["error"])
+
+
+class MercadoLibre(unittest.TestCase):
+    """Un Mercado Libre de mentira: da permisos que sirven una vez, y tiene órdenes, envíos y publicaciones."""
+    JEFA = {"id": "11111111-1111-4111-8111-111111111111", "nombre": "Jefa", "admin": True, "activo": True, "permisos": []}
+
+    def setUp(self):
+        for t in ("ml_cuenta", "ml_publicaciones", "ml_lineas", "panel_historial"):
+            store.delete(t, [("rowid", "gt", 0)])
+        self.yo, self.sirve, self.vuelta, self.ordenes, self.envios, self.items, self.llegaron, self.unidas, self.pedidos = dict(self.JEFA), "TG-codigo-bueno-1", 0, [], {}, [], [], [], []
+        for obj, nombre, valor in ((http, "request", self.red), (store, "rpc", self.rpc), (mercadolibre, "ML_APP_ID", "123"), (mercadolibre, "ML_APP_SECRET", "secreto-de-prueba"), (time, "sleep", lambda s: None)):
+            p = mock.patch.object(obj, nombre, valor)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def rpc(self, funcion, **d):
+        if funcion == "ml_unir":
+            self.unidas += d["lista"]
+            return len(d["lista"])
+        nueva = not any(x["orden"] == d["o"]["orden"] for x in self.llegaron)
+        self.llegaron.append(d["o"])
+        if nueva:
+            store.insert("ml_lineas", {"orden": d["o"]["orden"], "item": "x", "cancelada": False})
+        return "nueva" if nueva else "cambio"
+
+    def red(self, metodo, url, form=None, headers=None, **k):
+        r = lambda st, j: http.Resp(st, {}, json.dumps(j).encode())
+        if url.endswith("/rpc/panel_yo"):
+            return r(200, self.yo if headers["Authorization"] == "Bearer sesion" else None)
+        self.pedidos.append(url)
+        if url.endswith("/oauth/token"):
+            self.assertEqual((form["client_id"], form["client_secret"]), ("123", "secreto-de-prueba"))
+            if form.get("code", form.get("refresh_token")) != self.sirve:
+                return r(400, {"error": "invalid_grant", "message": "usado"})
+            if "code" in form:
+                self.assertEqual(form["redirect_uri"], "https://www.ebtools.com.ar/panel")
+                self.reto = mercadolibre._b64(__import__("hashlib").sha256(form["code_verifier"].encode()).digest())
+            self.vuelta += 1
+            self.sirve = "TG-renovar-%d" % self.vuelta  # sirve una sola vez
+            self.entra = "APP_USR-%d" % self.vuelta
+            return r(200, {"access_token": self.entra, "refresh_token": self.sirve, "expires_in": 21600, "user_id": 555})
+        if headers["Authorization"] != "Bearer " + self.entra:
+            return r(401, {"message": "invalid access token"})
+        if url.endswith("/users/me"):
+            return r(200, {"id": 555, "nickname": "EBTOOLS_OFICIAL"})
+        if "/orders/search" in url:
+            return r(200, {"results": self.ordenes, "paging": {"total": len(self.ordenes)}})
+        if "/shipments/" in url:
+            self.assertEqual(headers["x-format-new"], "true")
+            return r(200, self.envios[int(url.rsplit("/", 1)[1])])
+        if "/items/search" in url:
+            return r(200, {"results": [] if "scroll_id" in url else [x["id"] for x in self.items], "scroll_id": "s"})
+        if "/items?" in url:
+            return r(200, [{"code": 200, "body": x} for x in self.items])
+        return r(404, {})
+
+    def pedir(self, a, sesion="sesion", **b):
+        return pedir(a, b, **{"x-panel": sesion})
+
+    def conectar(self):
+        st, r = self.pedir("ml_conectar")
+        self.assertEqual(st, 200)
+        q = dict(__import__("urllib.parse").parse.parse_qsl(r["url"].split("?")[1]))
+        return q
+
+    def orden(self, id_, envio=None, dias=0, **k):
+        cuando = (datetime.now(timezone.utc) - timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%S.000-00:00")
+        return {"id": id_, "status": "paid", "date_created": cuando, "tags": ["paid", "not_delivered"], "pack_id": None, "buyer": {"id": 9, "nickname": "LUIS"}, "shipping": {"id": envio},
+                "order_items": [{"item": {"id": "MLA1", "title": "Clips C506", "variation_id": 77, "variation_attributes": [{"value_name": "Rojo"}], "seller_sku": "C"}, "quantity": 2}], **k}
+
+    def test_conectar_y_traer(self):
+        q = self.conectar()
+        self.assertEqual((q["redirect_uri"], q["client_id"], q["code_challenge_method"]), ("https://www.ebtools.com.ar/panel", "123", "S256"))
+        self.items = [{"id": "MLA1", "title": "Clips C506 Clipeadora Embutidos Caja 4400 U", "secure_thumbnail": "http://x/y.jpg", "status": "active", "variations": [{"id": 77, "attribute_combinations": [{"value_name": "Rojo"}]}]}]
+        st, r = self.pedir("ml_volver", code="TG-codigo-bueno-1", state=q["state"])
+        self.assertEqual((st, r["conectada"], r["cuenta"]), (200, True, "EBTOOLS_OFICIAL"))
+        self.assertEqual(self.reto, q["code_challenge"])
+        self.envios = {1: {"status": "ready_to_ship", "logistic": {"type": "drop_off"}}, 2: {"status": "ready_to_ship", "logistic": {"type": "fulfillment"}}, 3: {"status": "shipped", "logistic": {"type": "xd_drop_off"}}, 4: {"status": "delivered", "logistic_type": "cross_docking"}}
+        self.ordenes = [self.orden(1001, 1), self.orden(1002, 2), self.orden(1003, 3, dias=3), self.orden(1004, 1, dias=3), self.orden(1005, 1, status="cancelled"), self.orden(1006, 1, tags=["paid", "fraud_risk_detected"]), self.orden(1007, None, pack_id=88)]
+        with mock.patch.object(store, "select", side_effect=lambda t, *a, _s=store.select, **k: [{"id": 57, "name": "Clips C506 para Clipeadora de Embutidos x 4400 u"}] if t == "products" else _s(t, *a, **k)):
+            st, r = self.pedir("ml_traer")
+        self.assertEqual((st, r["nuevas"], r["full"], r["error"]), (200, 3, 1, None))
+        self.assertEqual([x["orden"] for x in self.llegaron], ["1001", "1004", "1007"], "ni las de Full, ni canceladas, ni con fraude, ni las que ya habían salido antes de conectar")
+        self.assertEqual((self.llegaron[0]["items"], self.llegaron[2]["pack"]), ([{"item": "MLA1", "variante": "77", "titulo": "Clips C506 (Rojo)", "cantidad": 2, "sku": "C"}], "88"))
+        self.assertEqual(self.unidas, [{"item": "MLA1", "variante": "77", "producto": 57}], "la que no deja dudas se une sola")
+        self.assertEqual(store.one("ml_publicaciones", [("item", "eq", "MLA1")])["foto"], "https://x/y.jpg")
+        n = len(self.pedidos)
+        self.pedir("ml_traer")
+        self.assertEqual(len(self.pedidos), n, "dos seguidas no molestan dos veces a Mercado Libre")
+        # se cancela una que ya había entrado
+        store.update("ml_cuenta", [("id", "eq", 1)], {"sincronizado": store.ago_iso(minutes=5)})
+        self.ordenes[0]["status"] = "cancelled"
+        self.pedir("ml_traer")
+        self.assertEqual(self.llegaron[3:], [{"orden": "1001", "pack": "", "cancelada": True}])
+
+    def test_el_permiso_se_renueva_una_sola_vez(self):
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        store.update("ml_cuenta", [("id", "eq", 1)], {"vence": store.ago_iso(minutes=1)})
+        self.pedir("ml_traer")
+        c = store.one("ml_cuenta", [("id", "eq", 1)])
+        self.assertEqual((c["access_token"], c["refresh_token"], c["error"]), ("APP_USR-2", "TG-renovar-2", None))
+        # si alguien ya lo está renovando, se espera al nuevo en vez de quemar el permiso
+        store.update("ml_cuenta", [("id", "eq", 1)], {"candado": store.now_iso()})
+        with self.assertRaisesRegex(RuntimeError, "renovando"):
+            mercadolibre._renovar(c)
+        self.assertEqual(self.vuelta, 2)
+        # si Mercado Libre lo da de baja, se avisa que hay que conectar de nuevo
+        store.update("ml_cuenta", [("id", "eq", 1)], {"vence": store.ago_iso(minutes=1), "sincronizado": store.ago_iso(minutes=5), "candado": "1970-01-01T00:00:00+00:00"})
+        self.sirve = "otro"
+        self.assertIn("volver a dar el permiso", self.pedir("ml_traer")[1]["error"])
+
+    def test_nadie_cuela_otra_cuenta(self):
+        s = self.conectar()["state"]
+        for malo in ("", "x", s[:-2] + "aa", "." + s):
+            self.assertEqual(self.pedir("ml_volver", code="TG-codigo-bueno-1", state=malo)[0], 400, malo)
+        self.yo["id"] = "22222222-2222-4222-8222-222222222222"
+        self.assertEqual(self.pedir("ml_volver", code="TG-codigo-bueno-1", state=s)[0], 400, "lo tiene que terminar quien lo empezó")
+        self.yo["id"] = self.JEFA["id"]
+        with mock.patch.object(time, "time", return_value=time.time() + 1000):
+            self.assertEqual(self.pedir("ml_volver", code="TG-codigo-bueno-1", state=s)[0], 400, "vence a los 15 minutos")
+        self.assertIsNone(store.one("ml_cuenta", [("id", "eq", 1)]))
+
+    def test_quien_puede(self):
+        for permisos, van in (([], []), (["escaneo"], ["ml_traer"]), (["ventas"], ["ml_traer", "ml_dudosas"])):
+            self.yo = {**self.JEFA, "admin": False, "permisos": permisos}
+            for a in ("ml_traer", "ml_dudosas", "ml_conectar", "ml_volver", "ml_desconectar"):
+                self.assertEqual(self.pedir(a)[0], 200 if a in van else 403, (permisos, a))
+        self.assertEqual(self.pedir("ml_traer", sesion="")[0], 403)
+
+    def test_las_claves_no_salen(self):
+        r = [self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"]), self.pedir("ml_traer"), self.pedir("ml_desconectar")]
+        self.assertNotRegex(json.dumps([r, store.select("pr_log"), store.select("panel_historial")]), "APP_USR|TG-|secreto-de-prueba")
+        self.assertIsNone(store.one("ml_cuenta", [("id", "eq", 1)]))
+
+    def test_que_publicacion_es_cada_producto(self):
+        prod = [{"id": i, "name": n} for i, n in ((57, "Clips C506 para Clipeadora de Embutidos x 4400 u"), (58, "Clips C508 para Clipeadora de Embutidos x 4000 u"), (5, "Clipeadora Manual para Embutidos"), (54, "Clipeadora Doble Manual"), (188, "Cuchilla y Disco Autoafilable para Picadora N° 22 - 6 mm"),
+                                                  (189, "Cuchilla y Disco Autoafilable para Picadora N° 22 - 10 mm"), (165, "Picadora de Carne Eléctrica N° 22 con Discos de 6 y 8 mm"), (67, "Picadora de Carne N° 22 Manual"), (16, "Atadora de Vides, Tomates y Hortalizas"), (143, "Clips para Atadora, Caja de 10.000 u"))]
+        casos = {"Clips U506 Clipeadora Embutidos Grapa Caja 4400 Unidades": 57, "Clipeadora Manual Embutidos Salames Clips U506 Acero": 5, "Cuchilla Y Disco Autoafilable Picadora N° 22 10mm": 189, "Picadora De Carne Electrica N22 1500w Acero Inoxidable": 165,
+                 # estas no se unen solas
+                 "Pack 3 Cajas Clips C506 Clipeadora Embutidos": None, "Cuchilla Y Disco Para Picadora N° 22": None, "Picadora De Carne N° 22": None, "Guantes De Nitrilo Negro Caja X 100": None, "Clips Clipeadora Embutidos": None}
+        r = mercadolibre.parecido([{"item": t, "variante": "", "titulo": t} for t in casos], prod)
+        self.assertEqual({t: r[(t, "")][0][0][0] if r[(t, "")][1] else None for t in casos}, casos)
 
 
 class RedInterna(unittest.TestCase):

@@ -66,10 +66,16 @@ Panel de administración con login, pensado para que cualquier persona del equip
 **Stock**
 - Sumar, restar y contar, escaneando el QR con la cámara o buscando el producto. Se cuenta a ciegas: el sistema avisa si no coincide, sin decir cuánto esperaba
 - Movimientos numerados, con cuánto había antes y después. Baches: los conteos que no dieron y quién movió ese producto desde el anterior
+- Quien administra puede borrar un movimiento y restablecerlo: el stock se calcula de nuevo y el borrado queda en Borrados, con quién lo borró y cuándo
+
+**Ventas**
+- Se anota qué se vendió y a quién, directa o por Mercado Libre. No resta stock: queda por despachar hasta que se escanea la salida y se elige la venta
+- Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran
 
 **Etiquetas y QR**
-- Stickers a color para el cliente, con la foto en el medio del QR, y etiquetas en negro para impresoras térmicas. Uno por producto o uno para toda una familia (todos los clips)
-- El cliente escanea y ve la guía paso a paso (`q.html`, textos en `js/usos.js`) o pide insumos: el pedido queda en **Pedidos** y se abre WhatsApp con el mensaje escrito
+- Stickers con la foto en el medio del QR, a color o en negro para impresoras térmicas. Uno por producto o uno para toda una familia (todos los clips)
+- El cliente escanea y ve la guía de su máquina (`q.html`; las propias de cada una en `js/guias.js`, las generales en `js/usos.js`), con pedacitos de su video (`assets/guias`), o pide insumos: el pedido queda en **Pedidos** y se abre WhatsApp con el mensaje escrito
+- Los insumos en 3D que se apilan al pedir están en `js/pila.js`
 
 **Usuarios**
 - Una cuenta por persona, con usuario y PIN de 6 números, y permisos por sección. La sesión queda abierta en el dispositivo

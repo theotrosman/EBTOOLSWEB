@@ -1,11 +1,11 @@
 /* ===== EBTOOLS — ETIQUETAS =====
    Se elige un producto (o una familia, como todos los clips), qué dice el sticker y el tamaño, y se imprime.
    La etiqueta es un dibujo en milímetros y tiene dos estilos: a color, con la foto en el medio del QR, para lo que ve el cliente
-   (imprenta o impresora color), y toda en negro, para el depósito y las impresoras térmicas, que no hacen otro color. */
+   (imprenta o impresora color), y en negro, para las impresoras de etiquetas térmicas, que no hacen otro color. */
 const Etiquetas = (() => {
   const TAMANOS = ['50x25', '50x30', '60x40', '60x60', '80x50', '80x80', '100x50', '100x100', '100x150'], NARANJA = '#F47B20', TINTA = '#16181c';
-  const TIPOS = { uso: ['¿Cómo se usa?', 'Para la máquina'], insumos: ['¿Te faltan insumos?', 'Para pedir más'], deposito: ['', 'Para el depósito'] };
-  let elegido = null, tipo = 'uso', estilo = 'color', fotos = new Map(), w = 50, h = 25, copias = 1, busca = '';
+  const TIPOS = { uso: ['¿Cómo se usa?', 'Cómo se usa', 'Para pegar en la máquina'], insumos: ['¿Te faltan insumos?', 'Pedir más', 'Para pegar en la caja'] };
+  let elegido = null, tipo = 'uso', estilo = 'color', fotos = new Map(), w = 50, h = 25, copias = 1, busca = '', cuales = 'uno';
   const lienzo = document.createElement('canvas').getContext('2d');
   const ancho = (t, fs, peso) => { lienzo.font = `${peso} 100px Inter, system-ui, sans-serif`; return lienzo.measureText(t).width / 100 * fs * 1.03; };
   const plano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -35,7 +35,7 @@ const Etiquetas = (() => {
     const sigla = p ? (/\b(C50\d|HR23|A-?\d{2}|N° \d+)\b/i.exec(p.name + ' ' + (p.short || '')) || [])[1] || '' : '';
     const k = p && Usos.corto(p);
     return { nombre: f ? f.nombre : p.name, sigla, clip, corto: k, foto: fotos.get(p ? p.id : e.familia) || '', url: Usos.link(codigo, tipo === 'insumos' && !propio && !f),
-      titulo: tipo === 'deposito' ? '' : clip && tipo === 'insumos' ? '¿Es tu última caja de clips?' : TIPOS[tipo][0],
+      titulo: clip && tipo === 'insumos' ? '¿Es tu última caja de clips?' : TIPOS[tipo][0],
       pie: tipo === 'insumos' ? 'Escaneá y pedí más' : tipo === 'uso' ? 'Escaneá y mirá cómo' : '' };
   }
   /** El QR mide un número justo de puntos de la impresora (8 por milímetro), para que los bordes salgan nítidos. */
@@ -99,7 +99,7 @@ const Etiquetas = (() => {
   function dibujar() {
     textos = [];
     const d0 = datos(), atributos = `xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"`;
-    const r = estilo === 'color' && tipo !== 'deposito' ? aColor(d0) : enNegro(d0);
+    const r = estilo === 'color' ? aColor(d0) : enNegro(d0);
     return { modulo: r.u, formas: `<svg ${atributos}>${r.s}</svg>`, textos, svg: `<svg ${atributos} font-family="Inter, system-ui, sans-serif" style="font-variation-settings:'opsz' 32" text-rendering="geometricPrecision">${r.s}${enSvg(textos)}</svg>` };
   }
   function enNegro(d) {
@@ -128,35 +128,52 @@ const Etiquetas = (() => {
   }
 
   // ---------- pantalla ----------
-  const llave = () => estilo === 'color' && tipo !== 'deposito' ? 'et_tamano_color' : 'et_tamano';
+  const llave = () => estilo === 'color' ? 'et_tamano_color' : 'et_tamano';
   const guardar = () => localStorage.setItem(llave(), `${w}x${h}`);
   /** Cada estilo recuerda su medida: la de la impresora de etiquetas no es la del sticker a color. */
   function medida() { const g = localStorage.getItem(llave()) || ''; [w, h] = (/^\d+x\d+$/.test(g) ? g : llave() === 'et_tamano' ? '50x25' : elegido?.p && Usos.esInsumo(elegido.p) ? '100x50' : '60x60').split('x').map(Number); }
   function pintarBusqueda() {
-    const q = plano(busca).split(/\s+/).filter(Boolean), l = q.length ? state.products.filter(p => q.every(x => plano(p.name).includes(x))).slice(0, 8) : [];
-    $('et-res').innerHTML = l.map(p => `<button type="button" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 120))}" alt="">` : ''}</span><b>${esc(p.name)}</b></button>`).join('') || (q.length ? '<p class="empty">No encontré ningún producto con eso.</p>' : '');
-    $('et-familias').hidden = !!q.length;
+    const q = plano(busca).split(/\s+/).filter(Boolean), l = state.products.filter(p => q.every(x => plano(p.name).includes(x))).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    $('et-res').innerHTML = l.map(p => `<button type="button" class="st-item" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="" loading="lazy">` : ''}</span><b>${esc(p.name)}</b></button>`).join('') || '<p class="empty">No encontré ningún producto con eso.</p>';
+  }
+  function pintarFamilias() {
+    $('et-familias').innerHTML = '<p>Un solo sticker para toda la familia: el cliente lo escanea y elige el suyo. Sirve para el local o para la caja de los clips.</p><div class="et-fams">' + Object.entries(Usos.FAMILIAS).map(([k, f]) => {
+      const l = state.products.filter(f.es), con = l.filter(p => p.img).slice(0, 3);
+      return `<button type="button" data-f="${k}"><span>${con.map(p => `<img src="${esc(mini(p.img, 200))}" alt="" loading="lazy">`).join('')}</span><b>${esc(f.nombre)}</b><small>${l.length} ${l.length === 1 ? 'modelo' : 'modelos'}</small></button>`; }).join('') + '</div>';
+  }
+  /** El sticker de ejemplo de arriba: uno de verdad, para que se entienda qué sale. */
+  async function pintarMuestra() {
+    const p = state.products.find(x => /^picadora/i.test(x.name) && x.img) || state.products.find(x => x.img); if (!p || $('et-muestra').firstChild) return;
+    await Promise.all([document.fonts?.load('900 20px Inter').catch(() => {}), cargarLogo().catch(() => {}), cargarFoto(p.id, p)]);
+    const era = [elegido, tipo, estilo, w, h]; [elegido, tipo, estilo, w, h] = [{ p }, 'uso', 'color', 60, 60];
+    const svg = dibujar().svg; [elegido, tipo, estilo, w, h] = era;
+    $('et-muestra').innerHTML = svg.replace(/width="[^"]+" height="[^"]+"/, 'width="132"');
   }
   function pintar() {
     const hay = !!elegido;
-    $('et-elegir').hidden = hay; $('et-armar').hidden = !hay; if (!hay) return pintarBusqueda();
-    const p = elegido.p, propio = p && Usos.esInsumo(p), tipos = elegido.familia ? (elegido.familia === 'clips' ? ['insumos'] : ['uso']) : propio ? ['insumos', 'deposito'] : ['uso', 'insumos', 'deposito'];
+    $('et-elegir').hidden = hay; $('et-armar').hidden = $('et-otro').hidden = !hay;
+    if (!hay) {
+      $('et-cuales').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === cuales)));
+      $('et-uno').hidden = cuales !== 'uno'; $('et-familias').hidden = cuales === 'uno';
+      pintarMuestra(); return cuales === 'uno' ? pintarBusqueda() : pintarFamilias();
+    }
+    const p = elegido.p, propio = p && Usos.esInsumo(p), tipos = elegido.familia ? (elegido.familia === 'clips' ? ['insumos'] : ['uso']) : propio ? ['insumos'] : ['uso', 'insumos'];
     if (!tipos.includes(tipo)) tipo = tipos[0];
     medida();
-    const d = datos(), e = dibujar(), color = llave() === 'et_tamano_color';
-    $('et-estilo').hidden = tipo === 'deposito';
-    $('et-estilo').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === estilo)));
-    $('et-termica').hidden = !color;
+    const d = datos(), e = dibujar();
+    $('et-negro').checked = estilo === 'negro';
+    $('et-tipos').hidden = tipos.length < 2;
     $('et-nombre').textContent = d.nombre;
-    $('et-tipos').innerHTML = tipos.map(k => `<button type="button" data-t="${k}" aria-pressed="${k === tipo}">${TIPOS[k][1]}</button>`).join('');
+    $('et-tipos').innerHTML = tipos.map(k => `<button type="button" data-t="${k}" aria-pressed="${k === tipo}"><b>${TIPOS[k][1]}</b><small>${TIPOS[k][2]}</small></button>`).join('');
     const actual = `${w}x${h}`;
     $('et-tam').innerHTML = [...TAMANOS, ...(TAMANOS.includes(actual) ? [] : [actual])].map(t => `<option value="${t}"${t === actual ? ' selected' : ''}>${t.replace('x', ' × ')} mm</option>`).join('') + '<option value="otra">Otra medida…</option>';
-    $('et-copias').value = copias;
+    $('et-copias').value = copias; pintarBoton();
     $('et-ver').innerHTML = e.svg.replace(/width="[^"]+" height="[^"]+"/, `width="${Math.round(Math.min(420, w / h * 340))}"`);
     $('et-chico').hidden = e.modulo >= .375;
     $('et-cliente').href = d.url.replace('https://www.ebtools.com.ar', '');
-    $('et-que').textContent = tipo === 'deposito' ? 'Para pegar en la estantería o la caja. Escaneándola desde Stock abre este producto.' : 'El cliente la escanea con su cámara. Desde Stock también abre este producto.';
+    $('et-que').textContent = elegido.familia ? 'El cliente lo escanea y elige el suyo.' : `El cliente lo escanea y ${tipo === 'uso' ? 've cómo se usa' : 'pide más'}. Ustedes, desde Stock, mueven este producto.`;
   }
+  const pintarBoton = () => { $('et-imprimir').textContent = copias === 1 ? 'Imprimir 1 sticker' : `Imprimir ${copias} stickers`; };
   function imprimir() {
     const n = Math.min(500, Math.max(1, copias)), e = dibujar(), caja = document.createElement('div'), est = document.createElement('style');
     caja.id = 'impresion'; caja.innerHTML = Array(n).fill(e.svg).join('');
@@ -187,25 +204,24 @@ const Etiquetas = (() => {
   }
   function abrir(id) {
     estilo = localStorage.getItem('et_estilo') === 'negro' ? 'negro' : 'color';
-    $('et-familias').innerHTML = '<h3>Un solo QR para todos</h3><p>El cliente lo escanea y elige el suyo.</p><div>' + Object.entries(Usos.FAMILIAS).map(([k, f]) => `<button type="button" class="pill" data-f="${k}">${esc(f.nombre)}</button>`).join('') + '</div>';
     const p = typeof id === 'number' && state.products.find(x => x.id === id);
     if (p) return elegir({ p });
     pintar();
   }
   document.addEventListener('DOMContentLoaded', () => {
     $('et-buscar').addEventListener('input', e => { busca = e.target.value; pintarBusqueda(); });
-    $('et-elegir').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.f) { tipo = b.dataset.f === 'clips' ? 'insumos' : 'uso'; elegir({ familia: b.dataset.f }); } if (b.dataset.p) elegir({ p: state.products.find(p => p.id === Number(b.dataset.p)) }); });
-    $('et-otro').addEventListener('click', () => { elegido = null; busca = $('et-buscar').value = ''; pintar(); $('et-buscar').focus(); });
+    $('et-elegir').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c) { cuales = b.dataset.c; pintar(); } if (b.dataset.f) { tipo = b.dataset.f === 'clips' ? 'insumos' : 'uso'; elegir({ familia: b.dataset.f }); } if (b.dataset.p) elegir({ p: state.products.find(p => p.id === Number(b.dataset.p)) }); });
+    $('et-otro').addEventListener('click', () => { elegido = null; pintar(); window.scrollTo(0, 0); });
     $('et-tipos').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { tipo = b.dataset.t; pintar(); } });
-    $('et-estilo').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { estilo = b.dataset.s; localStorage.setItem('et_estilo', estilo); pintar(); } });
+    $('et-negro').addEventListener('change', e => { estilo = e.target.checked ? 'negro' : 'color'; localStorage.setItem('et_estilo', estilo); pintar(); });
     $('et-tam').addEventListener('change', e => {
       if (e.target.value !== 'otra') [w, h] = e.target.value.split('x').map(Number);
       else { const m = /(\d+)\D+(\d+)/.exec(prompt('Ancho y alto en milímetros. Por ejemplo: 57 x 32') || ''); if (m && [m[1], m[2]].every(n => n >= 15 && n <= 300)) [w, h] = [Number(m[1]), Number(m[2])]; else if (m) toast('Entre 15 y 300 milímetros', true); }
       guardar(); pintar();
     });
-    $('et-copias').addEventListener('input', e => { copias = Number(e.target.value.replace(/\D/g, '')) || 1; });
-    $('et-menos').addEventListener('click', () => { copias = Math.max(1, copias - 1); $('et-copias').value = copias; });
-    $('et-mas').addEventListener('click', () => { copias = Math.min(500, copias + 1); $('et-copias').value = copias; });
+    $('et-copias').addEventListener('input', e => { copias = Number(e.target.value.replace(/\D/g, '')) || 1; pintarBoton(); });
+    $('et-menos').addEventListener('click', () => { copias = Math.max(1, copias - 1); $('et-copias').value = copias; pintarBoton(); });
+    $('et-mas').addEventListener('click', () => { copias = Math.min(500, copias + 1); $('et-copias').value = copias; pintarBoton(); });
     $('et-imprimir').addEventListener('click', imprimir);
     $('et-bajar').addEventListener('click', bajar);
   });

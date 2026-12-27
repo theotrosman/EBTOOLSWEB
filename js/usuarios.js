@@ -6,6 +6,7 @@ const Usuarios = (() => {
   const PERMISOS = [
     ['escaneo', 'Escaneo', 'Sumar y restar stock escaneando con el celular', 'Escaneo'],
     ['conteo', 'Conteo de stock', 'Contar lo que hay, sin ver cuánto espera el sistema', 'Conteo'],
+    ['ventas', 'Ventas', 'Anotar lo que se vende y ver qué falta despachar', 'Ventas'],
     ['pedidos', 'Pedidos', 'Ver y responder lo que los clientes piden desde el QR', 'Pedidos'],
     ['catalogo', 'Productos y categorías', 'Crear, cambiar y borrar productos, categorías y fotos', 'Productos'],
     ['compra', 'Detalle de compra', 'Armar el PDF para el cliente', 'Compra'],
@@ -22,13 +23,14 @@ const Usuarios = (() => {
     prospeccion: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     escaneo: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/>',
     conteo: '<path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M9 2h6v4H9zM8 14l3 3 5-6"/>',
+    ventas: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.5h11.2L21 7H6"/>',
     pedidos: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
     admin: '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9M17 6l3 3"/>',
     creo: '<path d="M12 5v14M5 12h14"/>', cambio: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', borro: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', freno: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
   const dibujo = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DIBUJOS[k]}</svg>`;
   const ACCION = { 'creó': 'creo', 'cambió': 'cambio', 'borró': 'borro', 'frenó': 'freno' };
-  const COSAS = { products: 'el producto', categories: 'la categoría', subcategories: 'la subcategoría', banner: 'el banner', panel_usuarios: 'el usuario', stock: 'cómo se cuenta', pedidos: 'el pedido' };
+  const COSAS = { products: 'el producto', categories: 'la categoría', subcategories: 'la subcategoría', banner: 'el banner', panel_usuarios: 'el usuario', stock: 'cómo se cuenta', pedidos: 'el pedido', ventas: 'la venta', ml_cuenta: 'la conexión con Mercado Libre, cuenta', ml_publicaciones: 'a qué producto corresponde' };
   const DATOS = { name: 'nombre', label: 'nombre', slug: 'link', cats: 'categorías', subcats: 'subcategorías', img: 'foto', images: 'fotos', videos: 'videos', short: 'descripción corta', descr: 'descripción',
     related_ids: 'relacionados', featured: 'portada', featured_sort: 'portada', badge: 'etiqueta', badge_color: 'etiqueta', badge_enabled: 'etiqueta', availability: 'disponibilidad', active: 'visible en la web',
     icon: 'dibujo', cat: 'categoría', text: 'texto', usuario: 'usuario', nombre: 'nombre', 'es_admin:si': 'administra todo', 'es_admin:no': 'ya no administra', 'activo:si': 'puede entrar de nuevo', 'activo:no': 'desactivado: no puede entrar', pin: 'PIN', frenado: 'Alguien puso mal el PIN 5 veces seguidas' };
