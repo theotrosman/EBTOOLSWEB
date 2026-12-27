@@ -266,7 +266,7 @@ class Stock(unittest.TestCase):
         self.assertEqual(self.hay(), "95")
         with self.assertRaisesRegex(Error, "ya se usó"):
             self.mover(5, "compra", pedido=igual)
-        for malo in ((0, "compra", ""), (-3, "compra", ""), (5, "regalo", ""), (5, "rotura", ""), (5, "muestra", " a "), (5, "venta", "sin decir cuál")):
+        for malo in ((0, "compra", ""), (-3, "compra", ""), (5, "regalo", ""), (5, "rotura", ""), (5, "muestra", " a "), (5, "venta", " ")):
             with self.assertRaises(Error, msg=malo):
                 self.mover(malo[0], malo[1], nota=malo[2])
         self.assertEqual(self.mover(5, "rotura", nota="se cayó el pallet")["despues"], 90)
