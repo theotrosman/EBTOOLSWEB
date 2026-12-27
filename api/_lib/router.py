@@ -1084,6 +1084,7 @@ def handle(method, query, body, headers, ip):
             jefe = auth.yo(headers.get("x-panel", ""))
             if not jefe or jefe.get("admin") is not True:
                 return 403, {"error": "Solo quien administra el panel puede manejar usuarios."}
+            adentro = True  # si algo falla, a quien administra se le dice qué
             try:
                 return 200, usuarios.guardar(body, jefe)
             except ValueError as e:

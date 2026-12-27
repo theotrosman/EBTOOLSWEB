@@ -232,6 +232,10 @@ async function showAdmin() {
   $('admin-user').textContent = yo.nombre;
   const primera = document.querySelector('.admin-tabs .tab');
   $('sin-permisos').hidden = !!primera;
+  if (!primera && yo.permisos.length) {  // tiene permisos, pero de secciones que todavía no están (js/usuarios.js, FALTAN)
+    $('sin-permisos').querySelector('h3').textContent = `Listo, ${yo.nombre.split(' ')[0]}: tu usuario ya funciona`;
+    $('sin-permisos').querySelector('p').textContent = 'El stock y el escaneo todavía se están armando. Cuando estén, van a aparecer acá sin que tengas que volver a entrar.';
+  }
   if (!primera) { $('tab-productos').classList.remove('active'); marcarBarra(''); return; }
   marcarBarra(tabActiva());
   await loadAll();

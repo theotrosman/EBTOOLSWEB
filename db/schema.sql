@@ -215,7 +215,7 @@ alter table panel_usuarios drop constraint if exists panel_usuarios_datos_ok;
 alter table panel_usuarios add constraint panel_usuarios_datos_ok check (
   usuario ~ '^[a-z0-9]{3,30}$'
   and length(nombre) between 1 and 60
-  and permisos <@ array['catalogo', 'web', 'compra', 'estadisticas', 'prospeccion']
+  and permisos <@ array['catalogo', 'web', 'compra', 'estadisticas', 'prospeccion', 'conteo', 'escaneo']
 );
 
 -- Errores de PIN, para frenar a quien prueba números. Solo la usa la API.

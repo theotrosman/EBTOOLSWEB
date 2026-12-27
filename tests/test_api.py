@@ -98,6 +98,7 @@ class Usuarios(unittest.TestCase):
             self.assertNotIn("sb_prueba", str(headers))
             bien = self.claves.get(json_body["email"]) == json_body["password"]
             return http.Resp(200 if bien else 400, {}, json.dumps({"access_token": "a", "refresh_token": "r"} if bien else {"error_code": "invalid_credentials"}).encode())
+        self.assertNotRegex((headers or {}).get("User-Agent", "Mozilla"), "Mozilla", "Supabase rechaza la clave secreta si el pedido parece de un navegador")
         self.pedidos.append((metodo, url.split("/admin/users")[1], json_body))
         if self.falla:
             return http.Resp(422, {}, json.dumps({"error_code": self.falla}).encode())
@@ -185,7 +186,8 @@ class Usuarios(unittest.TestCase):
 
     def test_si_algo_falla_no_queda_a_medias(self):
         with mock.patch.object(store, "insert", side_effect=RuntimeError("se cayó")):
-            self.assertEqual(self.guardar()[0], 500)
+            st, r = self.guardar()
+        self.assertEqual((st, r["error"]), (500, "se cayó"), "a quien administra se le dice qué falló")
         self.assertEqual([p[0] for p in self.pedidos], ["POST", "PUT", "DELETE"])
         self.falla = "email_exists"
         self.assertIn("Ya hay alguien", self.guardar()[1]["error"])

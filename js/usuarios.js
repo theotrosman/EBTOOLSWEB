@@ -4,12 +4,15 @@
 const Usuarios = (() => {
   // los mismos permisos que en db/schema.sql y api/_lib/usuarios.py
   const PERMISOS = [
+    ['escaneo', 'Escaneo', 'Sumar y restar stock escaneando con el celular', 'Escaneo'],
+    ['conteo', 'Conteo de stock', 'Contar lo que hay en el depósito', 'Conteo'],
     ['catalogo', 'Productos y categorías', 'Crear, cambiar y borrar productos, categorías y fotos', 'Productos'],
     ['compra', 'Detalle de compra', 'Armar el PDF para el cliente', 'Compra'],
     ['web', 'Cómo se ve la web', 'Portada, orden y banner', 'Web'],
     ['estadisticas', 'Estadísticas', 'Visitas de la web y de los mails', 'Estadísticas'],
     ['prospeccion', 'Prospección', 'Clientes nuevos. Además pide el PIN de Prospección', 'Prospección'],
   ];
+  const FALTAN = ['escaneo', 'conteo'];  // se pueden ir asignando, pero su sección todavía no está hecha
   // los dibujos de cada sección son los mismos del menú
   const DIBUJOS = {
     catalogo: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
@@ -17,6 +20,8 @@ const Usuarios = (() => {
     web: '<path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/>',
     estadisticas: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
     prospeccion: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    escaneo: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M3 12h18"/>',
+    conteo: '<path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M9 2h6v4H9zM8 14l3 3 5-6"/>',
     admin: '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9M17 6l3 3"/>',
     creo: '<path d="M12 5v14M5 12h14"/>', cambio: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', borro: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', freno: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
@@ -105,7 +110,7 @@ const Usuarios = (() => {
       <div class="field"><label for="us-pin">PIN de 6 números</label><div class="us-pin"><div class="pin-campo"><div class="pin-casas" aria-hidden="true"><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></div><input type="text" id="us-pin" name="pin" value="${u ? '' : pinNuevo()}" inputmode="numeric" autocomplete="off"></div><button type="button" class="icon-btn" id="us-otro">${u ? 'Sugerir uno' : 'Otro'}</button></div>
         <small class="check-hint">${u ? 'Vacío, sigue el que tiene. Si lo cambiás, se cierran sus sesiones y tiene que volver a entrar.' : 'Usá el sugerido o tocá los casilleros y escribí otro. Una fecha va con dos números cada parte: 05 03 98.'}</small></div>` +
       check('es_admin', '1', u?.es_admin, 'Administrador', 'Puede todo, también manejar usuarios', 'admin') +
-      `<fieldset class="us-permisos" id="us-permisos"><legend>Qué puede usar</legend>${PERMISOS.map(([k, t, s]) => check('permisos', k, u?.permisos.includes(k), t, s, k)).join('')}</fieldset>` +
+      `<fieldset class="us-permisos" id="us-permisos"><legend>Qué puede usar</legend>${PERMISOS.map(([k, t, s]) => check('permisos', k, u?.permisos.includes(k), FALTAN.includes(k) ? `${t} <span class="tag">Próximamente</span>` : t, s, k)).join('')}</fieldset>` +
       (u && u.id !== yo.id ? check('activo', '1', u.activo, 'Puede entrar', 'Apagalo si ya no trabaja con vos. Deja de poder usar el panel en el momento', 'freno') : '');
   }
   function preparar(u) {

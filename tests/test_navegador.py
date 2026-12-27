@@ -443,6 +443,9 @@ class Navegador(unittest.TestCase):
         self.entrar(p)
         expect(p.locator("#sin-permisos")).to_be_visible()
         self.assertEqual(self.pestanas(p), [])
+        self.yo = {**self.NICO, "permisos": ["escaneo", "conteo"]}
+        p.reload()
+        expect(p.locator("#sin-permisos h3")).to_have_text("Listo, Nico: tu usuario ya funciona")
         self.sin_fallas()
 
     def test_crear_y_cambiar_usuarios(self):
@@ -464,10 +467,11 @@ class Navegador(unittest.TestCase):
         self.assertRegex(pin, r"^\d{6}$")
         self.assertNotIn(pin, re.sub(r"\s", "", p.evaluate("document.body.innerText")))
         p.check("[name=permisos][value=catalogo]")
+        p.check("[name=permisos][value=escaneo]")
         p.click("#modal-save")
         expect(p.locator("#modal-title")).to_have_text("Pasale estos datos a Martín Gómez")
         sesion, b = self.enviados[0]
-        self.assertEqual((sesion, b["usuario"], b["pin"], b["es_admin"], b["permisos"]), (sesion, "martin", pin, False, ["catalogo"]))
+        self.assertEqual((sesion, b["usuario"], b["pin"], b["es_admin"], b["permisos"]), (sesion, "martin", pin, False, ["escaneo", "catalogo"]))
         self.assertRegex(sesion, r"\.firma$")
         self.assertNotIn(pin, p.evaluate("document.body.innerText"), "el PIN no tiene que llegarle al bot")
         p.click("#modal-cancel")

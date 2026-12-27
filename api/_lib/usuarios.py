@@ -15,7 +15,7 @@ from . import ajeno, http, store
 from .config import SUPABASE_PUBLIC_KEY, SUPABASE_SERVICE_KEY, SUPABASE_URL
 
 DOMINIO = "panel.ebtools.com.ar"  # el mismo que en js/panel.js
-PERMISOS = ("catalogo", "web", "compra", "estadisticas", "prospeccion")  # los mismos que en db/schema.sql y js/usuarios.js
+PERMISOS = ("catalogo", "web", "compra", "estadisticas", "prospeccion", "conteo", "escaneo")  # los mismos que en db/schema.sql y js/usuarios.js
 SIEMPRE = "876000h"  # cien años: así se bloquea una cuenta en Supabase Auth
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -23,7 +23,8 @@ UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 def _cuentas(metodo, ruta, cuerpo=None):
     if not SUPABASE_SERVICE_KEY:
         raise ValueError("Falta SUPABASE_SERVICE_ROLE_KEY en Vercel: sin eso no se pueden manejar cuentas.")
-    h = {"apikey": SUPABASE_SERVICE_KEY}
+    # Supabase rechaza la clave secreta si el pedido parece de un navegador: hay que decir que es un servidor (igual que en store.py)
+    h = {"apikey": SUPABASE_SERVICE_KEY, "User-Agent": "ebtools-prospector-server/1.0"}
     if not SUPABASE_SERVICE_KEY.startswith("sb_"):  # las claves nuevas van solo en apikey (igual que en store.py)
         h["Authorization"] = "Bearer " + SUPABASE_SERVICE_KEY
     r = http.request(metodo, SUPABASE_URL + "/auth/v1/admin/users" + ruta, json_body=cuerpo, headers=h, timeout=15)
