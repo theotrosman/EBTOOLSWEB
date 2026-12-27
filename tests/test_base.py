@@ -5,8 +5,10 @@ Sin BASE_PRUEBAS se saltea; en GitHub corre siempre."""
 import json
 import os
 import subprocess
+import sys
 import threading
 import unittest
+from unittest import mock
 
 from tests import RAIZ
 
@@ -606,6 +608,41 @@ class Pedidos(unittest.TestCase):
         with self.assertRaisesRegex(Error, "muchos pedidos"):
             self.pedir(ip="7.7.7.7")
         self.pedir(ip="7.7.7.8")
+
+
+class Actualizar(unittest.TestCase):
+    """Correr db/schema.sql arriba de la base que está publicada, con cosas adentro. ESQUEMA_PUBLICADO: el archivo como está en master."""
+
+    @unittest.skipUnless(os.environ.get("ESQUEMA_PUBLICADO"), "falta ESQUEMA_PUBLICADO")
+    def test_actualizar(self):
+        psql("drop database if exists %s_antes" % BASE)
+        psql("create database %s_antes" % BASE)
+        with mock.patch.object(sys.modules[__name__], "BASE", BASE + "_antes"):
+            psql(SUPABASE)
+            with open(os.environ["ESQUEMA_PUBLICADO"], encoding="utf-8") as f:
+                psql(f.read())
+            psql(";".join(x for x in GENTE.split(";") if "vende" not in x))  # el permiso de ventas puede no existir todavía
+            p = int(psql("insert into products (name) values ('Clips') returning id"))
+            pedido = lambda n: "00000000-0000-4000-8000-%012d" % n
+            como("cuenta", "select stock_contar(%d, 100, '', '%s')" % (p, pedido(1)))
+            n = [json.loads(como("mueve", "select stock_mover(%d, %d, '%s', 'para un cliente', '%s')" % (p, c, m, pedido(i))))["numero"] for i, (c, m) in enumerate(((5, "venta"), (7, "muestra"), (2, "rotura")), 2)]
+            como("mueve", "select stock_deshacer(%d, '%s')" % (n[2], pedido(5)))
+            como("jefa", "select pedido_crear('%d', '[{\"id\": %d, \"cantidad\": 1}]', 'Luis', '1155550142', '', '%s')" % (p, p, pedido(6)))
+            hay = lambda: psql("select cantidad from stock where product_id = %d" % p)
+            revisar = lambda: json.loads(como("jefa", "select stock_revisar()"))
+            antes = (hay(), revisar()["huella"])
+            self.assertEqual(antes[0], "88")
+            esquema = (RAIZ / "db/schema.sql").read_text(encoding="utf-8")
+            for _ in range(2):
+                psql("begin;" + esquema + ";commit;")  # Supabase lo corre todo junto
+                self.assertEqual((hay(), revisar().get("huella")), antes, "los movimientos de antes siguen igual")
+            psql("update panel_usuarios set permisos = '{escaneo,ventas}' where usuario = 'mueve'")
+            v = como("mueve", "select venta_crear('directo', 'Luis', '', '', '', '', '[{\"id\": %d, \"cantidad\": 3}]', null, '%s')" % (p, pedido(7)))
+            como("mueve", "select stock_mover(%d, 3, 'venta', '', '%s', %s)" % (p, pedido(8), v))
+            self.assertEqual((hay(), psql("select estado from ventas where id = " + v)), ("85", "despachada"))
+            como("jefa", "select stock_borrar(%d, false, '%s')" % (n[1], pedido(9)))
+            como("jefa", "select stock_ajustar(%d, 'caja', 5)" % p)
+            self.assertTrue(revisar()["ok"])
 
 
 if __name__ == "__main__":

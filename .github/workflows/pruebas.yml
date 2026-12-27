@@ -31,7 +31,8 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createuser --superuser "$USER" || true
           createdb pruebas
-          BASE_PRUEBAS=pruebas python3 -m unittest -v tests.test_base
+          git fetch -q --depth=1 origin master && git show FETCH_HEAD:db/schema.sql > /tmp/publicado.sql
+          ESQUEMA_PUBLICADO=/tmp/publicado.sql BASE_PRUEBAS=pruebas python3 -m unittest -v tests.test_base
       - name: Instalar el navegador
         run: pip install -q -r tests/requisitos.txt && playwright install --with-deps chromium
       - name: Web y panel en el navegador
