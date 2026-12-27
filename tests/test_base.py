@@ -25,7 +25,7 @@ grant usage on schema public, auth, storage to anon, authenticated, service_role
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, encrypted_password text, banned_until timestamptz); create table auth.sessions (id uuid primary key, user_id uuid references auth.users(id) on delete cascade);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
@@ -74,17 +74,29 @@ class Base(unittest.TestCase):
         yo = lambda q: json.loads(como(q, "select panel_yo()") or "null")
         self.assertEqual({k: yo("catalogo")[k] for k in ("nombre", "admin", "permisos", "activo")}, {"nombre": "Catalogo Pérez", "admin": False, "permisos": ["catalogo"], "activo": True})
         self.assertTrue(yo("jefa")["admin"])
-        self.assertTrue(yo("compartida")["admin"])
+        self.assertIsNone(yo("compartida"), "la cuenta de antes se dio de baja")
         self.assertFalse(yo("baja")["activo"])
         self.assertIsNone(yo("nadie"))
         with self.assertRaisesRegex(Error, "permission denied"):
             como(None, "select panel_yo()")
 
+    def test_baja_de_la_cuenta_de_antes(self):
+        """Solo si ya administra una persona: si no, no quedaría nadie que pueda entrar."""
+        esquema, vieja = (RAIZ / "db/schema.sql").read_text(encoding="utf-8"), "usuarioebtools@ebtools.com.ar"
+        def probar(antes):
+            r = psql("begin; insert into admins (email) values ('%s'), ('otra@ebtools.com.ar'); insert into auth.users values ('00000000-0000-4000-8000-000000000099', '%s', 'x');"
+                     "insert into auth.sessions values ('00000000-0000-4000-8000-000000000098', '00000000-0000-4000-8000-000000000099'); %s\n%s\n"
+                     "select (select string_agg(email, ',' order by email) from admins), u.encrypted_password, u.banned_until > now() + interval '100 years', (select count(*) from auth.sessions) from auth.users u where u.email = '%s'; rollback;"
+                     % (vieja, vieja, antes, esquema, vieja))
+            return r.splitlines()[-1]
+        self.assertEqual(probar(""), "otra@ebtools.com.ar||t|0")
+        self.assertEqual(probar("update panel_usuarios set es_admin = false;"), "otra@ebtools.com.ar,%s|x||1" % vieja)
+
     def test_productos(self):
         ver = "select count(*) from products where id in (1, 2)"
         self.assertEqual([como(q, ver) for q in (None, "nadie", "baja", "stats", "jefa")], ["1", "1", "1", "2", "2"])
         cambiar = "with x as (update products set short = 'x' || clock_timestamp() where id = 1 returning 1) select count(*) from x"
-        self.assertEqual([como(q, cambiar) for q in ("jefa", "compartida", "catalogo", "stats", "baja", "nadie")], ["1", "1", "1", "0", "0", "0"])
+        self.assertEqual([como(q, cambiar) for q in ("jefa", "compartida", "catalogo", "stats", "baja", "nadie")], ["1", "0", "1", "0", "0", "0"])
         self.assertEqual(como("web", "with x as (update products set sort = 9, featured = true where id = 1 returning 1) select count(*) from x"), "1")
         with self.assertRaisesRegex(Error, "ordenar y armar la portada"):
             como("web", "update products set name = 'Otra' where id = 1")
@@ -254,7 +266,7 @@ class Stock(unittest.TestCase):
         self.assertEqual(self.hay(), "95")
         with self.assertRaisesRegex(Error, "ya se usó"):
             self.mover(5, "compra", pedido=igual)
-        for malo in ((0, "compra", ""), (-3, "compra", ""), (5, "regalo", ""), (5, "rotura", ""), (5, "muestra", " a "), (5, "venta", "sin decir cuál")):
+        for malo in ((0, "compra", ""), (-3, "compra", ""), (5, "regalo", ""), (5, "rotura", ""), (5, "muestra", " a "), (5, "venta", " ")):
             with self.assertRaises(Error, msg=malo):
                 self.mover(malo[0], malo[1], nota=malo[2])
         self.assertEqual(self.mover(5, "rotura", nota="se cayó el pallet")["despues"], 90)
@@ -299,6 +311,19 @@ class Stock(unittest.TestCase):
         como("mueve", "select stock_deshacer(%d, '%s')" % (b, self.pedido()))
         self.assertEqual((self.hay(), self.venta(n)), ("70", "pendiente|50|30|0"), "deshacer la salida la vuelve a dejar pendiente")
         self.assertTrue(self.revisar()["ok"])
+
+    def test_salida_de_mercado_libre_sin_conectar(self):
+        self.contar(100)
+        with self.assertRaisesRegex(Error, "de qué venta"):
+            self.mover(2, "venta", nota=" ")
+        ped = self.pedido()
+        a = self.mover(2, "venta", nota="2000012345", pedido=ped)
+        self.assertEqual(self.mover(2, "venta", nota="2000012345", pedido=ped), a)
+        self.assertEqual((self.hay(), psql("select nota, venta_id is null from stock_movimientos where id = %d" % a["numero"])), ("98", "Mercado Libre · 2000012345|t"))
+        self.assertTrue(self.revisar()["ok"])
+        conectada = "insert into ml_cuenta (user_id, access_token, refresh_token, vence) values (1, 'a', 'b', now());"
+        with self.assertRaisesRegex(Error, "de qué venta"):  # ya conectada: están en la lista
+            psql("begin; %s select set_config('request.jwt.claims', '%s', true) \\g /dev/null\n set local role authenticated; select stock_mover(%d, 1, 'venta', '2000012345', '%s'); rollback;" % (conectada, json.dumps({"sub": ID["mueve"]}), self.p, self.pedido()))
 
     def test_devolver_y_cancelar(self):
         self.contar(100)
@@ -625,7 +650,7 @@ class Actualizar(unittest.TestCase):
             p = int(psql("insert into products (name) values ('Clips') returning id"))
             pedido = lambda n: "00000000-0000-4000-8000-%012d" % n
             como("cuenta", "select stock_contar(%d, 100, '', '%s')" % (p, pedido(1)))
-            n = [json.loads(como("mueve", "select stock_mover(%d, %d, '%s', 'para un cliente', '%s')" % (p, c, m, pedido(i))))["numero"] for i, (c, m) in enumerate(((5, "venta"), (7, "muestra"), (2, "rotura")), 2)]
+            n = [json.loads(como("mueve", "select stock_mover(%d, %d, '%s', 'para un cliente', '%s')" % (p, c, m, pedido(i))))["numero"] for i, (c, m) in enumerate(((5, "interno"), (7, "muestra"), (2, "rotura")), 2)]
             como("mueve", "select stock_deshacer(%d, '%s')" % (n[2], pedido(5)))
             como("jefa", "select pedido_crear('%d', '[{\"id\": %d, \"cantidad\": 1}]', 'Luis', '1155550142', '', '%s')" % (p, p, pedido(6)))
             hay = lambda: psql("select cantidad from stock where product_id = %d" % p)

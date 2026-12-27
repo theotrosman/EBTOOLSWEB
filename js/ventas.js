@@ -20,9 +20,9 @@ const Ventas = (() => {
   }
   function pintarMl(yendo) {
     const c = $('ve-ml'), hace = ml?.sincronizado && relativeTime(ml.sincronizado);
-    c.hidden = !ml || !ml.conectada && !yo?.admin; if (c.hidden) return;
-    c.innerHTML = `${canal('mercadolibre')}<p>${!ml.configurada ? 'Falta cargar ML_APP_ID y ML_APP_SECRET en Vercel.' : !ml.conectada ? 'Conectala una vez y las ventas entran solas.' : `<b>${esc(ml.cuenta)}</b> ${yendo ? 'Buscando ventas nuevas…' : ml.error ? `<br><em>${esc(ml.error)}</em>` : hace ? 'Actualizado ' + esc(hace) : ''}`}</p>
-      ${!ml.configurada ? '' : !ml.conectada ? '<button type="button" class="btn-primary" data-ml="conectar">Conectar Mercado Libre</button>' : `${yo.admin && ml.error && /permiso/.test(ml.error) ? '<button type="button" class="btn-primary" data-ml="conectar">Volver a conectar</button>' : ''}<button type="button" class="btn-ghost" data-ml="unir">Publicaciones</button><button type="button" class="btn-ghost" data-ml="traer"${yendo ? ' disabled' : ''}>Actualizar</button>`}`;
+    c.hidden = !ml; if (c.hidden) return;
+    c.innerHTML = `${canal('mercadolibre')}<p>${!ml.conectada ? 'Se está por conectar. Sus ventas van a entrar solas: <b>no hace falta anotarlas</b>.' : `<b>${esc(ml.cuenta)}</b> ${yendo ? 'Buscando ventas nuevas…' : ml.error ? `<br><em>${esc(ml.error)}</em>` : hace ? 'Actualizado ' + esc(hace) : ''}`}</p>
+      ${!ml.conectada && !(ml.configurada && yo?.admin) ? '' : !ml.conectada ? '<button type="button" class="btn-primary" data-ml="conectar">Conectar Mercado Libre</button>' : `${yo.admin && ml.error && /permiso/.test(ml.error) ? '<button type="button" class="btn-primary" data-ml="conectar">Volver a conectar</button>' : ''}<button type="button" class="btn-ghost" data-ml="unir">Publicaciones</button><button type="button" class="btn-ghost" data-ml="traer"${yendo ? ' disabled' : ''}>Actualizar</button>`}`;
   }
   /** Pide lo nuevo. El servidor no lo busca dos veces en menos de un minuto, así que se puede llamar al abrir cualquier pantalla. */
   async function traer(avisar) {
@@ -123,7 +123,7 @@ const Ventas = (() => {
   function pintarForm() {
     const campo = (k, t, mas = '') => `<label class="field"><span>${t}</span><input id="ve-${k}" data-c="${k}" value="${esc(f[k])}" autocomplete="off" ${mas}></label>`;
     $('ve-hoja').innerHTML = `<div class="ve-tit"><h3 id="ve-hoja-t">${f.corrige ? `Corregir la venta N.º ${esc(f.corrige)}` : 'Anotar venta'}</h3><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>
-      <div class="st-modos" role="group" aria-label="Por dónde se vendió">${Object.entries(CANALES).filter(([k]) => k !== 'qr' || f.canal === 'qr').map(([k, t]) => `<button type="button" data-canal="${k}" aria-pressed="${k === f.canal}">${t}</button>`).join('')}</div>
+      ${f.canal === 'directo' ? '' : `<p>${canal(f.canal)}</p>`}
       ${campo('cliente', 'Cliente', 'maxlength="80" placeholder="Nombre o empresa"')}
       <div class="field"><label for="ve-buscar">Qué se vendió</label><div id="ve-items"></div><input id="ve-buscar" type="search" autocomplete="off" placeholder="${f.items.length ? 'Agregar otro producto' : 'Buscar un producto'}"><div class="et-res" id="ve-res"></div></div>
       ${campo('referencia', f.canal === 'mercadolibre' ? 'Número de venta de Mercado Libre' : 'Número o referencia (si querés)', 'maxlength="60"')}
@@ -208,7 +208,6 @@ const Ventas = (() => {
         return;
       }
       if (x.h === 'guardar') guardar(b);
-      if (x.canal) { f.canal = x.canal; pintarForm(); }
       if (x.p) { sumar(Number(x.p)); $('ve-buscar').value = ''; $('ve-buscar').placeholder = 'Agregar otro producto'; buscar(); pintarItems(); const i = [...$('ve-items').querySelectorAll('input')].pop(); i.focus(); i.select(); }
       if (x.mas) { f.items[x.mas].cantidad++; pintarItems(); }
       if (x.menos) { if (--f.items[x.menos].cantidad < 1) f.items.splice(x.menos, 1); pintarItems(); }
@@ -216,5 +215,5 @@ const Ventas = (() => {
   });
   /** Primero lo que ya está; las de Mercado Libre aparecen solas cuando llegan. */
   async function abrir() { cargar(); const r = await traer(); if (r?.nuevas && $('tab-ventas').classList.contains('active')) cargar(); }
-  return { abrir, traer, volver, anotar, canal, cerrarHoja: () => $('ve-hoja').close() };
+  return { abrir, traer, volver, conectado: () => !!ml?.conectada, anotar, canal, cerrarHoja: () => $('ve-hoja').close() };
 })();

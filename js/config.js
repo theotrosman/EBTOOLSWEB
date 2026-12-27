@@ -6,7 +6,4 @@
 window.EBTOOLS_CONFIG = {
   SUPABASE_URL: 'https://orrvqtrjvzksvgstkjle.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_HdN7h-7jwukoaRFIDI6vWg_Nhg7Q1Z5',
-  // Mapeo usuario -> email para Supabase Auth (Auth requiere email).
-  ADMIN_EMAIL: 'usuarioebtools@ebtools.com.ar',
-  ADMIN_USERNAME: 'USUARIOEBTOOLS',
 };

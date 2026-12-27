@@ -69,8 +69,8 @@ Panel de administración con login, pensado para que cualquier persona del equip
 - Quien administra puede borrar un movimiento y restablecerlo: el stock se calcula de nuevo y el borrado queda en Borrados, con quién lo borró y cuándo
 
 **Ventas**
-- Se anota qué se vendió y a quién, directa o por Mercado Libre. No resta stock: queda por despachar hasta que se escanea la salida y se elige la venta
-- Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran
+- Se anota qué se vendió y a quién. No resta stock: queda por despachar hasta que se escanea la salida y se elige la venta
+- Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran. Mientras la cuenta no está conectada no se anotan: al escanear la salida se toca Es de Mercado Libre y se pone el número de la etiqueta del envío
 
 **Etiquetas y QR**
 - Stickers con la foto en el medio del QR, a color o en negro para impresoras térmicas. Uno por producto o uno para toda una familia (todos los clips)
