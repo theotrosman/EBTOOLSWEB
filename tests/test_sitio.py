@@ -105,6 +105,11 @@ class Paginas(unittest.TestCase):
         for pag, t in {**PAGINAS, "js/producto.js": (RAIZ / "js/producto.js").read_text(encoding="utf-8")}.items():
             self.assertNotRegex(t, r"""["']@type["']: ?["']Product["']""", pag)
 
+    def test_videos_sin_direccion_a_la_vista(self):
+        """Si la dirección está escrita en la página, los bots bajan los videos enteros y Supabase corta el servicio por exceso de descarga."""
+        for pag, t in PAGINAS.items():
+            self.assertNotRegex(t, r"supabase\.co[^\"'\s]*\.(?:mp4|webm|mov)", pag)
+
     def test_todos_llevan_version(self):
         """El navegador los guarda un día: sin ?v= un cambio tarda en verse."""
         for pag, t in PAGINAS.items():

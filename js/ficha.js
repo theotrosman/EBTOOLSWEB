@@ -34,7 +34,11 @@
     lados.forEach(function (l, k) {
       l.classList.toggle('vista', k === n);
       var v = l.querySelector('video');
-      if (v && k === n) v.preload = 'metadata'; else if (v && !v.paused) v.pause();
+      if (v && k === n) {
+        // la dirección se arma recién acá, para que los bots no se bajen los videos (ver fuente_video en scripts/prerender.py)
+        if (v.dataset.video && !v.src) v.src = window.EBTOOLS_CONFIG.SUPABASE_URL + '/storage/v1/object/public/' + v.dataset.video + '#t=0.1';
+        v.preload = 'metadata';
+      } else if (v && !v.paused) v.pause();
     });
     minis.forEach(function (b, k) {
       if (k === n) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');

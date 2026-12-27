@@ -63,6 +63,13 @@ def render_img(url, width):
     return f"{m.group(1)}render/image/{m.group(2)}?width={width}&resize=contain&format=webp&quality=82"
 
 
+def fuente_video(u):
+    """Los videos propios van sin su dirección a la vista: los bots (Amazonbot-Video sobre todo) los bajaban enteros varias veces por día y
+    se comían la cuota de descarga de Supabase. js/ficha.js arma la dirección cuando alguien llega al video."""
+    m = re.match(r"^https://[^/]+\.supabase\.co/storage/v1/object/public/([^?#]+)", u)
+    return f'data-video="{html.escape(m[1])}"' if m else f'src="{html.escape(u)}#t=0.1"'
+
+
 def en_orden(items, campo=None, key=None):
     """Como se eligió en el panel (Orden): los que tienen lugar propio primero; el resto, como en todo el catálogo. Igual que enOrden en js/main.js."""
     sin_tilde = lambda s: unicodedata.normalize("NFD", s.lower()).encode("ascii", "ignore")
@@ -312,7 +319,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=1"))
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=2"))
 CHIP_EXTRA = ' class="extra"'
 
 
@@ -583,7 +590,7 @@ def main():
         videos = [u for u in p.get("videos") or [] if re.search(r"\.(?:mp4|webm|mov)(?:\?|$)", str(u), re.I)]
         yts = [m[1] for u in p.get("videos") or [] if (m := re.search(r"(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([\w-]{11})", str(u)))]
         tira = "".join(f'<li class="ph"><img src="{e(u)}" data-grande="{e(grandes_p[n])}" alt="{e(name)}{f", foto {n + 1}" if n else ""}" {"fetchpriority=" + chr(34) + "high" + chr(34) if n == 0 else "loading=" + chr(34) + "lazy" + chr(34)} decoding="async" width="600" height="540"></li>' for n, u in enumerate(fotos_p))
-        tira += "".join(f'<li class="ph ph-video"><video src="{e(u)}#t=0.1" preload="none" controls playsinline aria-label="Video de {e(name)}"></video></li>' for u in videos)
+        tira += "".join(f'<li class="ph ph-video"><video {fuente_video(u)} preload="none" controls playsinline aria-label="Video de {e(name)}"></video></li>' for u in videos)
         tira += "".join(f'<li class="ph ph-video"><button type="button" class="yt" data-yt="{y}" aria-label="Ver el video de {e(name)}"><img src="https://i.ytimg.com/vi/{y}/hqdefault.jpg" alt="" loading="lazy" decoding="async" width="480" height="360">{PLAY}</button></li>' for y in yts)
         total = len(fotos_p) + len(videos) + len(yts)
         mini = "".join(f'<li><button type="button" aria-label="Foto {n + 1}"><img src="{e(u)}" alt="" loading="lazy" decoding="async" width="64" height="64"></button></li>' for n, u in enumerate(fotos_p))
