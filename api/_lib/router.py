@@ -8,7 +8,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import ai, ajeno, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, whatsapp
+from . import ai, ajeno, auth, ayuda, buscador, carpetas, catalog, cerebro, contactos, emailbuild, filtro, leads, registro, rubros, sources, stats, store, tasks, usuarios, whatsapp
 from .config import BOT_NOMBRE, CLAVES, con_nombre, DEFAULT_SETTINGS, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, GROQ_API_KEY, SMTP_USER
 
 try:
@@ -1065,6 +1065,8 @@ def handle(method, query, body, headers, ip):
             return 200, auth.status(headers.get("x-device", ""), ip)
         if a == "login":
             return auth.login(body.get("pin"), headers.get("x-device", "") or body.get("device", ""), ip)
+        if a == "entrar":  # al panel, con usuario y PIN
+            return usuarios.entrar(body, auth._ip_hash(ip))
         if a == "cron":
             if not auth.is_cron(headers):
                 return 401, {"error": "cron no autorizado"}
@@ -1076,6 +1078,14 @@ def handle(method, query, body, headers, ip):
                 return 401, {"error": "Volvé a entrar al panel para preguntar."}
             try:
                 return 200, ayuda.responder(body, store.get_settings(), con_pin)
+            except ValueError as e:
+                return 400, {"error": str(e)}
+        if a == "usuario_guardar":  # las cuentas del panel: no van con el PIN sino con la sesión de alguien que administra
+            jefe = auth.yo(headers.get("x-panel", ""))
+            if not jefe or jefe.get("admin") is not True:
+                return 403, {"error": "Solo quien administra el panel puede manejar usuarios."}
+            try:
+                return 200, usuarios.guardar(body, jefe)
             except ValueError as e:
                 return 400, {"error": str(e)}
         if not auth.check_token(tok):

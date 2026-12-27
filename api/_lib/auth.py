@@ -47,6 +47,19 @@ def check_token(token):
         return False
 
 
+def yo(token):
+    """Quién es y qué puede hacer, con su sesión del panel. Lo contesta la base (panel_yo, en db/schema.sql): None si no es nadie o está desactivado."""
+    if not token or not SUPABASE_URL or len(token) > 5000:
+        return None
+    try:
+        r = http.request("POST", SUPABASE_URL + "/rest/v1/rpc/panel_yo", json_body={}, timeout=8,
+                         headers={"apikey": SUPABASE_PUBLIC_KEY, "Authorization": "Bearer " + token})
+        u = r.json() if r.status == 200 else None
+    except Exception:
+        return None
+    return u if isinstance(u, dict) and u.get("activo") is True and u.get("id") else None
+
+
 _panel = {}
 
 
@@ -59,7 +72,7 @@ def del_panel(token):
         return True
     try:
         r = http.get(SUPABASE_URL + "/auth/v1/user", headers={"apikey": SUPABASE_PUBLIC_KEY, "Authorization": "Bearer " + token}, timeout=8)
-        ok = r.status == 200 and str(r.json().get("email") or "").lower() in PANEL_ADMIN
+        ok = r.status == 200 and (str(r.json().get("email") or "").lower() in PANEL_ADMIN or bool(yo(token)))
     except Exception:
         return False
     if ok:

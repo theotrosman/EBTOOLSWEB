@@ -63,6 +63,12 @@ Panel de administración con login, pensado para que cualquier persona del equip
 **Orden**
 - En qué lugar sale cada producto, en todo el catálogo, en una categoría o en una subcategoría
 
+**Usuarios**
+- Una cuenta por persona, con usuario y PIN de 6 números, y permisos por sección. La sesión queda abierta en el dispositivo
+- Cinco PIN mal seguidos frenan la entrada 15 minutos; desactivar a alguien vale en el momento
+- Historial numerado de quién hizo qué, que no se puede cambiar ni borrar, con un botón que revisa que no falte nada
+- Los permisos los controla la base (`db/schema.sql`), no solo la pantalla
+
 ---
 
 ## Cómo está ordenado

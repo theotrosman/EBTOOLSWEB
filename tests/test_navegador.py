@@ -2,6 +2,7 @@
 
     pip install -r tests/requisitos.txt && playwright install chromium
     python3 -m unittest tests.test_navegador"""
+import base64
 import json
 import os
 import re
@@ -318,6 +319,202 @@ class Navegador(unittest.TestCase):
     def test_el_panel_solo_sube_fotos_y_videos(self):
         p = self.panel()
         self.assertEqual(p.evaluate("Promise.all(['image/svg+xml', 'text/html', 'application/pdf', '', 'constructor'].map(type => subir(new File(['x'], 'foto.jpg', { type }))))"), [None] * 5)
+
+    # ---------- usuarios ----------
+    NICO = {"id": "00000000-0000-4000-8000-000000000002", "usuario": "nico", "nombre": "Nico", "admin": False, "permisos": ["compra"], "activo": True}
+    JEFA = {**NICO, "id": "00000000-0000-4000-8000-000000000001", "usuario": "jefa", "nombre": "Jefa", "admin": True, "permisos": []}
+
+    def con_sesion(self, yo, base=None, ancho=1280):
+        """El panel con Supabase Auth de mentira. `self.red` = False: se corta internet."""
+        p = self.abrir("/panel", base={**BUENO, **(base or {})}, ancho=ancho)
+        self.yo, self.red, self.entradas, self.enviados = yo, True, [], []
+        cors = {"access-control-allow-origin": "*", "access-control-allow-headers": "*"}
+
+        def responder(r, cuerpo, status=200):
+            if r.request.method == "OPTIONS":
+                return r.fulfill(status=200, headers=cors)
+            return r.fulfill(status=status, content_type="application/json", headers=cors, body=json.dumps(cuerpo)) if self.red else r.abort()
+
+        # vence en 30 segundos, menos de lo que Supabase deja pasar antes de renovar: al volver a abrir, el panel tiene que renovarla solo
+        parte = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+        token = lambda: ".".join([parte({"alg": "HS256"}), parte({"sub": self.NICO["id"], "exp": int(time.time()) + 30}), "firma"])
+
+        def cuenta(r):
+            if r.request.url.endswith("/user"):
+                return responder(r, {"id": self.NICO["id"], "email": "x@x.com"})
+            responder(r, {"access_token": token(), "refresh_token": "r", "token_type": "bearer", "expires_in": 30, "expires_at": int(time.time()) + 30, "user": {"id": self.NICO["id"], "email": "x@x.com"}})
+        p.route("**/auth/v1/**", cuenta)
+        p.route("**/rest/v1/rpc/panel_yo", lambda r: responder(r, self.yo))
+
+        def entrar(r):
+            self.entradas.append(r.request.post_data_json)
+            bien = r.request.post_data_json["pin"] == "482913"
+            responder(r, {"access_token": token(), "refresh_token": "r"} if bien else {"error": "Usuario o PIN incorrectos."}, 200 if bien else 401)
+        p.route("**/api/prospector?a=entrar", entrar)
+
+        def api(r):
+            self.enviados.append((r.request.headers.get("x-panel"), r.request.post_data_json))
+            b = r.request.post_data_json
+            responder(r, {**{k: b[k] for k in ("usuario", "nombre", "es_admin", "permisos", "activo")}, "id": b.get("id") or "nueva"})
+        p.route("**/api/prospector?a=usuario_guardar", api)
+        return p
+
+    def entrar(self, p, usuario="Nico", pin="482913"):
+        p.fill("#login-user", usuario)
+        for n in pin:  # como en el celular: tocando los números; con el sexto entra solo
+            p.click(f"#teclado [data-k='{n}']")
+
+    def pestanas(self, p):
+        return p.eval_on_selector_all(".admin-tabs .tab", "l => l.map(x => x.dataset.tab)")
+
+    def test_cada_uno_ve_solo_lo_suyo(self):
+        p = self.con_sesion(self.NICO)
+        self.entrar(p)
+        expect(p.locator("#tab-compra")).to_be_visible()
+        self.assertEqual(self.entradas, [{"usuario": "Nico", "pin": "482913"}])
+        self.assertEqual(self.pestanas(p), ["compra"])
+        self.assertEqual(p.locator("#admin-user").inner_text(), "Nico")
+        p.goto(WEB + "/panel#usuarios")
+        p.reload()
+        expect(p.locator("#tab-compra")).to_be_visible()
+        expect(p.locator("#tab-usuarios")).to_be_hidden()
+        self.sin_fallas()
+
+    def test_usuario_y_cuenta_compartida(self):
+        p = self.con_sesion(self.JEFA)
+        for usuario, pide in (("nico", "PIN de 6 números"), ("UsuarioEbtools", "Contraseña"), ("nico2", "PIN de 6 números"), ("a@b.com", "Contraseña")):
+            p.fill("#login-user", usuario)
+            self.assertEqual((p.inner_text("#login-pass-t"), p.is_visible("#teclado"), p.is_visible("#login-btn")), (pide, "PIN" in pide, "PIN" not in pide), usuario)
+        self.entrar(p, pin="111111")
+        expect(p.locator("#login-error")).to_have_text("Usuario o PIN incorrectos. Son 6 números, de a dos.")
+        self.assertEqual(p.input_value("#login-pass"), "", "se vacía para probar de nuevo")
+
+    def test_teclado_del_pin(self):
+        p = self.con_sesion(self.NICO, ancho=360)
+        casas = lambda: p.eval_on_selector_all("#login-form .pin-casas i", "l => l.map(x => x.dataset.n || '_').join('')")
+        tocar = lambda k: p.click(f"#teclado [data-k='{k}']")
+        for k in "482":
+            tocar(k)
+        self.assertEqual(p.inner_text("#login-cuenta"), "3 de 6")
+        p.wait_for_timeout(900)
+        self.assertEqual(casas(), "•••___", "se tapan como en el celular")
+        tocar("ver")
+        self.assertEqual(casas(), "482___")
+        tocar("borrar")
+        self.assertEqual(casas(), "48____")
+        p.focus("#login-pass")
+        p.keyboard.type("2x9 13")  # con el teclado de la computadora: solo entran números
+        self.assertEqual(casas(), "482913")
+        expect(p.locator("#login-error")).to_have_text("Escribí tu usuario.")
+        self.assertEqual(self.entradas, [])
+        tocar("5")
+        self.assertEqual(casas(), "482913", "nunca más de seis")
+        p.fill("#login-user", "nico")
+        p.keyboard.press("Tab")
+        expect(p.locator("#tab-compra")).to_be_visible()
+        self.assertEqual(self.entradas, [{"usuario": "nico", "pin": "482913"}])
+        p.click("#logout-btn") if p.is_visible("#logout-btn") else p.evaluate("document.querySelector('#logout-btn').click()")
+        expect(p.locator("#login-user")).to_have_value("nico")
+        self.sin_fallas()
+
+    def test_la_sesion_queda_abierta(self):
+        p = self.con_sesion(self.NICO)
+        self.entrar(p)
+        expect(p.locator("#tab-compra")).to_be_visible()
+        p.reload()
+        expect(p.locator("#tab-compra")).to_be_visible()
+        self.assertEqual(len(self.entradas), 1, "no volvió a pedir el PIN")
+        self.red = False
+        p.reload()
+        expect(p.locator("#login-error")).to_contain_text("sigue abierta", timeout=45000)
+        expect(p.locator("#login-user")).to_be_hidden()
+        self.red = True
+        expect(p.locator("#tab-compra")).to_be_visible(timeout=45000)
+        p.click("#logout-btn")
+        expect(p.locator("#login-user")).to_be_visible()
+        self.assertEqual(p.evaluate("Object.keys(localStorage).filter(k => k.startsWith('sb-'))"), [])
+
+    def test_desactivado_o_sin_permisos(self):
+        p = self.con_sesion({"id": "x", "activo": False})
+        self.entrar(p)
+        expect(p.locator("#login-error")).to_contain_text("desactivado")
+        expect(p.locator("#admin-view")).to_be_hidden()
+        self.yo = {**self.NICO, "permisos": []}
+        self.entrar(p)
+        expect(p.locator("#sin-permisos")).to_be_visible()
+        self.assertEqual(self.pestanas(p), [])
+        self.sin_fallas()
+
+    def test_crear_y_cambiar_usuarios(self):
+        gente = [{"id": self.JEFA["id"], "usuario": "jefa", "nombre": "Jefa", "es_admin": True, "permisos": [], "activo": True, "visto_at": None},
+                 {"id": self.NICO["id"], "usuario": "nico", "nombre": MALO, "es_admin": False, "permisos": ["compra"], "activo": True, "visto_at": None}]
+        hist = [{"id": 41, "created_at": "2026-01-01T10:00:05Z", "quien": "x", "quien_nombre": MALO, "accion": "cambió", "cosa": "products", "nombre": MALO, "detalle": "name,featured,featured_sort"}]
+        p = self.con_sesion(self.JEFA, {"panel_usuarios": gente, "panel_historial": hist})
+        self.entrar(p, "jefa")
+        p.click(".admin-tabs [data-tab=usuarios]")
+        expect(p.locator(".us-item")).to_have_count(2)
+        expect(p.locator("#us-historial small")).to_have_text("nombre, portada")
+        self.assertRegex(p.inner_text("#us-historial li div"), r"N\.º 41\s+01/01/2026, \d\d:00:05")
+        self.assertEqual(p.evaluate("['permisos:web+compra,activo:no', 'permisos:', 'es_admin:si,pin'].map(Usuarios.cambios)"),
+                         ["permisos: Cómo se ve la web + Detalle de compra, desactivado: no puede entrar", "permisos: ninguno", "administra todo, PIN"])
+        p.click("#us-nuevo")
+        p.fill("[name=nombre]", "Martín Gómez")
+        self.assertEqual(p.input_value("[name=usuario]"), "martin")
+        pin = p.input_value("[name=pin]")
+        self.assertRegex(pin, r"^\d{6}$")
+        self.assertNotIn(pin, re.sub(r"\s", "", p.evaluate("document.body.innerText")))
+        p.check("[name=permisos][value=catalogo]")
+        p.click("#modal-save")
+        expect(p.locator("#modal-title")).to_have_text("Pasale estos datos a Martín Gómez")
+        sesion, b = self.enviados[0]
+        self.assertEqual((sesion, b["usuario"], b["pin"], b["es_admin"], b["permisos"]), (sesion, "martin", pin, False, ["catalogo"]))
+        self.assertRegex(sesion, r"\.firma$")
+        self.assertNotIn(pin, p.evaluate("document.body.innerText"), "el PIN no tiene que llegarle al bot")
+        p.click("#modal-cancel")
+        p.click(f".us-item[data-u='{self.JEFA['id']}']")
+        expect(p.locator("[name=es_admin]")).to_be_hidden()
+        self.assertEqual(p.locator("[name=activo]").count(), 0, "nadie se desactiva solo")
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_revisar_faltantes(self):
+        p = self.con_sesion(self.JEFA)
+        contesta = {}
+        p.route("**/rest/v1/rpc/historial_revisar", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body=json.dumps(contesta)))
+        self.entrar(p, "jefa")
+        p.click(".admin-tabs [data-tab=usuarios]")
+        for dice, texto in (({"ok": True, "total": 12, "huella": "aa", "huella_vista": None}, "Está completo: 12"), ({"ok": True, "total": 15, "huella": "bb", "huella_vista": "aa"}, "Está completo: 15"),
+                            ({"ok": False, "numero": 7, "que": "falta"}, "Falta el movimiento N.º 7"), ({"ok": False, "numero": 7, "que": "tocado"}, "N.º 7 fue cambiado"),
+                            ({"ok": True, "total": 14, "huella": "cc", "huella_vista": None}, "había 15 y ahora hay 14"), ({"ok": True, "total": 16, "huella": "dd", "huella_vista": "zz"}, "no son los mismos")):
+            contesta.clear()
+            contesta.update(dice)
+            p.click("#us-revisar")
+            expect(p.locator("#us-revision")).to_contain_text(texto)
+        self.sin_fallas()
+
+    def test_pin_sugerido(self):
+        p = self.con_sesion(self.JEFA)
+        pines = p.evaluate("Array.from({ length: 2000 }, Usuarios.pinNuevo)")
+        self.assertEqual([x for x in pines if not re.fullmatch(r"\d{6}", x) or len(set(x)) < 4], [])
+        self.assertGreater(len(set(pines)), 1950)
+
+    def test_usuarios_en_el_celular(self):
+        gente = [{"id": str(i), "usuario": "u" * 30, "nombre": "Nombre larguísimo " * 3, "es_admin": False, "permisos": ["compra", "catalogo", "web", "estadisticas", "prospeccion"], "activo": i < 2, "visto_at": None} for i in range(3)]
+        hist = [{"id": 1, "created_at": "2026-01-01T10:00:00Z", "quien": "x", "quien_nombre": "Nombre larguísimo " * 3, "accion": "cambió", "cosa": "products", "nombre": "Producto " * 12, "detalle": "name,descr"}]
+        for ancho in (360, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.con_sesion(self.JEFA, {"panel_usuarios": gente, "panel_historial": hist}, ancho=ancho)
+                self.entrar(p, "jefa")
+                expect(p.locator("#admin-view")).to_be_visible()
+                p.evaluate("document.querySelector('[data-tab=usuarios]').click()")
+                expect(p.locator(".us-item")).to_have_count(3)
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                axe = lambda: [f"{v['id']}: {n['target'][0]}" for v in Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response["violations"] for n in v["nodes"]]
+                p.wait_for_timeout(400)
+                self.assertEqual(axe(), [])
+                p.click("#us-nuevo")
+                p.wait_for_timeout(400)
+                self.assertEqual(axe(), [])
 
     def test_iconos(self):
         p = self.panel()

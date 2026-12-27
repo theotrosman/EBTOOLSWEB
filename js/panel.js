@@ -88,43 +88,155 @@ async function initAuth() {
     return;
   }
   sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-  const { data } = await sb.auth.getSession();
-  if (data.session) showAdmin(data.session);
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && yo) location.reload(); });  // salió, lo desactivaron o le cambiaron el PIN
+  await retomar();
+}
+
+/* La sesión no vence: queda en el dispositivo y se renueva sola hasta que la persona toca Salir. Sin internet tampoco se pierde. */
+async function retomar() {
+  const guardada = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k));
+  $('login-form').classList.toggle('esperando', guardada);  // para que no parpadee el formulario mientras se fija
+  const { data, error } = await sb.auth.getSession();
+  if (data.session) return entrar();
+  if (guardada && error?.name === 'AuthRetryableFetchError') return sinInternet();
+  $('login-form').classList.remove('esperando');
+}
+function sinInternet() {
+  $('login-form').classList.add('esperando');
+  $('login-error').textContent = 'No se pudo conectar. Tu sesión sigue abierta: apenas vuelva internet, entra sola.';
+  setTimeout(retomar, 4000);
+}
+
+const usuarioPlano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toLowerCase();
+/** La cuenta de antes, la que usaban todos: entra con contraseña y directo a Supabase. Las de cada persona, con PIN. */
+const esCompartida = u => u.includes('@') || usuarioPlano(u) === usuarioPlano(CFG.ADMIN_USERNAME);
+/* Los casilleros son un dibujo encima del campo de verdad, que sigue ahí para el teclado de la computadora y el lector de pantalla.
+   El número va en data-n y no como texto: así no lo lee el bot cuando mira la pantalla. */
+function pintarCasas(input, seVe = () => true) {
+  const v = input.value;
+  input.parentElement.querySelectorAll('.pin-casas i').forEach((x, k) => { x.dataset.n = v[k] ? (seVe(k) ? v[k] : '•') : ''; x.classList.toggle('toca', k === v.length); });
+}
+const soloNumeros = i => { const v = i.value.replace(/\D/g, '').slice(0, 6); if (i.value !== v) i.value = v; };
+let _verPin = false, _recien = -1, _tapar = 0;
+const entradaConPin = () => $('login-form').classList.contains('con-pin');
+function pintarEntrada() {
+  const pin = !esCompartida($('login-user').value.trim()), i = $('login-pass');
+  $('login-form').classList.toggle('con-pin', pin);
+  $('login-pass-t').textContent = pin ? 'PIN de 6 números' : 'Contraseña';
+  i.inputMode = pin ? 'none' : 'text';  // con el PIN está nuestro teclado: que no se abra también el del celular
+  if (pin) { soloNumeros(i); $('login-cuenta').textContent = `${i.value.length} de 6`; pintarCasas(i, k => _verPin || k === _recien); }
+}
+/** Cambió el PIN: muestra un momento el último número, como los celulares, y con el sexto entra solo. */
+function pinCambio(antes) {
+  const i = $('login-pass');
+  soloNumeros(i);
+  $('login-error').textContent = '';
+  _recien = i.value.length > antes ? i.value.length - 1 : -1;
+  pintarEntrada();
+  clearTimeout(_tapar); _tapar = setTimeout(() => { _recien = -1; if (entradaConPin()) pintarEntrada(); }, 700);
+  if (i.value.length === 6 && antes < 6) $('login-form').requestSubmit();
+}
+function verClave(si) {
+  _verPin = si; $('login-pass').type = si ? 'text' : 'password';
+  document.querySelectorAll('#login-ver,[data-k=ver]').forEach(b => { b.textContent = si ? 'Ocultar' : 'Ver'; });
+  pintarEntrada();
+}
+function initEntrada() {
+  const i = $('login-pass'); let largo = 0;
+  $('login-user').value = localStorage.getItem('us_usuario') || '';
+  $('login-user').addEventListener('input', pintarEntrada);
+  $('login-user').addEventListener('change', () => { if (entradaConPin() && i.value.length === 6) $('login-form').requestSubmit(); });  // puso primero el PIN
+  i.addEventListener('input', () => { if (entradaConPin()) pinCambio(largo); largo = i.value.length; });
+  $('login-ver').addEventListener('click', () => verClave(!_verPin));
+  $('teclado').addEventListener('click', e => {
+    const k = e.target.closest('[data-k]')?.dataset.k;
+    if (!k || $('login-btn').disabled) return;
+    if (k === 'ver') return verClave(!_verPin);
+    const antes = i.value.length;
+    if (k === 'borrar') i.value = i.value.slice(0, -1); else if (antes < 6) i.value += k;
+    pinCambio(antes); largo = i.value.length;
+  });
+  pintarEntrada();
+}
+/** El PIN lo controla la API, que frena a quien prueba números (api/_lib/usuarios.py). Devuelve el motivo si no se pudo. */
+async function conPin(usuario, pin) {
+  let r, j;
+  try {
+    r = await fetch('/api/prospector?a=entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, pin }) });
+    j = await r.json();
+  } catch (_) { return r ? 'No se pudo entrar. Probá de nuevo en un minuto.' : 'No hay internet. Probá de nuevo.'; }
+  if (!r.ok) return j.error || 'No se pudo entrar. Probá de nuevo en un minuto.';
+  const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+  return error ? 'No se pudo entrar. Probá de nuevo en un minuto.' : '';
+}
+async function conClave(usuario, password) {
+  const { error } = await sb.auth.signInWithPassword({ email: usuario.includes('@') ? usuario : CFG.ADMIN_EMAIL, password });
+  return !error ? '' : error.name === 'AuthRetryableFetchError' ? 'No hay internet. Probá de nuevo.'
+    : error.status === 429 ? 'Demasiados intentos. Esperá unos minutos y probá de nuevo.' : 'Usuario o contraseña incorrectos.';
 }
 
 async function doLogin(e) {
   e.preventDefault();
-  const errEl = $('login-error');
-  errEl.textContent = '';
-  $('login-btn').disabled = true;
-
-  let user = $('login-user').value.trim();
-  const pass = $('login-pass').value;
-  // El usuario escribe "USUARIOEBTOOLS"; Supabase Auth usa email.
-  const email = user.includes('@') ? user : CFG.ADMIN_EMAIL;
-
-  const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
-  $('login-btn').disabled = false;
-  if (error) { errEl.textContent = 'Usuario o contraseña incorrectos.'; return; }
-  showAdmin(data.session);
+  const usuario = $('login-user').value.trim(), clave = $('login-pass').value, f = $('login-form'), pin = entradaConPin();
+  const falta = !usuario ? 'Escribí tu usuario.' : pin && clave.length < 6 ? 'El PIN son 6 números.' : !clave ? 'Escribí tu contraseña.' : '';
+  $('login-error').textContent = falta;
+  if (falta) { if (!usuario) $('login-user').focus(); return; }
+  if ($('login-btn').disabled) return;
+  $('login-btn').disabled = true; f.classList.add('entrando');
+  const mal = await (pin ? conPin(usuario, clave) : conClave(usuario, clave));
+  $('login-btn').disabled = false; f.classList.remove('entrando');
+  if (mal) {
+    $('login-error').textContent = mal + (pin && /PIN incorrecto/.test(mal) ? ' Son 6 números, de a dos.' : '');
+    if (pin) { $('login-pass').value = ''; pintarEntrada(); f.classList.remove('mal'); void f.offsetWidth; f.classList.add('mal'); navigator.vibrate?.(80); }
+    return;
+  }
+  localStorage.setItem('us_usuario', usuario);
+  navigator.storage?.persist?.();  // le pide al navegador que no borre la sesión para hacer lugar
+  $('login-pass').value = ''; verClave(false);
+  await entrar();
 }
 
 async function doLogout() {
   if (!await puedeSalir(CAMBIOS[tabActiva()])) return;
-  await sb.auth.signOut();
-  $('admin-view').style.display = 'none';
-  $('login-view').style.display = 'flex';
-  $('login-pass').value = '';
+  await sb.auth.signOut({ scope: 'local' });  // solo en este dispositivo: el celular no se cierra por salir en la computadora
 }
 
-async function showAdmin(session) {
+/* ---------- QUIÉN ENTRÓ Y QUÉ PUEDE ----------
+   Acá se decide qué se muestra. Lo que de verdad frena son las reglas de la base (db/schema.sql). */
+let yo = null;
+const PERMISO_DE = { productos: 'catalogo', categorias: 'catalogo', subcategorias: 'catalogo', compra: 'compra', portada: 'web', orden: 'web', banner: 'web',
+  estadisticas: 'estadisticas', mail: 'estadisticas', prospeccion: 'prospeccion' };  // la que no figura es solo para quien administra
+const puede = tab => yo.admin || yo.permisos.includes(PERMISO_DE[tab]);
+async function entrar() {
+  const { data, error } = await sb.rpc('panel_yo');
+  if (error?.code === 'PGRST202') yo = { nombre: CFG.ADMIN_USERNAME, admin: true, permisos: [], compartida: true };  // la base todavía no tiene usuarios (falta correr db/schema.sql)
+  else if (error && !/^PGRST30/.test(error.code || '')) return sinInternet();
+  else if (error || !data?.activo) {
+    await sb.auth.signOut({ scope: 'local' });
+    $('login-form').classList.remove('esperando');
+    $('login-error').textContent = error ? 'Tu sesión se cerró. Volvé a entrar.' : 'Tu usuario está desactivado. Hablá con quien administra el panel.';
+    return;
+  } else yo = data;
+  await showAdmin();
+}
+
+async function showAdmin() {
+  // lo que no puede usar se saca de la página; al salir se recarga, así que no hace falta volver a ponerlo
+  document.querySelectorAll('.admin-tabs .tab').forEach(t => { if (!puede(t.dataset.tab)) t.remove(); });
+  document.querySelectorAll('#barra [data-ir]').forEach(b => { if (!puede(b.dataset.ir)) b.remove(); });
+  document.querySelectorAll('.tab-g').forEach(g => { if (!g.querySelector('.tab')) g.remove(); });
+  document.body.classList.toggle('no-admin', !yo.admin);
   $('login-view').style.display = 'none';
   $('admin-view').style.display = 'block';
-  $('admin-user').textContent = CFG.ADMIN_USERNAME || session.user.email;
-  marcarBarra(document.querySelector('.admin-tabs .tab.active').dataset.tab);
+  $('login-error').textContent = '';
+  $('admin-user').textContent = yo.nombre;
+  const primera = document.querySelector('.admin-tabs .tab');
+  $('sin-permisos').hidden = !!primera;
+  if (!primera) { $('tab-productos').classList.remove('active'); marcarBarra(''); return; }
+  marcarBarra(tabActiva());
   await loadAll();
-  const t = pestana(location.hash.slice(1));  // al recargar, sigue donde estabas
-  if (t && !t.classList.contains('active')) t.click();
+  const t = pestana(location.hash.slice(1)) || primera;  // al recargar, sigue donde estabas
+  if (!t.classList.contains('active')) t.click();
 }
 
 /* ---------- DATA ---------- */
@@ -2365,8 +2477,8 @@ function initCelular() {
     const activa = document.querySelector('.admin-tabs .tab.active')?.dataset.tab, pr = [...document.querySelectorAll('.pr-modal-bg')].pop(), chat = document.querySelector('#guia-c:not([hidden])'), op = document.querySelector('.pr-menu[open]');
     const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
     if (cerrar) { cerrar(); history.pushState(null, '', '#' + activa); return; }
-    const t = pestana(location.hash.slice(1)) || pestana('productos');
-    if (!t.classList.contains('active')) t.click();
+    const t = pestana(location.hash.slice(1)) || document.querySelector('.admin-tabs .tab');
+    if (t && !t.classList.contains('active')) t.click();
   });
 }
 
@@ -2374,6 +2486,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initAuth();
   initCelular();
   $('login-form').addEventListener('submit', doLogin);
+  initEntrada();
+  $('modal-form').addEventListener('submit', e => e.preventDefault());
   $('logout-btn').addEventListener('click', doLogout);
 
   document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', async () => {
@@ -2396,6 +2510,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'mail')       renderMailStats();
     if (t.dataset.tab === 'compra' && window.Compras) Compras.abrir();
     if (t.dataset.tab === 'prospeccion' && window.PRGate) PRGate.open();
+    if (t.dataset.tab === 'usuarios') Usuarios.abrir();
     pintarGuardar();
   }));
 

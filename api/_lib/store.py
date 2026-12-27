@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from . import ajeno, http
 from .config import ROOT, SUPABASE_SERVICE_KEY, SUPABASE_URL, TZ_OFFSET_H
 
-JSON_COLS = {"analysis", "emails", "queries", "zones", "sources", "products", "payload", "value", "meta"}
+JSON_COLS = {"analysis", "emails", "queries", "zones", "sources", "products", "payload", "value", "meta", "permisos"}
 TABLES = {
     "pr_searches": "id integer primary key autoincrement, objetivo text, queries text, zones text, sources text, status text default 'corriendo', found integer default 0, nuevos integer default 0, created_at text",
     "pr_leads": ("id integer primary key autoincrement, dedupe_key text unique, name text, source text, source_ref text, search_id integer, "
@@ -30,6 +30,9 @@ TABLES = {
     "pr_reports": "id integer primary key autoincrement, kind text, content text, created_at text",
     "pr_pin_attempts": "id integer primary key autoincrement, device text, ip text, ok integer, created_at text",
     "pr_log": "id integer primary key autoincrement, level text, msg text, created_at text",
+    "panel_usuarios": "id text primary key, usuario text unique, nombre text, es_admin integer default 0, permisos text, activo integer default 1, visto_at text, created_at text",
+    "panel_intentos": "id integer primary key autoincrement, created_at text, usuario text, ip text, ok integer default 0",
+    "panel_historial": "id integer primary key autoincrement, created_at text, quien text, quien_nombre text, accion text, cosa text, cosa_id text, nombre text, detalle text",
 }
 
 
@@ -224,7 +227,7 @@ class _Local:
             for row in rows:
                 r = self._enc(row)
                 cur = c.execute("insert into %s (%s) values (%s)" % (table, ",".join(r), ",".join("?" * len(r))), list(r.values()))
-                key = "key" if table == "pr_settings" else "id"
+                key = "key" if table == "pr_settings" else "rowid"
                 kv = row.get("key") if key == "key" else cur.lastrowid
                 out.append(self._dec(c.execute("select * from %s where %s=?" % (table, key), (kv,)).fetchone()))
         return out

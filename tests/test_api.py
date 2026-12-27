@@ -7,7 +7,7 @@ from datetime import date
 from unittest import mock
 
 from tests import RAIZ
-from _lib import ajeno, auth, http, mail, registro, ritmo, router, store, telefono
+from _lib import ajeno, auth, http, mail, registro, ritmo, router, store, telefono, usuarios
 
 
 def pedir(a, body=None, token="", device="dispositivo-1", ip="8.8.8.8", metodo="POST", **cab):
@@ -75,6 +75,139 @@ class Entrada(unittest.TestCase):
     def test_un_error_no_muestra_claves(self):
         e = RuntimeError("fallo https://x.com/?key=ABCDEF123456&b=1 Authorization: Bearer zzzzzzzz")
         self.assertNotRegex(router._sin_claves(e), "ABCDEF123456|zzzzzzzz")
+
+
+class Usuarios(unittest.TestCase):
+    """Las cuentas del panel. Supabase Auth es de mentira: se anota qué se le pidió."""
+    JEFE = {"id": "00000000-0000-4000-8000-000000000001", "nombre": "Jefe", "admin": True, "permisos": [], "activo": True}
+
+    def setUp(self):
+        for t, col in (("panel_usuarios", "id"), ("panel_historial", "id"), ("panel_intentos", "id")):
+            store.delete(t, [(col, "neq", "")])
+        self.pedidos, self.yo, self.falla, self.mails, self.claves = [], dict(self.JEFE), None, {}, {}
+        for obj, nombre, valor in ((http, "request", self.supabase), (usuarios, "SUPABASE_SERVICE_KEY", "sb_prueba")):
+            p = mock.patch.object(obj, nombre, valor)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def supabase(self, metodo, url, json_body=None, headers=None, **k):
+        if url.endswith("/rpc/panel_yo"):
+            self.assertNotIn("sb_prueba", str(headers), "la clave de servidor no va en un pedido hecho en nombre de una persona")
+            return http.Resp(200, {}, json.dumps(self.yo if headers["Authorization"] == "Bearer sesion" else None).encode())
+        if "/token?" in url:
+            self.assertNotIn("sb_prueba", str(headers))
+            bien = self.claves.get(json_body["email"]) == json_body["password"]
+            return http.Resp(200 if bien else 400, {}, json.dumps({"access_token": "a", "refresh_token": "r"} if bien else {"error_code": "invalid_credentials"}).encode())
+        self.pedidos.append((metodo, url.split("/admin/users")[1], json_body))
+        if self.falla:
+            return http.Resp(422, {}, json.dumps({"error_code": self.falla}).encode())
+        if metodo == "POST":
+            self.mails["00000000-0000-4000-8000-%012d" % (len(self.pedidos) + 100)] = json_body["email"]
+        id_ = url.rsplit("/", 1)[1] if metodo != "POST" else list(self.mails)[-1]
+        if metodo == "PUT" and json_body.get("email"):
+            self.claves[json_body["email"]] = self.claves.pop(self.mails[id_])
+            self.mails[id_] = json_body["email"]
+        if (json_body or {}).get("password"):
+            self.claves[self.mails[id_]] = json_body["password"]
+        return http.Resp(200, {}, json.dumps({"id": id_}).encode())
+
+    def guardar(self, sesion="sesion", **b):
+        return pedir("usuario_guardar", {"nombre": "Nicolás", "usuario": "nico", "pin": "482913", **b}, **{"x-panel": sesion})
+
+    def test_solo_quien_administra(self):
+        self.assertEqual(self.guardar(sesion="")[0], 403)
+        self.assertEqual(self.guardar(sesion="inventada")[0], 403)
+        for otro in ({"admin": False, "permisos": ["catalogo"]}, {"activo": False}, {"admin": "true"}):
+            self.yo = {**self.JEFE, **otro}
+            self.assertEqual(self.guardar()[0], 403, otro)
+        self.assertEqual(self.guardar(sesion="")[0], 403, "el PIN de Prospección no alcanza")
+        self.assertEqual(pedir("usuario_guardar", {"nombre": "x"}, token=auth.make_token("dispositivo-1"))[0], 403)
+        self.assertEqual((self.pedidos, store.count("panel_usuarios")), ([], 0))
+
+    def test_crear(self):
+        st, r = self.guardar(nombre=" Nicolás  Pérez ", usuario=" Nicolás ", permisos=["catalogo", "todo", "compra"])
+        self.assertEqual((st, r["usuario"], r["nombre"], r["permisos"], r["es_admin"], r["activo"]), (200, "nicolas", "Nicolás Pérez", ["catalogo", "compra"], False, True))
+        self.assertEqual([(m, r_) for m, r_, _ in self.pedidos], [("POST", ""), ("PUT", "/" + r["id"])])
+        self.assertEqual((self.pedidos[0][2]["email"], self.pedidos[0][2]["email_confirm"]), ("nicolas@panel.ebtools.com.ar", True))
+        self.assertNotIn("482913", str(self.pedidos), "a Supabase nunca le llega el PIN: se podría probar de a uno sin pasar por el bloqueo")
+        h = store.select("panel_historial")
+        self.assertEqual([(x["quien_nombre"], x["accion"], x["nombre"]) for x in h], [("Jefe", "creó", "Nicolás Pérez")])
+        self.assertNotIn("482913", json.dumps([h, store.select("panel_usuarios"), store.select("pr_settings"), store.select("pr_log"), r]))
+        self.assertIn("Ya hay alguien", self.guardar(usuario="NICOLAS")[1]["error"])
+
+    def test_pin(self):
+        for malo in ("12345", "1234567", "48291a", "٤٨٢٩١٣", "111111", "123456", "987654", "121212", "123123", ""):
+            self.assertEqual(self.guardar(pin=malo)[0], 400, malo)
+        self.assertEqual(self.pedidos, [])
+
+    def entrar(self, usuario="nico", pin="482913", ip="8.8.4.4"):
+        return pedir("entrar", {"usuario": usuario, "pin": pin}, ip=ip)
+
+    def test_entrar(self):
+        id_ = self.guardar()[1]["id"]
+        self.guardar(nombre="Otra", usuario="otra")
+        self.assertEqual(len(set(self.claves.values())), 2, "dos personas con el mismo PIN tienen claves distintas")
+        self.assertEqual(self.entrar(" NICO "), (200, {"access_token": "a", "refresh_token": "r"}))
+        for u, p in (("nico", "482914"), ("nadie", "482913"), ("", "482913"), ("nico", ""), ("nico", None), ({"a": 1}, [2])):
+            self.assertEqual(self.entrar(u, p), (401, {"error": "Usuario o PIN incorrectos."}), (u, p))
+        self.guardar(id=id_, pin="", usuario="nicolas")
+        self.assertEqual(self.entrar("nicolas")[0], 200, "cambiar el usuario no cambia el PIN")
+        self.guardar(id=id_, pin="", usuario="nicolas", activo=False)
+        self.assertEqual(self.entrar("nicolas")[0], 403)
+
+    def test_probar_numeros_bloquea(self):
+        id_ = self.guardar()[1]["id"]
+        for k in range(5):
+            self.assertEqual(self.entrar(pin="90000%d" % k, ip="8.8.4.%d" % k)[0], 401)
+        for k in range(3):  # ni acertando ni desde otra conexión; e insistir no lo alarga
+            st, r = self.entrar(ip="9.9.9.%d" % k)
+            self.assertEqual((st, r["error"]), (429, "Demasiados intentos. Probá de nuevo en 15 minutos."))
+        self.assertEqual([x["accion"] for x in store.select("panel_historial", order="id")], ["creó", "frenó"])
+        self.assertEqual(self.entrar("otra")[0], 401, "a los demás no los frena")
+        self.guardar(id=id_, pin="705182")
+        self.assertEqual(self.entrar(pin="705182")[0], 200, "con un PIN nuevo se levanta el bloqueo")
+
+    def test_limite_por_dia(self):
+        self.guardar()
+        hace = lambda h: store.ago_iso(hours=h)
+        for k in range(20):
+            store.insert("panel_intentos", {"usuario": "nico", "ip": "x", "ok": False, "created_at": hace(20 - k * .9)})
+        self.assertIn("horas", self.entrar()[1]["error"])
+        store.update("panel_intentos", [("id", "gt", 0)], {"created_at": hace(25)})
+        self.assertEqual(self.entrar()[0], 200)
+
+    def test_muchos_juntos_no_dan_mas_oportunidades(self):
+        self.guardar()
+        res = []
+        hilos = [threading.Thread(target=lambda k=k: res.append(self.entrar(pin="8000%02d" % k)[0])) for k in range(20)]
+        [h.start() for h in hilos], [h.join() for h in hilos]
+        self.assertLessEqual(res.count(401), 5)
+
+    def test_si_algo_falla_no_queda_a_medias(self):
+        with mock.patch.object(store, "insert", side_effect=RuntimeError("se cayó")):
+            self.assertEqual(self.guardar()[0], 500)
+        self.assertEqual([p[0] for p in self.pedidos], ["POST", "PUT", "DELETE"])
+        self.falla = "email_exists"
+        self.assertIn("Ya hay alguien", self.guardar()[1]["error"])
+
+    def test_cambiar_y_desactivar(self):
+        id_ = self.guardar(permisos=["catalogo"])[1]["id"]
+        self.pedidos.clear()
+        self.assertEqual(self.guardar(id=id_, pin="", permisos=["web"])[1]["permisos"], ["web"])
+        self.assertEqual(self.pedidos, [], "cambiar permisos no toca la cuenta")
+        self.assertFalse(self.guardar(id=id_, pin="", permisos=["web"], activo=False)[1]["activo"])
+        self.assertEqual(self.pedidos.pop(), ("PUT", "/" + id_, {"ban_duration": usuarios.SIEMPRE}))
+        self.guardar(id=id_, pin="705182", permisos=["web"], activo=True)
+        self.assertEqual(set(self.pedidos.pop()[2]), {"password", "ban_duration"})
+        self.guardar(id=id_, pin="", permisos=["web"], activo=True)
+        self.assertEqual([x["detalle"] for x in store.select("panel_historial", order="id")], ["permisos:catalogo", "permisos:web", "activo:no", "activo:si,pin"], "guardar sin cambios no anota nada")
+        for raro in ("x", "../" + id_, "00000000-0000-4000-8000-000000009999"):
+            self.assertEqual(self.guardar(id=raro, usuario="otro", pin="")[0], 400, raro)
+
+    def test_nadie_se_deja_afuera_solo(self):
+        self.yo["id"] = self.guardar(usuario="duena", es_admin=True)[1]["id"]
+        for b in ({"es_admin": False}, {"es_admin": True, "activo": False}):
+            self.assertIn("vos mismo", self.guardar(id=self.yo["id"], usuario="duena", pin="", **b)[1]["error"])
 
 
 class RedInterna(unittest.TestCase):
