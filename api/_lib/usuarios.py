@@ -15,7 +15,7 @@ from . import ajeno, http, store
 from .config import SUPABASE_PUBLIC_KEY, SUPABASE_SERVICE_KEY, SUPABASE_URL
 
 DOMINIO = "panel.ebtools.com.ar"  # el mismo que en js/panel.js
-PERMISOS = ("catalogo", "web", "compra", "estadisticas", "prospeccion", "conteo", "escaneo")  # los mismos que en db/schema.sql y js/usuarios.js
+PERMISOS = ("catalogo", "web", "compra", "estadisticas", "prospeccion", "conteo", "escaneo", "pedidos")  # los mismos que en db/schema.sql y js/usuarios.js
 SIEMPRE = "876000h"  # cien años: así se bloquea una cuenta en Supabase Auth
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 

@@ -204,9 +204,9 @@ async function doLogout() {
 /* ---------- QUIÉN ENTRÓ Y QUÉ PUEDE ----------
    Acá se decide qué se muestra. Lo que de verdad frena son las reglas de la base (db/schema.sql). */
 let yo = null;
-const PERMISO_DE = { productos: 'catalogo', categorias: 'catalogo', subcategorias: 'catalogo', compra: 'compra', portada: 'web', orden: 'web', banner: 'web',
+const PERMISO_DE = { stock: ['escaneo', 'conteo'], etiquetas: ['escaneo', 'catalogo'], pedidos: 'pedidos', productos: 'catalogo', categorias: 'catalogo', subcategorias: 'catalogo', compra: 'compra', portada: 'web', orden: 'web', banner: 'web',
   estadisticas: 'estadisticas', mail: 'estadisticas', prospeccion: 'prospeccion' };  // la que no figura es solo para quien administra
-const puede = tab => yo.admin || yo.permisos.includes(PERMISO_DE[tab]);
+const puede = tab => yo.admin || [].concat(PERMISO_DE[tab] || []).some(p => yo.permisos.includes(p));
 async function entrar() {
   const { data, error } = await sb.rpc('panel_yo');
   if (error?.code === 'PGRST202') yo = { nombre: CFG.ADMIN_USERNAME, admin: true, permisos: [], compartida: true };  // la base todavía no tiene usuarios (falta correr db/schema.sql)
@@ -232,12 +232,9 @@ async function showAdmin() {
   $('admin-user').textContent = yo.nombre;
   const primera = document.querySelector('.admin-tabs .tab');
   $('sin-permisos').hidden = !!primera;
-  if (!primera && yo.permisos.length) {  // tiene permisos, pero de secciones que todavía no están (js/usuarios.js, FALTAN)
-    $('sin-permisos').querySelector('h3').textContent = `Listo, ${yo.nombre.split(' ')[0]}: tu usuario ya funciona`;
-    $('sin-permisos').querySelector('p').textContent = 'El stock y el escaneo todavía se están armando. Cuando estén, van a aparecer acá sin que tengas que volver a entrar.';
-  }
   if (!primera) { $('tab-productos').classList.remove('active'); marcarBarra(''); return; }
   marcarBarra(tabActiva());
+  Pedidos.vigilar();
   await loadAll();
   const t = pestana(location.hash.slice(1)) || primera;  // al recargar, sigue donde estabas
   if (!t.classList.contains('active')) t.click();
@@ -1177,6 +1174,7 @@ async function delProduct(id) {
   const p = state.products.find(x => x.id === id);
   if (!confirm(`¿Borrar "${p?.name}"? Esta acción no se puede deshacer.`)) return;
   const { error } = await sb.from('products').delete().eq('id', id);
+  if (error?.code === '23503') return toast('Tiene stock anotado, así que no se borra. Para sacarlo de la web: Editar y apagar Visible en el sitio.', true);
   afterSave(error, 'Producto borrado');
 }
 
@@ -2479,7 +2477,7 @@ function initCelular() {
   window.addEventListener('popstate', () => {
     if ($('admin-view').style.display === 'none') return;
     const activa = document.querySelector('.admin-tabs .tab.active')?.dataset.tab, pr = [...document.querySelectorAll('.pr-modal-bg')].pop(), chat = document.querySelector('#guia-c:not([hidden])'), op = document.querySelector('.pr-menu[open]');
-    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
+    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : $('escaner').open ? Escaner.cerrar : $('st-hoja').open ? Stock.cerrarHoja : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
     if (cerrar) { cerrar(); history.pushState(null, '', '#' + activa); return; }
     const t = pestana(location.hash.slice(1)) || document.querySelector('.admin-tabs .tab');
     if (t && !t.classList.contains('active')) t.click();
@@ -2515,6 +2513,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'compra' && window.Compras) Compras.abrir();
     if (t.dataset.tab === 'prospeccion' && window.PRGate) PRGate.open();
     if (t.dataset.tab === 'usuarios') Usuarios.abrir();
+    if (t.dataset.tab === 'stock') Stock.abrir();
+    if (t.dataset.tab === 'etiquetas') Etiquetas.abrir();
+    if (t.dataset.tab === 'pedidos') Pedidos.abrir();
     pintarGuardar();
   }));
 
