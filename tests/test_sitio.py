@@ -142,6 +142,16 @@ class Repo(unittest.TestCase):
             self.assertNotRegex(regla, r"on pr_|on %I.*pr_")
 
 
+    def test_los_permisos_son_los_mismos_en_todos_lados(self):
+        leer = lambda f: (RAIZ / f).read_text(encoding="utf-8")
+        base = re.search(r"permisos <@ array\[([^\]]+)\]", leer("db/schema.sql"))[1]
+        api = re.search(r"^PERMISOS = \(([^)]+)\)", leer("api/_lib/usuarios.py"), re.M)[1]
+        panel = re.findall(r"^    \['(\w+)', '", re.search(r"const PERMISOS = \[(.*?)\n  \];", leer("js/usuarios.js"), re.S)[1], re.M)
+        lista = lambda t: sorted(re.findall(r"\w+", t))
+        self.assertEqual(lista(base), lista(api))
+        self.assertEqual(lista(base), sorted(panel))
+
+
 class Ficha(unittest.TestCase):
     def test_reparte_sin_perder(self):
         intro, tabla, resto = ficha.ficha("Rallador Industrial\n\nRalla queso en segundos, sin esfuerzo.\nCARACTERÍSTICAS\n- Peso: 18 kg\nPotencia 550 W\n• Fácil de limpiar\nIncluye 2 discos:\nFino: 3 mm\nGrueso: 8 mm", "Rallador Industrial")
