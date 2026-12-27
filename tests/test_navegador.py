@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import urllib.request
@@ -443,9 +444,6 @@ class Navegador(unittest.TestCase):
         self.entrar(p)
         expect(p.locator("#sin-permisos")).to_be_visible()
         self.assertEqual(self.pestanas(p), [])
-        self.yo = {**self.NICO, "permisos": ["escaneo", "conteo"]}
-        p.reload()
-        expect(p.locator("#sin-permisos h3")).to_have_text("Listo, Nico: tu usuario ya funciona")
         self.sin_fallas()
 
     def test_crear_y_cambiar_usuarios(self):
@@ -519,6 +517,250 @@ class Navegador(unittest.TestCase):
                 p.click("#us-nuevo")
                 p.wait_for_timeout(400)
                 self.assertEqual(axe(), [])
+
+    # ---------- stock, etiquetas y pedidos ----------
+    CORS = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*"}
+
+    def deposito(self, permisos, stock=(), base=None, ancho=390, pestana="stock"):
+        """Entra al panel con esos permisos. Lo que se le pide a la base queda en self.llamadas; `self.cortes` = cuántas veces se corta internet."""
+        yo = self.JEFA if permisos == "todo" else {**self.NICO, "permisos": permisos}
+        p = self.con_sesion(yo, base, ancho=ancho)
+        self.llamadas, self.cortes, self.contesta = [], 0, {}
+
+        def rpc(r):
+            nombre = r.request.url.split("/rpc/")[1]
+            if r.request.method == "OPTIONS":
+                return r.fulfill(status=200, headers=self.CORS)
+            if nombre == "stock_lista":
+                return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(list(stock)))
+            self.llamadas.append((nombre, r.request.post_data_json))
+            if self.cortes:
+                self.cortes -= 1
+                return r.abort()
+            st, cuerpo = self.contesta.get(nombre, (200, None))
+            r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
+        p.route(re.compile(r"/rpc/(stock_|pedido_)"), rpc)
+        self.entrar(p)
+        expect(p.locator("#admin-view")).to_be_visible()
+        p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
+        return p
+
+    HAY = [{"product_id": 7, "cantidad": 240, "unidad": "caja", "minimo": 300, "contado": True, "contado_at": "2026-01-01T10:00:00Z"}]
+    ciega = [{**HAY[0], "cantidad": None, "minimo": None}]
+
+    def test_restar_stock(self):
+        p = self.deposito(["escaneo"], self.HAY)
+        expect(p.locator(".st-item[data-p='7'] .st-num")).to_have_text("240cajas")
+        p.click(".st-item[data-p='7']")
+        self.assertEqual(p.locator("[data-modo]").count(), 2, "sin permiso de conteo no aparece Contar")
+        for k in ("9", "9", "9"):
+            p.click(f"#st-hoja [data-k='{k}']")
+        expect(p.locator("#st-queda")).to_have_text("No alcanza: quedan 240")
+        self.assertTrue(p.is_disabled("#st-dale"))
+        for k in ("borrar", "borrar", "borrar", "5", "0"):
+            p.click(f"#st-hoja [data-k='{k}']")
+        expect(p.locator("#st-dale")).to_have_text("Restar 50 cajas")
+        p.click("[data-motivo=rotura]")
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_contain_text("Contá qué pasó")
+        self.assertEqual(self.llamadas, [])
+        p.fill("#st-nota", "se cayó")
+        self.cortes = 1
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_contain_text("no se anota dos veces")
+        self.contesta["stock_mover"] = (200, {"numero": 7, "hora": "2026-01-01T10:00:00Z", "cantidad": -50, "antes": 240, "despues": 190, "unidad": "caja"})
+        p.click("#st-dale")
+        expect(p.locator("#st-hoja-t")).to_have_text("Restaste 50 cajas")
+        (_, a), (_, b) = self.llamadas
+        self.assertEqual(a, b, "al reintentar va el mismo pedido, para que se anote una sola vez")
+        self.assertEqual({k: a[k] for k in ("producto", "cantidad", "motivo", "nota")}, {"producto": 7, "cantidad": 50, "motivo": "rotura", "nota": "se cayó"})
+        self.contesta["stock_deshacer"] = (200, {"numero": 8})
+        p.click("[data-h=deshacer]")
+        expect(p.locator("#toast")).to_contain_text("N.º 8")
+        self.assertEqual(self.llamadas[-1][1]["movimiento"], 7)
+        self.sin_fallas()
+
+    def test_contar_a_ciegas(self):
+        p = self.deposito(["conteo"], self.ciega)
+        self.assertEqual(self.pestanas(p), ["stock"])
+        self.assertFalse(p.is_visible("#st-vistas"))
+        p.click(".st-item[data-p='7']")
+        for k in "235":
+            p.click(f"#st-hoja [data-k='{k}']")
+        self.contesta["stock_contar"] = (200, {"numero": 9, "hora": "2026-01-01T10:00:00Z", "contado": 235, "unidad": "caja", "coincide": False, "primero": False})
+        p.click("#st-dale")
+        expect(p.locator("#st-hoja-t")).to_have_text("No coincide con el sistema")
+        self.assertNotIn("240", p.inner_text("body"), "no se le dice cuánto esperaba el sistema")
+        p.click("[data-h=otra]")
+        expect(p.locator("#st-dale")).to_have_text("Poné cuántas hay")
+        self.sin_fallas()
+
+    def test_baches(self):
+        m = lambda i, tipo, c, a, d, quien="Nico": {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": MALO, "tipo": tipo, "motivo": {"conteo": "falta"}.get(tipo, "venta"), "cantidad": c, "antes": a, "despues": d,
+                                                    "unidad": "caja", "nota": MALO, "corrige": None, "quien": "x", "quien_nombre": quien}
+        p = self.deposito("todo", self.HAY, {"stock_movimientos": [m(6, "conteo", -5, 190, 185)]})
+        p.click("[data-v=baches]")
+        expect(p.locator(".st-bache strong")).to_have_text("Faltan 5 cajas")
+        p.route("**/rest/v1/stock_movimientos*", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps([m(5, "salio", -10, 200, 190), m(4, "salio", -40, 240, 200, "Lucas"), m(3, "salio", -10, 250, 240), m(2, "conteo", -1, 251, 250), m(1, "salio", -1, 252, 251)])))
+        p.click("[data-bache]")
+        expect(p.locator(".st-bache div p").first).to_contain_text("lo movieron: Nico 2 veces, Lucas 1 vez.")
+        self.assertEqual(p.locator(".st-bache li").count(), 3, "solo lo que pasó después del conteo anterior")
+        self.contesta["stock_revisar"] = (200, {"ok": False, "que": "cantidad", "producto": "Clips"})
+        p.click("[data-v=movimientos]")
+        p.click("#st-revisar")
+        expect(p.locator("#st-revision")).to_contain_text("La cantidad de Clips fue cambiada desde la base")
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_escanear_con_la_camara(self):
+        """Una cámara falsa que muestra una etiqueta nuestra: tiene que abrir ese producto."""
+        p = self.abrir("/panel")
+        m = p.evaluate("QR.matriz(Usos.link(8, true))")
+        lado, an, al = 9, 640, 480
+        x0, y0 = (an - len(m) * lado) // 2, (al - len(m) * lado) // 2
+        luz = bytearray(b"\xeb" * (an * al))
+        for y, fila in enumerate(m):
+            for x, negro in enumerate(fila):
+                if negro:
+                    for k in range(lado):
+                        i = (y0 + y * lado + k) * an + x0 + x * lado
+                        luz[i:i + lado] = b"\x10" * lado
+        with tempfile.NamedTemporaryFile(suffix=".y4m") as f:
+            f.write(b"YUV4MPEG2 W%d H%d F10:1 Ip A1:1 C420\n" % (an, al) + (b"FRAME\n" + bytes(luz) + b"\x80" * (an * al // 2)) * 5)
+            f.flush()
+            normal = self.chrome
+            type(self).chrome = self.pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--use-file-for-fake-video-capture=" + f.name])
+            try:
+                p = self.deposito(["escaneo"], [{**self.HAY[0], "product_id": 8}])
+                p.click("#st-escanear")
+                expect(p.locator("#st-hoja-t")).to_have_text("Tijera de poda", timeout=20000)
+                self.assertFalse(p.evaluate("document.getElementById('escaner').open"))
+                self.assertIsNone(p.evaluate("document.querySelector('#escaner video').srcObject?.active || null"), "la cámara queda apagada")
+                self.sin_fallas()
+            finally:
+                self.chrome.close()
+                type(self).chrome = normal
+
+    def test_que_codigos_acepta(self):
+        p = self.deposito(["escaneo"], self.HAY)
+        dice = lambda t: p.evaluate("t => Stock.escaneado(t)", t)
+        self.assertEqual(dice("https://malo.com/q/7"), "Ese código no es de EBTOOLS")
+        self.assertEqual(dice("javascript:alert(1)"), "Ese código no es de EBTOOLS")
+        self.assertEqual(dice("https://www.ebtools.com.ar/q/constructor"), "Ese código no es de EBTOOLS")
+        self.assertIn("ya no está", dice("https://www.ebtools.com.ar/q/9999"))
+        self.assertEqual(dice("https://www.ebtools.com.ar/q/7/insumos"), "")
+        expect(p.locator("#st-hoja-t")).to_have_text("Picadora N° 22")
+
+    def test_imprimir_etiquetas(self):
+        p = self.deposito("todo", ancho=1280, pestana="etiquetas")
+        p.fill("#et-buscar", "picadora")
+        p.click("#et-res button")
+        p.select_option("#et-tam", "60x40")
+        p.fill("#et-copias", "3")
+        p.evaluate("window.print = () => {}")
+        p.click("#et-imprimir")
+        hojas = [tuple(round(float(x) / 72 * 25.4) for x in m) for m in re.findall(rb"/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]", p.pdf(prefer_css_page_size=True))]
+        self.assertEqual(hojas, [(60, 40)] * 3)
+        p.evaluate("dispatchEvent(new Event('afterprint'))")
+        self.assertEqual(p.locator("#impresion").count(), 0)
+        p.click("#et-otro")
+        p.click("[data-f=clips]")
+        self.assertEqual(p.get_attribute("#et-cliente", "href"), "/q/clips")
+        self.sin_fallas()
+
+    def test_los_stickers_se_leen(self):
+        """La imagen que se descarga, leída con jsQR (el mismo lector que usa el panel en iPhone), también de lejos y algo fuera de foco."""
+        p = self.deposito("todo", ancho=1280, pestana="etiquetas")
+        p.add_script_tag(url="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js")
+        leer = """async ([id, familia, medida, tipo, estilo]) => {
+            localStorage.setItem('et_estilo', estilo); localStorage.setItem('et_tamano', medida); localStorage.setItem('et_tamano_color', medida);
+            Etiquetas.abrir(); document.getElementById('et-otro').click();
+            if (familia) document.querySelector(`[data-f=${familia}]`).click(); else await Etiquetas.abrir(id);
+            await new Promise(r => setTimeout(r, 400)); document.querySelector(`#et-tipos [data-t=${tipo}]`).click();
+            const im = await Etiquetas.imagen(), out = [];
+            for (const [lado, foco] of [[1000, 0], [330, 0], [700, 1.5]]) { const c = document.createElement('canvas'), x = c.getContext('2d'), k = lado / Math.max(im.width, im.height); c.width = c.height = 1060; x.fillStyle = '#999'; x.fillRect(0, 0, 1060, 1060); if (foco) x.filter = `blur(${foco}px)`;
+              x.drawImage(im, 530 - im.width * k / 2, 530 - im.height * k / 2, im.width * k, im.height * k); out.push(jsQR(x.getImageData(0, 0, 1060, 1060).data, 1060, 1060)?.data || ''); }
+            return out; }"""
+        for caso, dice in (((7, None, "60x60", "uso", "color"), "7"), ((7, None, "100x50", "insumos", "color"), "7/insumos"), ((None, "clips", "60x80", "insumos", "color"), "clips"), ((None, "picadoras", "80x80", "uso", "color"), "picadoras"),
+                           ((7, None, "50x25", "deposito", "negro"), "7"), ((7, None, "50x30", "insumos", "negro"), "7/insumos")):
+            with self.subTest(caso):
+                self.assertEqual(p.evaluate(leer, list(caso)), ["https://www.ebtools.com.ar/q/" + dice] * 3)
+
+    def test_atender_pedidos(self):
+        pedido = {"id": 12, "created_at": "2026-01-01T10:00:00Z", "items": [{"id": 7, "nombre": MALO, "cantidad": 3}], "nombre": MALO, "contacto": "011 15 5555-0142", "direccion": MALO, "estado": "nuevo", "atendio": "", "atendido_at": None}
+        p = self.deposito(["pedidos"], base={"pedidos": [pedido]}, pestana="pedidos")
+        self.assertRegex(p.get_attribute(".pe-item a", "href"), r"^https://wa\.me/5491155550142\?text=")
+        p.click("[data-a=tomado]")
+        expect(p.locator("#toast")).to_contain_text("a tu nombre")
+        self.assertEqual(self.llamadas, [("pedido_atender", {"numero": 12, "nuevo": "tomado"})])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    # ---------- lo que ve el cliente al escanear ----------
+    CLIPS = {**BUENO, "products": [producto(57, name="Clips C506 para Clipeadora de Embutidos x 4400 u", cats=["clips"]), producto(161, name="Clips para Clipeadora de Bolsas y Redes", cats=["clips"]),
+                                   producto(5, name="Clipeadora Manual para Embutidos"), producto(165, name="Picadora de Carne Eléctrica N° 22"), producto(188, name="Cuchilla y Disco Autoafilable para Picadora N° 22 - 6 mm")]}
+
+    def test_pedir_clips(self):
+        p = self.abrir("/q/clips", base=self.CLIPS, ancho=390)
+        p.click("[data-modo=maquina]")
+        p.click("text=Clipeadora Manual para Embutidos")
+        p.wait_for_url("**/q/5/insumos")
+        p.click("[data-mas='57']")
+        p.click("[data-mas='57']")
+        p.click("#q-form button")
+        expect(p.locator("#q-error")).to_have_text("Falta tu nombre.")
+        p.fill("[name=nombre]", "Luis")
+        p.fill("[name=contacto]", "11 5555 0142")
+        p.fill("[name=direccion]", "San Martín 1234")
+        mandado, wa = [], []
+        p.route("**/rpc/pedido_crear", lambda r: r.fulfill(status=200, headers=self.CORS) if r.request.method == "OPTIONS" else (mandado.append(r.request.post_data_json), r.fulfill(status=200, content_type="application/json", headers=self.CORS, body="12")))
+        p.route("https://wa.me/**", lambda r: (wa.append(unquote(r.request.url)), r.fulfill(status=200, content_type="text/html", body="WhatsApp")))
+        p.click("#q-form button")
+        p.wait_for_url("https://wa.me/**")
+        self.assertEqual((mandado[0]["items"], mandado[0]["codigo"], mandado[0]["nombre"]), ([{"id": 57, "cantidad": 3}], "5/insumos", "Luis"))
+        for x in ("5491171349389", "• 3 cajas de Clips C506", "Nombre: Luis", "Dirección: San Martín 1234", "Pedido N.º 12"):
+            self.assertIn(x, wa[0])
+        self.sin_fallas()
+
+    def test_tutorial_por_pasos(self):
+        p = self.abrir("/q/picadoras", base=self.CLIPS, ancho=390)
+        p.click("[data-n='22']")
+        p.click("text=Eléctrica")
+        titulo = p.locator("#q-paso h3")
+        expect(titulo).to_have_text("Cuchilla y disco")
+        p.click(".q-mover .si")
+        expect(titulo).to_have_text("Enchufala y prendela")
+        p.click(".q-saltar [data-paso='3']")
+        expect(titulo).to_have_text("Nunca con los dedos")
+        p.click("[data-junto=si]")
+        expect(p.locator(".q-pasos li")).to_have_count(5)
+        p.reload()
+        expect(p.locator(".q-pasos li")).to_have_count(5)
+        p.click("[data-ver=pedir]")
+        expect(p.locator("#q-form")).to_be_visible()
+        self.sin_fallas()
+
+    def test_qr_que_no_existe_o_sin_internet(self):
+        for ruta in ("/q/99999", "/q/constructor", "/q/<b>x"):
+            p = self.abrir(ruta, base=self.CLIPS)
+            expect(p.locator("h1")).to_have_text("No encontramos ese código")
+        p = self.abrir("/q/57", base=None)
+        expect(p.locator("h1")).to_have_text("No hay buena señal")
+        p = self.abrir("/q/7", base=TRAMPA)
+        expect(p.locator("#q-tuto")).to_be_visible()
+        self.assertIsNone(p.evaluate("window.__x || null"))
+
+    def test_deposito_y_guias_accesibles(self):
+        axe = lambda p: [f"{v['id']}: {n['target'][0]} {(n['any'] or [{}])[0].get('message', '')[:110]}" for v in Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response["violations"] for n in v["nodes"][:8]]
+        p = self.deposito("todo", self.HAY)
+        for paso in ("0", "document.querySelector('.st-item').click()", "document.getElementById('st-hoja').close(), document.querySelector('[data-tab=etiquetas]').click(), Etiquetas.abrir(7)", "document.querySelector('[data-tab=pedidos]').click()"):
+            p.evaluate(paso)
+            p.wait_for_timeout(350)
+            self.assertEqual((axe(p), p.evaluate("document.documentElement.scrollWidth - innerWidth")), ([], 0), paso)
+        for ruta in ("/q", "/q/clips", "/q/57", "/q/165", "/q/165/insumos", "/q/picadoras?n=22"):
+            with self.subTest(ruta):
+                p = self.abrir(ruta, base=self.CLIPS, ancho=360, espera="#q .q-carta, #q .q-prod, #q form")
+                self.assertEqual((axe(p), p.evaluate("document.documentElement.scrollWidth - innerWidth")), ([], 0))
 
     def test_iconos(self):
         p = self.panel()

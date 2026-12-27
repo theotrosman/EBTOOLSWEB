@@ -215,7 +215,7 @@ alter table panel_usuarios drop constraint if exists panel_usuarios_datos_ok;
 alter table panel_usuarios add constraint panel_usuarios_datos_ok check (
   usuario ~ '^[a-z0-9]{3,30}$'
   and length(nombre) between 1 and 60
-  and permisos <@ array['catalogo', 'web', 'compra', 'estadisticas', 'prospeccion', 'conteo', 'escaneo']
+  and permisos <@ array['catalogo', 'web', 'compra', 'estadisticas', 'prospeccion', 'conteo', 'escaneo', 'pedidos']
 );
 
 -- Errores de PIN, para frenar a quien prueba números. Solo la usa la API.
@@ -392,6 +392,273 @@ begin
   end loop;
 end $$;
 
+-- ---------- STOCK ----------
+-- Pensado para encontrar faltantes. El stock no se escribe a mano: solo lo cambian las funciones de abajo, y cada una deja su movimiento.
+--   · Los movimientos llevan número sin saltos, hora del servidor y huella encadenada, igual que panel_historial
+--   · Cada uno guarda cuánto había antes y cuánto quedó: tiene que coincidir con el anterior de ese producto
+--   · Un error se corrige con otro movimiento, no borrando
+create table if not exists stock (
+  product_id bigint primary key references products(id) on delete restrict,
+  cantidad   int check (cantidad >= 0),        -- null = todavía no se contó
+  unidad     text not null default 'unidad' check (unidad in ('unidad', 'caja')),
+  minimo     int check (minimo > 0),           -- avisa cuando queda esto o menos
+  contado_at timestamptz
+);
+
+create table if not exists stock_movimientos (
+  id           bigint primary key,             -- el número de movimiento
+  created_at   timestamptz not null,
+  product_id   bigint not null references products(id) on delete restrict,
+  producto     text not null,                  -- como se llamaba en ese momento
+  tipo         text not null check (tipo in ('entro', 'salio', 'conteo', 'correccion')),
+  motivo       text not null,
+  cantidad     int  not null,                  -- lo que cambió: 50, -3. En un conteo, la diferencia con lo que decía el sistema
+  antes        int,                            -- null en el primer conteo
+  despues      int  not null,
+  unidad       text not null,
+  nota         text not null default '',
+  corrige      bigint references stock_movimientos(id),
+  quien        uuid not null,
+  quien_nombre text not null,
+  pedido       uuid not null unique,           -- lo inventa el celular: si se corta internet y manda dos veces, se anota una
+  huella       text not null
+);
+create unique index if not exists stock_movimientos_corrige on stock_movimientos (corrige) where corrige is not null;
+create index if not exists stock_movimientos_producto on stock_movimientos (product_id, id desc);
+create index if not exists stock_movimientos_quien on stock_movimientos (quien, id desc);
+
+create or replace function stock_huella(m stock_movimientos, anterior text)
+returns text language sql stable set search_path = '' as $$
+  select encode(sha256(convert_to(jsonb_build_array(anterior, m.id, extract(epoch from m.created_at), m.product_id, m.producto, m.tipo, m.motivo, m.cantidad, m.antes, m.despues,
+    m.unidad, m.nota, m.corrige, m.quien, m.quien_nombre, m.pedido)::text, 'UTF8')), 'hex')
+$$;
+
+create or replace function stock_numerar()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare ultimo stock_movimientos;
+begin
+  perform pg_advisory_xact_lock(hashtext('stock_movimientos'));
+  select * into ultimo from stock_movimientos order by id desc limit 1;
+  new.id := coalesce(ultimo.id, 0) + 1;
+  new.created_at := clock_timestamp();
+  new.huella := stock_huella(new, coalesce(ultimo.huella, ''));
+  return new;
+end $$;
+drop trigger if exists trg_stock_numerar on stock_movimientos;
+create trigger trg_stock_numerar before insert on stock_movimientos for each row execute function stock_numerar();
+drop trigger if exists trg_stock_fijo on stock_movimientos;
+create trigger trg_stock_fijo before update or delete or truncate on stock_movimientos for each statement execute function historial_fijo();
+
+create or replace function quien_soy()
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select nombre from panel_usuarios where id = auth.uid()), 'Cuenta compartida')
+$$;
+
+-- La única que escribe. No se puede llamar desde afuera: se entra por stock_mover, stock_contar y stock_deshacer, que miran el permiso.
+-- `cambio` es lo que se suma o resta; `contado`, lo que se encontró en un conteo.
+create or replace function stock_anotar(producto_ bigint, tipo_ text, motivo_ text, cambio int, contado int, nota_ text, corrige_ bigint, pedido_ uuid)
+returns stock_movimientos language plpgsql security definer set search_path = public as $$
+declare
+  s stock;
+  m stock_movimientos;
+  como text;
+  queda int;
+begin
+  if pedido_ is null then raise exception 'Falta el número de pedido'; end if;
+  select name into como from products where id = producto_;
+  if not found then raise exception 'Ese producto ya no está'; end if;
+  insert into stock (product_id) values (producto_) on conflict (product_id) do nothing;
+  select * into s from stock where product_id = producto_ for update;  -- de a uno por producto: dos personas a la vez no pisan la cuenta
+  select * into m from stock_movimientos where pedido = pedido_;
+  if found then
+    if m.quien <> auth.uid() or m.product_id <> producto_ or m.tipo <> tipo_ then raise exception 'Ese pedido ya se usó para otra cosa'; end if;
+    return m;
+  end if;
+  if tipo_ = 'conteo' then
+    queda := contado;
+    cambio := contado - coalesce(s.cantidad, contado);
+    motivo_ := case when s.cantidad is null then 'primero' when cambio = 0 then 'coincide' when cambio < 0 then 'falta' else 'sobra' end;
+  else
+    if s.cantidad is null then raise exception 'Primero hay que contar este producto'; end if;
+    queda := s.cantidad + cambio;
+    if queda < 0 then raise exception 'No alcanza: según el sistema quedan %', s.cantidad; end if;
+  end if;
+  insert into stock_movimientos (product_id, producto, tipo, motivo, cantidad, antes, despues, unidad, nota, corrige, quien, quien_nombre, pedido)
+  values (producto_, como, tipo_, motivo_, cambio, s.cantidad, queda, s.unidad, left(trim(coalesce(nota_, '')), 200), corrige_, auth.uid(), quien_soy(), pedido_)
+  returning * into m;
+  update stock set cantidad = queda, contado_at = case when tipo_ = 'conteo' then m.created_at else contado_at end where product_id = producto_;
+  return m;
+end $$;
+
+-- Sumar o restar. cantidad siempre positiva: el sentido lo da el motivo.
+create or replace function stock_mover(producto bigint, cantidad int, motivo text, nota text, pedido uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare m stock_movimientos;
+begin
+  if not puede('escaneo') then raise exception 'Tu usuario no puede mover stock' using errcode = '42501'; end if;
+  if motivo not in ('compra', 'devolucion', 'venta', 'rotura', 'muestra', 'interno') then raise exception 'Falta el motivo'; end if;
+  if cantidad is null or cantidad not between 1 and 1000000 then raise exception 'Poné la cantidad'; end if;
+  if motivo in ('rotura', 'muestra', 'interno') and length(trim(coalesce(nota, ''))) < 3 then raise exception 'Contá qué pasó: para quién es o cómo se rompió'; end if;
+  if motivo in ('compra', 'devolucion') then m := stock_anotar(producto, 'entro', motivo, cantidad, null, nota, null, pedido);
+  else m := stock_anotar(producto, 'salio', motivo, -cantidad, null, nota, null, pedido); end if;
+  return jsonb_build_object('numero', m.id, 'hora', m.created_at, 'cantidad', m.cantidad, 'antes', m.antes, 'despues', m.despues, 'unidad', m.unidad);
+end $$;
+
+-- Contar lo que hay. Es a ciegas: a quien cuenta no se le dice cuánto esperaba el sistema, solo si coincide. La diferencia la ve quien administra.
+create or replace function stock_contar(producto bigint, contado int, nota text, pedido uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare m stock_movimientos;
+begin
+  if not puede('conteo') then raise exception 'Tu usuario no puede contar stock' using errcode = '42501'; end if;
+  if contado is null or contado not between 0 and 1000000 then raise exception 'Poné cuántos contaste'; end if;
+  m := stock_anotar(producto, 'conteo', '', null, contado, nota, null, pedido);
+  return jsonb_build_object('numero', m.id, 'hora', m.created_at, 'contado', m.despues, 'unidad', m.unidad, 'coincide', m.motivo in ('primero', 'coincide'), 'primero', m.motivo = 'primero')
+      || case when is_admin() then jsonb_build_object('cantidad', m.cantidad, 'antes', m.antes) else '{}'::jsonb end;
+end $$;
+
+-- Deshacer lo recién anotado: queda el error y queda la corrección. Cada uno lo suyo y por 15 minutos; quien administra, cualquiera.
+create or replace function stock_deshacer(movimiento bigint, pedido uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  o stock_movimientos;
+  m stock_movimientos;
+begin
+  if not puede('escaneo') then raise exception 'Tu usuario no puede mover stock' using errcode = '42501'; end if;
+  select * into o from stock_movimientos where id = movimiento;
+  if not found or o.tipo not in ('entro', 'salio') then raise exception 'Ese movimiento no se puede deshacer'; end if;
+  if not is_admin() and (o.quien <> auth.uid() or o.created_at < now() - interval '15 minutes') then
+    raise exception 'Ya pasó el tiempo para deshacerlo. Avisale a quien administra' using errcode = '42501';
+  end if;
+  if exists (select 1 from stock_movimientos x where x.corrige = o.id and x.pedido <> stock_deshacer.pedido) then raise exception 'Ya estaba deshecho'; end if;
+  if exists (select 1 from stock_movimientos x where x.product_id = o.product_id and x.id > o.id and x.tipo = 'conteo') then
+    raise exception 'Después de eso se contó el producto. Si está mal, hay que contarlo de nuevo';
+  end if;
+  m := stock_anotar(o.product_id, 'correccion', o.motivo, -o.cantidad, null, '', o.id, pedido);
+  return jsonb_build_object('numero', m.id, 'hora', m.created_at, 'cantidad', m.cantidad, 'antes', m.antes, 'despues', m.despues, 'unidad', m.unidad);
+end $$;
+
+-- Cómo se cuenta cada producto y cuándo avisar. Si se cambia de unidad a caja, la cantidad vieja ya no vale: hay que contar de nuevo.
+create or replace function stock_ajustar(producto bigint, unidad text, minimo int)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  s stock;
+  como text;
+begin
+  if not is_admin() then raise exception 'Solo quien administra puede cambiar esto' using errcode = '42501'; end if;
+  select name into como from products where id = producto;
+  if not found then raise exception 'Ese producto ya no está'; end if;
+  insert into stock (product_id) values (producto) on conflict (product_id) do nothing;
+  select * into s from stock where product_id = producto for update;
+  if s.unidad = stock_ajustar.unidad and s.minimo is not distinct from stock_ajustar.minimo then return; end if;
+  update stock x set unidad = stock_ajustar.unidad, minimo = stock_ajustar.minimo, cantidad = case when s.unidad = stock_ajustar.unidad then x.cantidad end where x.product_id = producto;
+  insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre, detalle)
+  values (auth.uid(), quien_soy(), 'cambió', 'stock', producto, como, 'unidad:' || stock_ajustar.unidad || ',minimo:' || coalesce(stock_ajustar.minimo::text, 'no'));
+end $$;
+
+-- Lo que ve cada uno en la pantalla Stock. Quien solo cuenta no recibe las cantidades.
+create or replace function stock_lista()
+returns table (product_id bigint, cantidad int, unidad text, minimo int, contado boolean, contado_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select s.product_id, case when puede('escaneo') then s.cantidad end, s.unidad, case when puede('escaneo') then s.minimo end, s.cantidad is not null, s.contado_at
+    from stock s where puede('escaneo') or puede('conteo')
+$$;
+
+-- Como historial_revisar, y además controla la cuenta: lo que había antes de cada movimiento tiene que ser lo que quedó en el anterior.
+create or replace function stock_revisar(visto bigint default 0)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  r record;
+  m stock_movimientos;
+  huella_ant text := '';
+  huella_vista text;
+  n bigint := 0;
+  mal text;
+begin
+  if not is_admin() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
+  for r in select x as fila, lag(x.despues) over (partition by x.product_id order by x.id) as previo from stock_movimientos x order by x.id loop
+    m := r.fila;
+    n := n + 1;
+    if m.id <> n then return jsonb_build_object('ok', false, 'numero', n, 'que', 'falta'); end if;
+    if m.huella <> stock_huella(m, huella_ant) then return jsonb_build_object('ok', false, 'numero', n, 'que', 'tocado'); end if;
+    if m.motivo <> 'primero' and (m.antes is distinct from r.previo or m.antes + m.cantidad <> m.despues) then return jsonb_build_object('ok', false, 'numero', n, 'que', 'cuenta'); end if;
+    if n = visto then huella_vista := m.huella; end if;
+    huella_ant := m.huella;
+  end loop;
+  select p.name into mal from stock s join products p on p.id = s.product_id
+   where s.cantidad is not null and s.cantidad is distinct from (select x.despues from stock_movimientos x where x.product_id = s.product_id order by x.id desc limit 1) limit 1;
+  if found then return jsonb_build_object('ok', false, 'que', 'cantidad', 'producto', mal); end if;
+  return jsonb_build_object('ok', true, 'total', n, 'huella', huella_ant, 'huella_vista', huella_vista);
+end $$;
+
+revoke all on function stock_anotar(bigint, text, text, int, int, text, bigint, uuid) from public, anon, authenticated, service_role;
+revoke all on function quien_soy(), stock_mover(bigint, int, text, text, uuid), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) from public, anon;
+grant execute on function stock_mover(bigint, int, text, text, uuid), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) to authenticated;
+
+-- ---------- PEDIDOS ----------
+-- Lo que un cliente pide desde el QR de una caja o de una máquina (q.html). Se guarda antes de abrir WhatsApp: si no llega a mandar
+-- el mensaje, el pedido no se pierde. Lo manda cualquiera, sin cuenta, así que solo entra por pedido_crear, que revisa y pone límites.
+create table if not exists pedidos (
+  id          bigint generated by default as identity primary key,
+  created_at  timestamptz not null default now(),
+  codigo      text not null default '',        -- de qué QR vino
+  items       jsonb not null,                  -- [{id, nombre, cantidad}]
+  nombre      text not null,
+  contacto    text not null,
+  direccion   text not null default '',
+  estado      text not null default 'nuevo' check (estado in ('nuevo', 'tomado', 'cerrado', 'descartado')),
+  atendio     text not null default '',
+  atendido_at timestamptz,
+  conexion    text,                            -- un resumen de la conexión, para frenar abusos; no se puede leer desde el panel
+  pedido      uuid not null unique
+);
+create index if not exists pedidos_estado on pedidos (estado, id desc);
+create index if not exists pedidos_fecha on pedidos (created_at desc);
+
+create or replace function pedido_crear(codigo text, items jsonb, nombre text, contacto text, direccion text, pedido uuid)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare
+  limpio jsonb;
+  ip text := md5('pedido|' || coalesce(split_part(nullif(current_setting('request.headers', true), '')::json ->> 'x-forwarded-for', ',', 1), ''));
+  n bigint;
+begin
+  select p.id into n from pedidos p where p.pedido = pedido_crear.pedido;
+  if found then return n; end if;  -- lo mandó dos veces
+  nombre := left(regexp_replace(trim(coalesce(nombre, '')), '[[:cntrl:]]+', ' ', 'g'), 80);
+  contacto := left(regexp_replace(trim(coalesce(contacto, '')), '[[:cntrl:]]+', ' ', 'g'), 80);
+  direccion := left(regexp_replace(trim(coalesce(direccion, '')), '[[:cntrl:]]+', ' ', 'g'), 160);
+  if length(nombre) < 2 then raise exception 'Falta tu nombre'; end if;
+  if length(regexp_replace(contacto, '[^0-9]', '', 'g')) < 6 and contacto !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' then raise exception 'Falta un teléfono o mail para responderte'; end if;
+  if pedido is null or jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) not between 1 and 20 then raise exception 'Elegí qué querés pedir'; end if;
+  -- el nombre del producto lo pone la base, no quien pide
+  select jsonb_agg(jsonb_build_object('id', p.id, 'nombre', p.name, 'cantidad', x.cantidad) order by p.name) into limpio
+    from jsonb_to_recordset(items) as x(id bigint, cantidad int) join products p on p.id = x.id and p.active where x.cantidad between 1 and 9999;
+  if limpio is null or jsonb_array_length(limpio) <> jsonb_array_length(items) then raise exception 'Elegí qué querés pedir'; end if;
+  if (select count(*) from pedidos p where p.conexion = ip and p.created_at > now() - interval '1 hour') >= 10
+     or (select count(*) from pedidos p where p.created_at > now() - interval '1 hour') >= 200 then
+    raise exception 'Llegaron muchos pedidos juntos. Escribinos por WhatsApp';
+  end if;
+  insert into pedidos (codigo, items, nombre, contacto, direccion, conexion, pedido)
+  values (left(regexp_replace(coalesce(codigo, ''), '[^a-z0-9/-]', '', 'g'), 60), limpio, nombre, contacto, direccion, ip, pedido) returning id into n;
+  return n;
+end $$;
+
+create or replace function pedido_atender(numero bigint, nuevo text)
+returns void language plpgsql security definer set search_path = public as $$
+declare p pedidos;
+begin
+  if not puede('pedidos') then raise exception 'Tu usuario no puede atender pedidos' using errcode = '42501'; end if;
+  if nuevo not in ('nuevo', 'tomado', 'cerrado', 'descartado') then raise exception 'Estado desconocido'; end if;
+  select * into p from pedidos where id = numero for update;
+  if not found then raise exception 'Ese pedido ya no está'; end if;
+  if p.estado = nuevo then return; end if;
+  update pedidos set estado = nuevo, atendio = case when nuevo = 'nuevo' then '' else quien_soy() end, atendido_at = case when nuevo = 'nuevo' then null else now() end where id = numero;
+  insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre, detalle) values (auth.uid(), quien_soy(), 'cambió', 'pedidos', numero, 'N.º ' || numero || ' de ' || p.nombre, 'estado:' || nuevo);
+end $$;
+
+revoke all on function pedido_crear(text, jsonb, text, text, text, uuid), pedido_atender(bigint, text) from public, anon;
+grant execute on function pedido_crear(text, jsonb, text, text, text, uuid) to anon, authenticated;
+grant execute on function pedido_atender(bigint, text) to authenticated;
+
 -- ---------- PERMISOS ----------
 -- Primero se cierra todo; después se abre lo justo.
 do $$
@@ -399,7 +666,7 @@ declare
   t text;
   p text;
 begin
-  foreach t in array array['categories', 'subcategories', 'products', 'banner', 'analytics_events', 'admins', 'panel_usuarios', 'panel_historial', 'panel_intentos',
+  foreach t in array array['categories', 'subcategories', 'products', 'banner', 'analytics_events', 'admins', 'panel_usuarios', 'panel_historial', 'panel_intentos', 'stock', 'stock_movimientos', 'pedidos',
                            'pr_searches', 'pr_leads', 'pr_emails', 'pr_tasks', 'pr_settings', 'pr_reports', 'pr_pin_attempts', 'pr_log'] loop
     execute format('alter table %I enable row level security', t);
   end loop;
@@ -438,6 +705,21 @@ drop policy if exists "panel usuarios read" on panel_usuarios;
 create policy "panel usuarios read" on panel_usuarios for select to authenticated using (id = auth.uid() or (select is_admin()));
 drop policy if exists "panel historial read" on panel_historial;
 create policy "panel historial read" on panel_historial for select to authenticated using ((select is_admin()));
+
+-- Stock: las cantidades, solo quien administra (los demás las piden con stock_lista). Los movimientos, cada uno los suyos;
+-- de los conteos no, porque ahí figura cuánto esperaba el sistema. Escribir, nadie: pasa por las funciones.
+revoke all on stock, stock_movimientos from anon, authenticated;
+grant select on stock, stock_movimientos to authenticated;
+drop policy if exists "stock read" on stock;
+create policy "stock read" on stock for select to authenticated using ((select is_admin()));
+drop policy if exists "stock movimientos read" on stock_movimientos;
+create policy "stock movimientos read" on stock_movimientos for select to authenticated using ((select is_admin()) or (quien = auth.uid() and tipo <> 'conteo'));
+
+-- Pedidos: datos de clientes, solo para quien los atiende. La conexión no la lee nadie.
+revoke all on pedidos from anon, authenticated;
+grant select (id, created_at, codigo, items, nombre, contacto, direccion, estado, atendio, atendido_at) on pedidos to authenticated;
+drop policy if exists "pedidos read" on pedidos;
+create policy "pedidos read" on pedidos for select to authenticated using ((select puede('pedidos')));
 
 -- Estadísticas: cualquier visitante anota, pero solo eventos conocidos, chicos y con fecha de ahora. Las lee quien tiene el permiso; las borra quien administra.
 drop policy if exists "analytics public insert" on analytics_events;

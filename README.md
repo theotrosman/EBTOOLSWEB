@@ -63,6 +63,14 @@ Panel de administración con login, pensado para que cualquier persona del equip
 **Orden**
 - En qué lugar sale cada producto, en todo el catálogo, en una categoría o en una subcategoría
 
+**Stock**
+- Sumar, restar y contar, escaneando el QR con la cámara o buscando el producto. Se cuenta a ciegas: el sistema avisa si no coincide, sin decir cuánto esperaba
+- Movimientos numerados, con cuánto había antes y después. Baches: los conteos que no dieron y quién movió ese producto desde el anterior
+
+**Etiquetas y QR**
+- Stickers a color para el cliente, con la foto en el medio del QR, y etiquetas en negro para impresoras térmicas. Uno por producto o uno para toda una familia (todos los clips)
+- El cliente escanea y ve la guía paso a paso (`q.html`, textos en `js/usos.js`) o pide insumos: el pedido queda en **Pedidos** y se abre WhatsApp con el mensaje escrito
+
 **Usuarios**
 - Una cuenta por persona, con usuario y PIN de 6 números, y permisos por sección. La sesión queda abierta en el dispositivo
 - Cinco PIN mal seguidos frenan la entrada 15 minutos; desactivar a alguien vale en el momento

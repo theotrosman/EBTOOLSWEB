@@ -67,6 +67,8 @@ class Dev(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if p.startswith("/q/"):  # igual que en vercel.json: todos los QR abren la misma página
+            self.path = p = "/q.html"
         if "." not in os.path.basename(p) and p != "/" and os.path.exists(os.path.join(ROOT, p.lstrip("/") + ".html")):
             self.path = p + ".html" + (("?" + urlparse(self.path).query) if urlparse(self.path).query else "")
         if "." not in os.path.basename(p) and p != "/" and not self.path.split("?")[0].endswith(".html") and not os.path.isdir(os.path.join(ROOT, p.lstrip("/"))):
