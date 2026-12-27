@@ -637,7 +637,7 @@ class Actualizar(unittest.TestCase):
             p = int(psql("insert into products (name) values ('Clips') returning id"))
             pedido = lambda n: "00000000-0000-4000-8000-%012d" % n
             como("cuenta", "select stock_contar(%d, 100, '', '%s')" % (p, pedido(1)))
-            n = [json.loads(como("mueve", "select stock_mover(%d, %d, '%s', 'para un cliente', '%s')" % (p, c, m, pedido(i))))["numero"] for i, (c, m) in enumerate(((5, "venta"), (7, "muestra"), (2, "rotura")), 2)]
+            n = [json.loads(como("mueve", "select stock_mover(%d, %d, '%s', 'para un cliente', '%s')" % (p, c, m, pedido(i))))["numero"] for i, (c, m) in enumerate(((5, "interno"), (7, "muestra"), (2, "rotura")), 2)]
             como("mueve", "select stock_deshacer(%d, '%s')" % (n[2], pedido(5)))
             como("jefa", "select pedido_crear('%d', '[{\"id\": %d, \"cantidad\": 1}]', 'Luis', '1155550142', '', '%s')" % (p, p, pedido(6)))
             hay = lambda: psql("select cantidad from stock where product_id = %d" % p)
