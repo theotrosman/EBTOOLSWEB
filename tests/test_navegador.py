@@ -381,9 +381,9 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#tab-usuarios")).to_be_hidden()
         self.sin_fallas()
 
-    def test_usuario_y_cuenta_compartida(self):
+    def test_usuario_y_llave_de_repuesto(self):
         p = self.con_sesion(self.JEFA)
-        for usuario, pide in (("nico", "PIN de 6 números"), ("UsuarioEbtools", "Contraseña"), ("nico2", "PIN de 6 números"), ("a@b.com", "Contraseña")):
+        for usuario, pide in (("nico", "PIN de 6 números"), ("UsuarioEbtools", "PIN de 6 números"), ("nico2", "PIN de 6 números"), ("a@b.com", "Contraseña")):
             p.fill("#login-user", usuario)
             self.assertEqual((p.inner_text("#login-pass-t"), p.is_visible("#teclado"), p.is_visible("#login-btn")), (pide, "PIN" in pide, "PIN" not in pide), usuario)
         self.entrar(p, pin="111111")

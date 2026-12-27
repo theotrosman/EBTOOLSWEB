@@ -108,8 +108,8 @@ function sinInternet() {
 }
 
 const usuarioPlano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toLowerCase();
-/** La cuenta de antes, la que usaban todos: entra con contraseña y directo a Supabase. Las de cada persona, con PIN. */
-const esCompartida = u => u.includes('@') || usuarioPlano(u) === usuarioPlano(CFG.ADMIN_USERNAME);
+/** La llave de repuesto (un mail anotado en `admins` desde Supabase) entra con contraseña. Las personas, con PIN. */
+const esRepuesto = u => u.includes('@');
 /* Los casilleros son un dibujo encima del campo de verdad, que sigue ahí para el teclado de la computadora y el lector de pantalla.
    El número va en data-n y no como texto: así no lo lee el bot cuando mira la pantalla. */
 function pintarCasas(input, seVe = () => true) {
@@ -120,7 +120,7 @@ const soloNumeros = i => { const v = i.value.replace(/\D/g, '').slice(0, 6); if 
 let _verPin = false, _recien = -1, _tapar = 0;
 const entradaConPin = () => $('login-form').classList.contains('con-pin');
 function pintarEntrada() {
-  const pin = !esCompartida($('login-user').value.trim()), i = $('login-pass');
+  const pin = !esRepuesto($('login-user').value.trim()), i = $('login-pass');
   $('login-form').classList.toggle('con-pin', pin);
   $('login-pass-t').textContent = pin ? 'PIN de 6 números' : 'Contraseña';
   i.inputMode = pin ? 'none' : 'text';  // con el PIN está nuestro teclado: que no se abra también el del celular
@@ -169,8 +169,8 @@ async function conPin(usuario, pin) {
   const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
   return error ? 'No se pudo entrar. Probá de nuevo en un minuto.' : '';
 }
-async function conClave(usuario, password) {
-  const { error } = await sb.auth.signInWithPassword({ email: usuario.includes('@') ? usuario : CFG.ADMIN_EMAIL, password });
+async function conClave(email, password) {
+  const { error } = await sb.auth.signInWithPassword({ email, password });
   return !error ? '' : error.name === 'AuthRetryableFetchError' ? 'No hay internet. Probá de nuevo.'
     : error.status === 429 ? 'Demasiados intentos. Esperá unos minutos y probá de nuevo.' : 'Usuario o contraseña incorrectos.';
 }
@@ -209,8 +209,7 @@ const PERMISO_DE = { stock: ['escaneo', 'conteo'], etiquetas: ['escaneo', 'catal
 const puede = tab => yo.admin || [].concat(PERMISO_DE[tab] || []).some(p => yo.permisos.includes(p));
 async function entrar() {
   const { data, error } = await sb.rpc('panel_yo');
-  if (error?.code === 'PGRST202') yo = { nombre: CFG.ADMIN_USERNAME, admin: true, permisos: [], compartida: true };  // la base todavía no tiene usuarios (falta correr db/schema.sql)
-  else if (error && !/^PGRST30/.test(error.code || '')) return sinInternet();
+  if (error && !/^PGRST30/.test(error.code || '')) return sinInternet();
   else if (error || !data?.activo) {
     await sb.auth.signOut({ scope: 'local' });
     $('login-form').classList.remove('esperando');

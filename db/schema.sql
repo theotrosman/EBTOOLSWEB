@@ -278,11 +278,20 @@ create trigger trg_historial_fijo before update or delete or truncate on panel_h
 -- ---------- QUIÉN ADMINISTRA ----------
 -- Tener una cuenta no alcanza para escribir: tiene que ser alguien activo de panel_usuarios, o el mail estar en `admins`,
 -- que solo se edita desde Supabase y es la llave de repuesto por si nadie puede entrar.
+-- En una base nueva, el primero se anota a mano: insert into admins (email) values ('tu mail');
 create table if not exists admins (
   email      text primary key,
   created_at timestamptz not null default now()
 );
-insert into admins (email) values ('usuarioebtools@ebtools.com.ar') on conflict (email) do nothing;
+-- La cuenta que usaban todos se dio de baja: deja de administrar, no puede entrar más y se cierran sus sesiones. No se borra la fila de
+-- auth.users porque es la dueña de las fotos ya subidas. Solo si ya hay una persona que administre: si no, no quedaría nadie.
+do $$ begin
+  if exists (select 1 from panel_usuarios where activo and es_admin) then
+    delete from admins where email = 'usuarioebtools@ebtools.com.ar';
+    update auth.users set encrypted_password = '', banned_until = '2999-01-01' where email = 'usuarioebtools@ebtools.com.ar';
+    delete from auth.sessions where user_id in (select u.id from auth.users u where u.email = 'usuarioebtools@ebtools.com.ar');
+  end if;
+end $$;
 
 create or replace function is_admin()
 returns boolean language sql stable security definer set search_path = public as $$
@@ -310,7 +319,7 @@ begin
   select * into u from panel_usuarios where id = auth.uid();
   if not found then
     if not is_admin() then return null; end if;
-    return jsonb_build_object('id', auth.uid(), 'usuario', '', 'nombre', 'Cuenta compartida', 'admin', true, 'permisos', '[]'::jsonb, 'activo', true, 'compartida', true);
+    return jsonb_build_object('id', auth.uid(), 'usuario', '', 'nombre', 'Llave de repuesto', 'admin', true, 'permisos', '[]'::jsonb, 'activo', true);
   end if;
   if not u.activo then return jsonb_build_object('id', u.id, 'activo', false); end if;
   update panel_usuarios set visto_at = now() where id = u.id and (visto_at is null or visto_at < now() - interval '5 minutes');
@@ -360,7 +369,7 @@ begin
   end if;
   insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre, detalle) values (
     auth.uid(),
-    coalesce((select u.nombre from panel_usuarios u where u.id = auth.uid()), 'Cuenta compartida'),
+    coalesce((select u.nombre from panel_usuarios u where u.id = auth.uid()), auth.jwt() ->> 'email', 'Desde Supabase'),
     case tg_op when 'INSERT' then 'creó' when 'UPDATE' then 'cambió' else 'borró' end,
     tg_table_name,
     coalesce(v ->> 'id', v ->> 'key'),
@@ -649,7 +658,7 @@ create trigger trg_stock_fijo before update or delete or truncate on stock_movim
 
 create or replace function quien_soy()
 returns text language sql stable security definer set search_path = public as $$
-  select coalesce((select nombre from panel_usuarios where id = auth.uid()), 'Cuenta compartida')
+  select coalesce((select nombre from panel_usuarios where id = auth.uid()), auth.jwt() ->> 'email', 'Desde Supabase')
 $$;
 
 -- Cómo está un movimiento: activo, deshecho (se equivocó y lo deshizo) o borrado (por quien administra). Lo dice el último movimiento hecho

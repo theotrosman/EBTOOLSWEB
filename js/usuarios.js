@@ -67,7 +67,7 @@ const Usuarios = (() => {
         <span class="us-quien">${cara(u.id, u.nombre)}<span><b>${esc(u.nombre)}</b><small>${esc(u.usuario)}</small></span>${u.id === yo.id ? '<span class="tag">Vos</span>' : ''}${u.activo ? '' : '<span class="tag off">Desactivado</span>'}</span>
         <span class="us-ques">${puedeQue(u)}</span>
         <small>${u.visto_at ? 'Última vez: ' + esc(relativeTime(u.visto_at)) : 'Todavía no entró'}</small>
-      </button>`).join('') + '</div>' : `<div class="caja us-vacio"><p>${yo.compartida ? 'Estás con la cuenta compartida. Empezá por crear la tuya, con Administrador prendido, y después la de cada empleado.' : 'Todavía no hay usuarios.'}</p></div>`;
+      </button>`).join('') + '</div>' : `<div class="caja us-vacio"><p>Todavía no hay usuarios.</p></div>`;
     $('us-quien').innerHTML = '<option value="">Todos</option>' + gente.map(u => `<option value="${esc(u.id)}"${u.id === quien ? ' selected' : ''}>${esc(u.nombre)}</option>`).join('');
   }
   const permisosDe = v => 'permisos: ' + (v.split('+').filter(Boolean).map(k => PERMISOS.find(p => p[0] === k)?.[1] || k).join(' + ') || 'ninguno');
