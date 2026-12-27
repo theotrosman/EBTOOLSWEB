@@ -213,16 +213,38 @@ async function entrar() {
   else if (error || !data?.activo) {
     await sb.auth.signOut({ scope: 'local' });
     $('login-form').classList.remove('esperando');
-    $('login-error').textContent = error ? 'Tu sesión se cerró. Volvé a entrar.' : 'Tu usuario está desactivado. Hablá con quien administra el panel.';
+    $('login-error').textContent = error || data?.vencida ? 'Tu sesión se cerró. Volvé a entrar.' : 'Tu usuario está desactivado. Hablá con quien administra el panel.';
+    return;
+  } else if (data.pausa) {
+    if (yo) { yo = null; return location.reload(); }  // lo tenía abierto: que no quede en pantalla lo de antes
+    $('login-form').classList.add('esperando');
+    $('login-error').textContent = 'El panel no está disponible por ahora. Hablá con quien lo administra.';
+    if (data.reanuda) traerRespaldo(data);
     return;
   } else yo = data;
   await showAdmin();
 }
 
+/** Si el panel se pone en pausa mientras alguien lo tiene abierto. La base ya no le deja hacer nada; esto es para que se entere. */
+let _pausa = 0;
+async function mirarPausa() { if (document.hidden || !yo) return; const { data } = await sb.rpc('en_pausa'); if (data === true && yo) entrar(); }
+document.addEventListener('visibilitychange', mirarPausa);
+/** Una pantalla que no está en los archivos públicos: la manda el servidor, solo a quien administra (api/_lib/ui). */
+async function traerRespaldo(quien) {
+  try {
+    const { data } = await sb.auth.getSession();
+    const r = await fetch('/api/prospector?a=respaldo_ui', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-panel': data.session.access_token }, body: '{}' });
+    if (!r.ok) return;
+    const { js, css } = await r.json();
+    document.head.append(Object.assign(document.createElement('style'), { textContent: css }), Object.assign(document.createElement('script'), { textContent: js }));
+    window.Respaldo.abrir(quien);
+  } catch (_) { /* sin internet: aparece la próxima vez */ }
+}
+
 async function showAdmin() {
   // lo que no puede usar se saca de la página; al salir se recarga, así que no hace falta volver a ponerlo
   document.querySelectorAll('.admin-tabs .tab').forEach(t => { if (!puede(t.dataset.tab)) t.remove(); });
-  document.querySelectorAll('#barra [data-ir]').forEach(b => { if (!puede(b.dataset.ir)) b.remove(); });
+  document.querySelectorAll('#barra [data-ir]').forEach(b => { if (!puede(b.dataset.ir) || yo.admin && b.dataset.ir === 'productos') b.remove(); });  // a quien administra le va Resúmenes en ese lugar
   document.querySelectorAll('.tab-g').forEach(g => { if (!g.querySelector('.tab')) g.remove(); });
   document.body.classList.toggle('no-admin', !yo.admin);
   $('login-view').style.display = 'none';
@@ -234,7 +256,10 @@ async function showAdmin() {
   if (!primera) { $('tab-productos').classList.remove('active'); marcarBarra(''); return; }
   marcarBarra(tabActiva());
   Pedidos.vigilar();
+  clearInterval(_pausa); _pausa = setInterval(mirarPausa, 45000);
   await loadAll();
+  Control.vigilar();
+  if (yo.admin) traerRespaldo(yo);
   if (yo.admin) Ventas.volver();  // si viene de dar el permiso en Mercado Libre
   const t = pestana(location.hash.slice(1)) || primera;  // al recargar, sigue donde estabas
   if (!t.classList.contains('active')) t.click();
@@ -2125,7 +2150,7 @@ function renderTimeline(cur, ctx) {
   if (_statsDays === 1) mode = 'hour';
   else if (spanMs > 130 * DAY_MS) mode = 'week';
 
-  let buckets = [], labels = [];
+  const labels = [];
   const idxOf = (t) => {
     if (mode === 'hour') { const d = new Date(t); return d.getHours(); }
     if (mode === 'week') return Math.floor((t - startMs) / (7 * DAY_MS));
@@ -2495,7 +2520,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('modal-form').addEventListener('submit', e => e.preventDefault());
   $('logout-btn').addEventListener('click', doLogout);
 
-  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', async () => {
+  document.querySelector('.admin-tabs').addEventListener('click', async e => {
+    const t = e.target.closest('.tab'); if (!t) return;
     const de = tabActiva();
     if (CAMBIOS[de]?.hay()) {
       abrirMenu(false);
@@ -2520,8 +2546,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.tab === 'etiquetas') Etiquetas.abrir();
     if (t.dataset.tab === 'pedidos') Pedidos.abrir();
     if (t.dataset.tab === 'ventas') Ventas.abrir();
+    if (t.dataset.tab === 'resumenes') Control.abrirResumenes();
+    if (t.dataset.tab === 'sorpresa') Control.abrirSorpresa();
     pintarGuardar();
-  }));
+  });
 
   // Estadísticas: rango de tiempo + refrescar
   if (window.Chart) {
@@ -2569,7 +2597,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('guardar-no').addEventListener('click', () => { CAMBIOS[tabActiva()].descartar(); pintarGuardar(); toast('Cambios descartados'); });
   $('sin-guardar').addEventListener('click', e => { const b = e.target.closest('[data-que]'); if (b && _responder) _responder(b.dataset.que); });
   $('sin-guardar').addEventListener('cancel', e => { e.preventDefault(); _responder?.('seguir'); });  // Escape
-  window.addEventListener('beforeunload', e => { if (formCambio() || CAMBIOS[tabActiva()]?.hay()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (yo && (formCambio() || CAMBIOS[tabActiva()]?.hay())) { e.preventDefault(); e.returnValue = ''; } });
   ['input', 'change', 'click'].forEach(ev => $('modal').addEventListener(ev, () => setTimeout(pintarModal)));
   new MutationObserver(pintarModal).observe($('modal-form'), { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });  // fotos que terminan de subir
   $('order-context')?.addEventListener('change', e => { state.orderCtx = e.target.value; renderOrder(); });

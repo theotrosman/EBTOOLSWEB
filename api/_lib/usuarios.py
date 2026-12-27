@@ -85,17 +85,18 @@ def _espera(usuario, ip, mio):
     return max([0, *((h - ahora).total_seconds() for h in hasta)])
 
 
-def entrar(b, ip):
-    """Usuario y PIN -> una sesión de Supabase, que el panel guarda en el dispositivo. Devuelve (código, respuesta)."""
+def entrar(b, ip, aparte=""):
+    """Usuario y PIN -> una sesión de Supabase, que el panel guarda en el dispositivo. Devuelve (código, respuesta).
+    `aparte`: los errores se cuentan en otra lista, así quien prueba números en la entrada no le frena el respaldo a quien administra."""
     mal = 401, {"error": "Usuario o PIN incorrectos."}
     try:
         usuario = usuario_ok(b.get("usuario"))
     except ValueError:
         return mal
-    pin = str(b.get("pin") or "")[:20]
+    pin, cuenta = str(b.get("pin") or "")[:20], aparte + usuario
     # se anota como error ANTES de probar; si después entra, se borra
-    mio = store.insert("panel_intentos", {"usuario": usuario, "ip": ip, "ok": False, "created_at": datetime.now(timezone.utc).isoformat()})["id"]
-    falta = _espera(usuario, ip, mio)
+    mio = store.insert("panel_intentos", {"usuario": cuenta, "ip": ip, "ok": False, "created_at": datetime.now(timezone.utc).isoformat()})["id"]
+    falta = _espera(cuenta, ip, mio)
     if falta:
         store.delete("panel_intentos", [("id", "eq", mio)])  # insistir mientras está bloqueado no alarga el bloqueo
         m = math.ceil(falta / 60)
@@ -108,15 +109,27 @@ def entrar(b, ip):
         store.delete("panel_intentos", [("id", "eq", mio)])
         return 503, {"error": "No se pudo entrar. Probá de nuevo en un minuto."}
     if r.status != 200 or not fila:
-        if fila and len(store.select("panel_intentos", [("usuario", "eq", usuario), ("ok", "eq", False), ("created_at", "gte", store.ago_iso(minutes=15))])) == TOPE_CORTO:
+        if fila and len(store.select("panel_intentos", [("usuario", "eq", cuenta), ("ok", "eq", False), ("created_at", "gte", store.ago_iso(minutes=15))])) == TOPE_CORTO:
             _anotar({"id": None, "nombre": "El panel"}, "frenó", fila, "frenado")
         return mal
     if not fila["activo"]:
         return 403, {"error": "Tu usuario está desactivado. Hablá con quien administra el panel."}
-    _perdonar(usuario)
+    _perdonar(cuenta)
     store.delete("panel_intentos", [("created_at", "lt", store.ago_iso(days=2))])
     s = r.json()
     return 200, {"access_token": s["access_token"], "refresh_token": s["refresh_token"]}
+
+
+def respaldo(quien, pin, ip):
+    """Pone el panel en pausa y empieza el respaldo, después de confirmar el PIN de quien lo pide: con la sesión abierta no alcanza.
+    Cuenta los errores igual que al entrar."""
+    fila = store.one("panel_usuarios", [("id", "eq", quien["id"])])
+    if not fila:
+        return 403, {"error": "Entrá con tu usuario y tu PIN para hacer esto."}
+    st, r = entrar({"usuario": fila["usuario"], "pin": pin}, ip, "respaldo ")
+    if st != 200:
+        return st, {"error": "Ese no es tu PIN."} if st == 401 else r
+    return 200, store.rpc("respaldo_nuevo", quien_=quien["id"])  # cierra todas las sesiones, también la que se acaba de abrir para controlar el PIN
 
 
 def _perdonar(usuario):

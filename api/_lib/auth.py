@@ -42,13 +42,14 @@ def check_token(token):
         if not PANEL_PIN or not hmac.compare_digest(sig.encode(), good.encode()):
             return False
         data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-        return data.get("exp", 0) > time.time()
+        return data.get("exp", 0) > time.time() and data["exp"] - SESSION_HOURS * 3600 >= _estado["corte"]
     except Exception:
         return False
 
 
-def yo(token):
-    """Quién es y qué puede hacer, con su sesión del panel. Lo contesta la base (panel_yo, en db/schema.sql): None si no es nadie o está desactivado."""
+def yo(token, en_pausa=False):
+    """Quién es y qué puede hacer, con su sesión del panel. Lo contesta la base (panel_yo, en db/schema.sql): None si no es nadie o está desactivado.
+    Con el panel en pausa también es None, salvo que se pida con `en_pausa`."""
     if not token or not SUPABASE_URL or len(token) > 5000:
         return None
     try:
@@ -57,7 +58,24 @@ def yo(token):
         u = r.json() if r.status == 200 else None
     except Exception:
         return None
-    return u if isinstance(u, dict) and u.get("activo") is True and u.get("id") else None
+    return u if isinstance(u, dict) and u.get("activo") is True and (en_pausa or not u.get("pausa")) and u.get("id") else None
+
+
+_estado = {"hasta": 0.0, "pausa": False, "corte": 0.0}
+
+
+def pausa():
+    """¿El panel está en pausa? Prospección entra con su propio PIN, así que las reglas de la base no la frenan: se mira acá.
+    De paso trae la hora de corte: las sesiones de antes de la última pausa no valen más (check_token)."""
+    if _estado["hasta"] > time.time():
+        return False
+    try:
+        e = store.rpc("respaldo_estado") or {}
+        _estado.update(pausa=e.get("pausa") is True, corte=float(e.get("corte") or 0))
+    except Exception:  # la base todavía no lo tiene, o no contesta: ahí tampoco anda lo demás
+        _estado["pausa"] = False
+    _estado["hasta"] = 0.0 if _estado["pausa"] else time.time() + 10  # para no preguntarlo en cada toque
+    return _estado["pausa"]
 
 
 _panel = {}

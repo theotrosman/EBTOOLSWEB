@@ -1061,10 +1061,6 @@ def handle(method, query, body, headers, ip):
     if not a and auth.is_cron(headers):  # el reloj de Vercel llama a la ruta pelada, con la clave en el encabezado
         a = "cron"
     try:
-        if a == "pin_status":
-            return 200, auth.status(headers.get("x-device", ""), ip)
-        if a == "login":
-            return auth.login(body.get("pin"), headers.get("x-device", "") or body.get("device", ""), ip)
         if a == "entrar":  # al panel, con usuario y PIN
             return usuarios.entrar(body, auth._ip_hash(ip))
         if a == "cron":
@@ -1075,7 +1071,26 @@ def handle(method, query, body, headers, ip):
                 mercadolibre.traer(presupuesto=12)
             except Exception as e:  # que Mercado Libre falle no frena lo demás
                 store.log("Mercado Libre: %s" % _sin_claves(e), "warn")
+            try:
+                store.rpc("resumenes_al_dia")  # el resumen de cada día que terminó
+            except Exception as e:
+                store.log("Resúmenes: %s" % _sin_claves(e), "warn")
+            if auth.pausa():  # ventas y resúmenes siguen anotándose; buscar y escribirle a gente, no
+                return 200, {"pausa": True}
             return 200, tasks.tick(budget_s=45 - (time.time() - t0), cron=True)
+        if a in ("respaldo_ui", "respaldo_nuevo"):  # el respaldo: no está en los archivos públicos del sitio, y solo se entrega a quien administra
+            quien = auth.yo(headers.get("x-panel", ""), en_pausa=True)
+            if not quien or not (quien.get("admin") is True or quien.get("reanuda") is True):
+                return 404, {"error": "Acción desconocida: " + a}
+            if a == "respaldo_nuevo":
+                return usuarios.respaldo(quien, body.get("pin"), auth._ip_hash(ip))
+            return 200, {k: (UI_DIR / ("respaldo." + k)).read_text(encoding="utf-8") for k in ("js", "css")}
+        if auth.pausa() and not (auth.yo(headers.get("x-panel", "")) or {}).get("admin"):  # reanudado solo para quien administra: a esa persona sí
+            return 423, {"error": "El panel no está disponible por ahora."}
+        if a == "pin_status":
+            return 200, auth.status(headers.get("x-device", ""), ip)
+        if a == "login":
+            return auth.login(body.get("pin"), headers.get("x-device", "") or body.get("device", ""), ip)
         tok = headers.get("authorization", "")[7:] if headers.get("authorization", "").startswith("Bearer ") else ""
         if a == "preguntar":  # se puede preguntar desde todo el panel; los datos de clientes, solo con el PIN
             con_pin = auth.check_token(tok)

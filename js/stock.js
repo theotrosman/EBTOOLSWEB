@@ -12,6 +12,7 @@ const Stock = (() => {
   const NOMBRES = Object.fromEntries([...MOTIVOS.entro, ...MOTIVOS.salio].map(([k, t]) => [k, t.toLowerCase()]));
   const DIBUJOS = {
     entro: '<path d="M12 5v14M5 12h14"/>', salio: '<path d="M5 12h14"/>', conteo: '<path d="m5 12 5 5L20 7"/>', correccion: '<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    camara: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
     borrar: '<path d="M21 5H9l-7 7 7 7h12zM17 9l-6 6M11 9l6 6"/>', tacho: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', borro: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', repuso: '<path d="M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5"/>',
   };
   const dibujo = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DIBUJOS[k]}</svg>`;
@@ -79,12 +80,26 @@ const Stock = (() => {
       ${h.modos.length > 1 ? `<div class="st-modos" role="group" aria-label="Qué vas a hacer">${h.modos.map(m => `<button type="button" class="${m}" data-modo="${m}" aria-pressed="${m === h.modo}">${dibujo(m)}${TITULO[m]}</button>`).join('')}</div>` : ''}
       <div class="st-cuanto"><label for="st-n">${h.modo === 'conteo' ? `¿Cuántas ${f.unidad === 'caja' ? 'cajas' : 'unidades'} hay?` : `¿Cuántas ${f.unidad === 'caja' ? 'cajas' : 'unidades'}?`}</label><input id="st-n" type="text" inputmode="none" autocomplete="off" placeholder="0" maxlength="7" value="${h.n ? miles(h.n) : ''}"><p id="st-queda" aria-live="polite"></p></div>
       ${h.modo === 'conteo' ? '' : `<div class="st-motivos" role="group" aria-label="Motivo">${MOTIVOS[h.modo].map(([k, t]) => `<button type="button" data-motivo="${k}" aria-pressed="${k === h.motivo}">${t}</button>`).join('')}</div>
-      <input id="st-nota" type="text" maxlength="200" autocomplete="off" placeholder="${NOTAS[h.motivo]}" aria-label="${NOTAS[h.motivo]}" value="${esc(h.nota || '')}">`}
+      <input id="st-nota" type="text" maxlength="200" autocomplete="off" placeholder="${NOTAS[h.motivo]}" aria-label="${NOTAS[h.motivo]}" value="${esc(h.nota || '')}">${h.motivo === 'rotura' ? cajaFoto() : ''}`}
       <div class="teclado" role="group" aria-label="Números">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join('')}<button type="button" class="chica" data-k="00">00</button><button type="button" data-k="0">0</button><button type="button" class="chica" data-k="borrar" aria-label="Borrar el último número">${dibujo('borrar')}</button></div>
       <p class="st-error" id="st-error" role="alert"></p>
       <button type="button" class="st-dale" id="st-dale" data-h="dale"></button>
       ${yo.admin ? `<div class="st-pie"><button type="button" class="enlace" data-h="movimientos">Movimientos</button><button type="button" class="enlace" data-h="etiqueta">Etiqueta</button><button type="button" class="enlace" data-h="ajustes">Cómo se cuenta</button></div>` : ''}`;
     pintarCuenta();
+  }
+  /** Una rotura va con foto: se saca en el momento y solo la ve quien administra. */
+  const cajaFoto = () => `<div class="st-rota">${h.foto ? `<img src="${h.fotoUrl}" alt="La foto que sacaste"><span><b>Foto lista</b><button type="button" class="enlace" data-h="camara">Sacar otra</button></span>` : `<button type="button" data-h="camara">${dibujo('camara')}<span><b>Sacarle una foto</b><small>Sin la foto no se puede restar</small></span></button>`}<input type="file" id="st-foto" accept="image/*" capture="environment" hidden></div>`;
+  async function sacada(file) {
+    const era = h;
+    try {
+      const b = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1100 / Math.max(b.width, b.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(b.width * k), height: Math.round(b.height * k) });
+      c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+      const f = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .74)); if (!f) throw new Error();
+      if (h !== era) return;
+      if (h.subida) { h.pedido = nuevoPedido(); h.subida = false; }  // la otra ya quedó guardada con el número anterior
+      if (h.fotoUrl) URL.revokeObjectURL(h.fotoUrl);
+      h.foto = f; h.fotoUrl = URL.createObjectURL(f); pintarHoja();
+    } catch (_) { $('st-error').textContent = 'No se pudo leer esa foto. Sacá otra.'; }
   }
   function pintarCuenta() {
     const f = fila(h.p.id), n = Number(h.n || 0), b = $('st-dale'), i = $('st-n');
@@ -106,10 +121,18 @@ const Stock = (() => {
   async function dale() {
     const n = Number(h.n), nota = [h.ml, (h.nota || '').trim()].filter(Boolean).join(' · '), yaEra = h;
     if (h.modo !== 'conteo' && OBLIGA.includes(h.motivo) && nota.length < 3) { $('st-error').textContent = 'Contá qué pasó: queda en el registro.'; $('st-nota').focus(); return; }
+    const rota = h.modo === 'salio' && h.motivo === 'rotura';
+    if (rota && !h.foto) { $('st-error').textContent = 'Falta la foto de lo que se rompió.'; return; }
     if (['venta', 'devolucion'].includes(h.motivo) && h.modo !== 'conteo' && h.venta === undefined) return elegirVenta();
     $('st-dale').disabled = true; $('st-hoja').classList.add('esperando');
+    if (rota && !h.subida) {
+      const { error: e } = await sb.storage.from('roturas').upload(h.pedido + '.jpg', h.foto, { contentType: 'image/jpeg' });
+      if (h !== yaEra) return;
+      if (e && !/exist|duplicate/i.test(e.message)) { $('st-dale').disabled = false; $('st-hoja').classList.remove('esperando'); $('st-error').textContent = /bucket/i.test(e.message) ? 'Falta actualizar la base: hay que correr db/schema.sql en Supabase.' : 'No se pudo subir la foto. Fijate si hay internet y tocá de nuevo.'; return; }
+      h.subida = true;
+    }
     const { data, error } = await (h.modo === 'conteo' ? sb.rpc('stock_contar', { producto: h.p.id, contado: n, nota: '', pedido: h.pedido })
-      : sb.rpc('stock_mover', { producto: h.p.id, cantidad: n, motivo: h.motivo, nota, pedido: h.pedido, ...(h.venta ? { venta: h.venta } : {}) }));
+      : sb.rpc('stock_mover', { producto: h.p.id, cantidad: n, motivo: h.motivo, nota, pedido: h.pedido, ...(h.venta ? { venta: h.venta } : {}), ...(rota ? { foto: h.pedido + '.jpg' } : {}) }));
     if (h !== yaEra) return cargar();  // cerró la hoja mientras tanto
     $('st-hoja').classList.remove('esperando');
     if (error) {
@@ -193,6 +216,23 @@ const Stock = (() => {
     await cargar(); toast('Listo, guardado'); abrirHoja(id);
   }
 
+  /** La foto de una rotura está guardada aparte y no es pública: se pide una dirección que vence. */
+  async function verFoto(b) {
+    b.disabled = true;
+    const { data, error } = await sb.storage.from('roturas').createSignedUrl(b.dataset.foto, 300);
+    if (error) { b.disabled = false; return toast('No se pudo abrir la foto.', true); }
+    const i = Object.assign(new Image(), { src: data.signedUrl, alt: 'Foto de la rotura', className: 'st-prueba' }); b.replaceWith(i);
+  }
+
+  // ---------- conteo sorpresa ----------
+  /** Lo que le tocó contar a esta persona. Arriba de todo, y nunca dice cuánto tendría que haber. */
+  async function pintarSorpresa() {
+    if (!cuenta() || yo.admin) return;
+    const { data } = await sb.rpc('sorpresa_mia'), c = $('st-sorpresa'); c.hidden = !data?.length; if (c.hidden) return;
+    const faltan = data.filter(i => !i.listo).length, de = id => state.products.find(p => p.id === id);
+    c.innerHTML = `<h3>Te toca contar ${data.length === 1 ? 'este producto' : `estos ${data.length} productos`}</h3><p>${faltan === data.length ? 'Andá, contá lo que hay y ponelo. No mires el sistema.' : faltan === 1 ? 'Te falta uno.' : `Te faltan ${faltan}.`}</p><ul>${data.map(i => { const p = de(i.id); return p ? `<li${i.listo ? ' class="si"' : ''}><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="">` : ''}</span><b>${esc(p.name)}</b>${i.listo ? `<span class="so-ok" role="img" aria-label="Contado">${dibujo("conteo")}</span>` : `<button type="button" class="btn-primary" data-contar="${p.id}">Contar</button>`}</li>` : ''; }).join('')}</ul>`;
+  }
+
   // ---------- movimientos ----------
   const renglon = m => {
     const c = m.diferencia ?? m.cantidad, antes = m.tipo === 'conteo' && m.antes !== null ? m.despues - c : m.antes, motivo = m.tipo !== 'conteo' || m.motivo === 'primero' ? m.motivo : c ? (c < 0 ? 'falta' : 'sobra') : 'coincide', que = m.tipo === 'conteo' ? 'contó' : m.tipo === 'correccion' ? 'deshizo' : c > 0 ? 'sumó' : 'restó';
@@ -200,7 +240,7 @@ const Stock = (() => {
     const clase = m.tipo === 'conteo' ? (motivo === 'falta' ? 'borro' : motivo === 'sobra' ? 'freno' : 'cambio') : m.tipo === 'correccion' ? 'freno' : c > 0 ? 'creo' : 'cambio';
     const por = m.tipo === 'conteo' ? { primero: 'primer conteo', coincide: 'coincide justo', falta: `faltan ${cosas(-c, m.unidad)}`, sobra: `sobran ${cosas(c, m.unidad)}` }[motivo] : m.tipo === 'correccion' ? (m.situacion === 'viejo' ? 'después se restableció' : '') : NOMBRES[m.motivo] || m.motivo;
     return `<li class="${clase}">${Usuarios.cara(m.quien, m.quien_nombre, `<i>${dibujo(m.tipo)}</i>`)}<p><b>${esc(m.quien_nombre)}</b> <em>${que}</em> ${esc(cuanto)} de <b>${esc(m.producto)}</b>
-      <small>${esc([por, m.nota].filter(Boolean).join(' · '))}${por || m.nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small></p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}">${esc(cuando(m.created_at))}</time></div>${accion(m)}</li>`;
+      <small>${esc([por, m.nota].filter(Boolean).join(' · '))}${por || m.nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small>${yo.admin && m.foto ? `<button type="button" class="enlace" data-foto="${esc(m.foto)}">Ver la foto</button>` : ''}</p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}">${esc(cuando(m.created_at))}</time></div>${accion(m)}</li>`;
   };
   /** Quien administra puede borrar cualquiera, y volver a poner uno borrado o deshecho. */
   const accion = m => !yo.admin || !m.situacion || m.tipo === 'correccion' ? '' : m.situacion === 'activo' ? `<button type="button" class="icon-btn" data-borrar="${esc(m.id)}" aria-label="Borrar el movimiento N.º ${esc(m.id)}" title="Borrar">${dibujo('tacho')}</button>`
@@ -281,10 +321,12 @@ const Stock = (() => {
     const { data, error } = await sb.rpc('stock_lista');
     if (error) { $('st-lista').innerHTML = `<div class="empty">${esc(fallo(error))}</div>`; return; }
     filas = new Map(data.map(f => [f.product_id, f]));
-    pintarProductos();
+    pintarProductos(); pintarSorpresa();
     if (vista === 'movimientos') await pintarMovimientos();
     if (vista === 'baches') await pintarBaches();
   }
+  /** Desde un resumen: los movimientos de ese día. */
+  function verDia(d) { dia = $('st-dia').value = d; quien = ''; deProducto = null; hasta = POR_VEZ; ver('movimientos'); }
   function ver(v) {
     vista = v; borrados = false;
     document.querySelectorAll('#st-vistas button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
@@ -306,6 +348,8 @@ const Stock = (() => {
 
   document.addEventListener('DOMContentLoaded', () => {
     $('st-escanear').addEventListener('click', () => Escaner.abrir(escaneado));
+    $('st-sorpresa').addEventListener('click', e => { const b = e.target.closest('[data-contar]'); if (!b) return; abrirHoja(Number(b.dataset.contar)); h.modo = 'conteo'; h.motivo = ''; pintarHoja(); $('st-n').focus(); });
+    $('tab-stock').addEventListener('click', e => { const b = e.target.closest('[data-foto]'); if (b) verFoto(b); });
     $('st-familia').addEventListener('click', () => { familia = ''; pintarProductos(); });
     $('st-buscar').addEventListener('input', e => { busca = e.target.value; pintarProductos(); });
     $('st-pills').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; pintarProductos(); } });
@@ -325,7 +369,8 @@ const Stock = (() => {
       if (e.target.id === 'st-nota') { h.nota = e.target.value; $('st-error').textContent = ''; }
     });
     d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && $('st-dale') && !$('st-dale').disabled) { e.preventDefault(); dale(); } });
-    d.addEventListener('close', () => { h = null; });
+    d.addEventListener('change', e => { if (e.target.id === 'st-foto' && e.target.files[0]) sacada(e.target.files[0]); });
+    d.addEventListener('close', () => { if (h?.fotoUrl) URL.revokeObjectURL(h.fotoUrl); h = null; });
     d.addEventListener('click', e => {
       if (e.target === d) return cerrarHoja();  // tocó afuera
       const b = e.target.closest('button'); if (!b || !h) return;
@@ -336,12 +381,12 @@ const Stock = (() => {
       if (x.motivo) { if (h.dudoso) return; h.motivo = x.motivo; pintarHoja(); if (OBLIGA.includes(x.motivo)) $('st-nota').focus(); return; }
       if (x.unidad) { d.querySelectorAll('[data-unidad]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); $('st-cambia').hidden = x.unidad === fila(h.p.id).unidad || !fila(h.p.id).contado; return; }
       const id = h.p.id;
-      ({ cerrar: cerrarHoja, dale, otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl,
+      ({ cerrar: cerrarHoja, dale, camara: () => $('st-foto').click(), otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl,
         buscar: async () => { const era = h; b.disabled = true; b.textContent = 'Buscando…'; await Ventas.traer(true); if (h === era) { h.venta = undefined; elegirVenta(); } },
         nueva: () => { const era = h; Ventas.anotar({ items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
         etiqueta: () => { cerrarHoja(); pestana('etiquetas').click(); Etiquetas.abrir(id); },
         movimientos: () => { cerrarHoja(); deProducto = id; hasta = POR_VEZ; ver('movimientos'); } })[x.h]?.();
     });
   });
-  return { abrir, cerrarHoja, escaneado };
+  return { abrir, cerrarHoja, escaneado, verDia };
 })();

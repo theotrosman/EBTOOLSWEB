@@ -73,6 +73,32 @@ class Entrada(unittest.TestCase):
         self.assertEqual(pedir("cron")[0], 401)
         self.assertEqual(pedir("cron", authorization="Bearer otra")[0], 401)
 
+    def test_el_reloj_arma_los_resumenes(self):
+        llamadas = []
+        with mock.patch.object(router.auth, "is_cron", return_value=True), mock.patch.object(router.mercadolibre, "traer", side_effect=RuntimeError("se cayó")), \
+                mock.patch.object(router.tasks, "tick", return_value={"ok": True}) as tarea, mock.patch.object(store, "rpc", side_effect=lambda f, **k: llamadas.append(f) or {"pausa": self.pausa, "corte": 0}):
+            for self.pausa, esperado in ((False, {"ok": True}), (True, {"pausa": True})):
+                auth._estado["hasta"] = 0
+                self.assertEqual(pedir("cron"), (200, esperado))
+            self.assertEqual((llamadas.count("resumenes_al_dia"), tarea.call_count), (2, 1), "en pausa los resúmenes se arman igual, pero no se le escribe a nadie")
+        auth._estado["hasta"] = 0
+
+    def test_en_pausa_no_anda_nada(self):
+        self.addCleanup(auth._estado.update, hasta=0.0, pausa=False, corte=0.0)
+        auth._estado["hasta"] = 0
+        token = auth.make_token("dispositivo-1")
+        e = {"pausa": True, "corte": time.time() + 1}
+        with mock.patch.object(store, "rpc", side_effect=lambda f, **k: e):
+            for a in ("login", "pin_status", "leads", "ui", "preguntar", "usuario_guardar", "ml_traer"):
+                self.assertEqual(pedir(a, token=token)[0], 423, a)
+            with mock.patch.object(auth, "yo", return_value={"id": "x", "admin": True}):  # reanudado solo para quien administra
+                self.assertEqual(pedir("usuario_guardar", {"nombre": ""})[0], 400)
+            e["pausa"] = False
+            self.assertEqual(pedir("log", token=token)[0], 401, "una sesión de Prospección de antes de la pausa no revive")
+            e["corte"] = 0
+            auth._estado["hasta"] = 0
+            self.assertEqual(pedir("log", token=token)[0], 200)
+
     def test_un_error_no_muestra_claves(self):
         e = RuntimeError("fallo https://x.com/?key=ABCDEF123456&b=1 Authorization: Bearer zzzzzzzz")
         self.assertNotRegex(router._sin_claves(e), "ABCDEF123456|zzzzzzzz")
@@ -95,6 +121,8 @@ class Usuarios(unittest.TestCase):
         if url.endswith("/rpc/panel_yo"):
             self.assertNotIn("sb_prueba", str(headers), "la clave de servidor no va en un pedido hecho en nombre de una persona")
             return http.Resp(200, {}, json.dumps(self.yo if headers["Authorization"] == "Bearer sesion" else None).encode())
+        if "/logout" in url:
+            return http.Resp(204, {}, b"")
         if "/token?" in url:
             self.assertNotIn("sb_prueba", str(headers))
             bien = self.claves.get(json_body["email"]) == json_body["password"]
@@ -168,6 +196,33 @@ class Usuarios(unittest.TestCase):
         self.assertEqual(self.entrar("otra")[0], 401, "a los demás no los frena")
         self.guardar(id=id_, pin="705182")
         self.assertEqual(self.entrar(pin="705182")[0], 200, "con un PIN nuevo se levanta el bloqueo")
+
+    def test_respaldo(self):
+        self.yo = {**self.JEFE, "id": self.guardar(es_admin=True)[1]["id"]}
+        hechos = []
+        with mock.patch.object(store, "rpc", side_effect=lambda f, **k: {} if f == "respaldo_estado" else hechos.append((f, k)) or {"clave": "k"}):
+            r = lambda pin, sesion="sesion": pedir("respaldo_nuevo", {"pin": pin}, ip="8.8.4.4", **{"x-panel": sesion})
+            self.assertEqual(r("482913", sesion="")[0], 404)
+            for malo in ("482914", "", None, {"a": 1}):
+                self.assertEqual(r(malo), (401, {"error": "Ese no es tu PIN."}), malo)
+            self.assertEqual(hechos, [], "sin el PIN no hay clave, aunque la sesión esté abierta")
+            self.assertEqual(r("482913"), (200, {"clave": "k"}))
+            self.assertEqual(hechos[:1], [("respaldo_nuevo", {"quien_": self.yo["id"]})])
+            for k in range(5):
+                r("90000%d" % k)
+            self.assertEqual(r("482913")[0], 429, "el mismo freno que al entrar")
+            self.assertEqual(self.entrar()[0], 200, "y no frena la entrada")
+            store.delete("panel_intentos", [("ok", "eq", False)])
+            for k in range(6):
+                self.entrar(pin="90000%d" % k, ip="7.7.7.7")
+            self.assertEqual((self.entrar()[0], r("482913")[0]), (429, 200), "ni quien prueba números en la entrada frena el respaldo")
+            ui = lambda: pedir("respaldo_ui", **{"x-panel": "sesion"})
+            self.assertEqual(sorted(ui()[1]), ["css", "js"])
+            for otro in ({"admin": False, "permisos": ["catalogo"]}, {"activo": False}, {"admin": False, "pausa": True, "reanuda": False}):
+                self.yo = {**self.JEFE, **otro}
+                self.assertEqual((ui()[0], r("482913")[0]), (404, 404), otro)
+            self.yo = {**self.JEFE, "admin": False, "pausa": True, "reanuda": True}
+            self.assertEqual(ui()[0], 200, "en pausa, para poder reanudar")
 
     def test_limite_por_dia(self):
         self.guardar()
