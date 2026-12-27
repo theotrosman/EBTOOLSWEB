@@ -866,7 +866,7 @@ begin
   select * into s from stock where product_id = producto for update;
   if s.unidad = stock_ajustar.unidad and s.minimo is not distinct from stock_ajustar.minimo then return; end if;
   update stock x set unidad = stock_ajustar.unidad, minimo = stock_ajustar.minimo, cantidad = case when s.unidad = stock_ajustar.unidad then x.cantidad end,
-    desde = case when s.unidad = stock_ajustar.unidad then x.desde else coalesce((select max(m.id) from stock_movimientos m where m.product_id = producto), 0) end where x.product_id = producto;
+    desde = case when s.unidad = stock_ajustar.unidad then x.desde else coalesce((select max(m.id) from stock_movimientos m where m.product_id = stock_ajustar.producto), 0) end where x.product_id = producto;
   insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre, detalle)
   values (auth.uid(), quien_soy(), 'cambió', 'stock', producto, como, 'unidad:' || stock_ajustar.unidad || ',minimo:' || coalesce(stock_ajustar.minimo::text, 'no'));
 end $$;
