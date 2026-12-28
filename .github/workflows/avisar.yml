@@ -5,7 +5,7 @@ name: Web · avisar a los buscadores
 on:
   push:
     branches: [master]
-    paths: [sitemap.xml]
+    paths: ["**.html"]   # no alcanza con mirar el sitemap: si algo cambia dos veces en el día, queda igual
   workflow_dispatch:
 
 permissions:

@@ -25,7 +25,7 @@ jobs:
           python3 scripts/prerender.py
       - name: Publicar si algo cambió
         run: |
-          git add -A producto categoria equipamiento guias fotos equipamiento.html guias.html sitemap.xml llms.txt index.html
+          git add -A producto categoria equipamiento guias fotos catalogo.html equipamiento.html guias.html sitemap.xml llms.txt index.html
           if git diff --cached --quiet; then echo "Todo igual: no hay nada para publicar."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

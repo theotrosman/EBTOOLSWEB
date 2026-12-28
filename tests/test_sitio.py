@@ -211,7 +211,7 @@ class Paginas(unittest.TestCase):
     def test_cada_pagina_dice_cual_es_su_foto(self):
         """Google muestra la foto al lado del resultado si la página dice cuál es, y es la misma que la de compartir."""
         for pag, t in PUBLICAS.items():
-            if pag != "index.html" and not re.match(r"(producto|categoria|equipamiento)/|(equipamiento|guias)\.html", pag):
+            if pag != "index.html" and not re.match(r"(producto|categoria|equipamiento)/|(equipamiento|guias|catalogo)\.html", pag):
                 continue
             with self.subTest(pag):
                 foto = re.search(r'<meta property="og:image" content="([^"]+)', t)[1]
@@ -226,6 +226,14 @@ class Paginas(unittest.TestCase):
         for pag in PAGINAS:
             if pag.startswith("categoria/"):
                 self.assertIn(f'href="/{pag[:-5]}"', PAGINAS["index.html"])
+
+    def test_el_catalogo_muestra_todos_los_productos(self):
+        """ChatGPT no ejecuta JavaScript: sin esta página no veía ninguna foto nuestra y mostraba las de otros vendedores."""
+        cat, llms = PAGINAS["catalogo.html"], (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        for x in re.findall(r"<loc>https://www\.ebtools\.com\.ar(/producto/\d+)</loc>", (RAIZ / "sitemap.xml").read_text(encoding="utf-8")):
+            self.assertRegex(cat, rf'<a class="card" href="{x}"><img src="/fotos/')
+            self.assertRegex(llms, rf"{x}\).* Foto: {SITIO}/fotos/\S+\.jpg")
+        self.assertIn('href="/catalogo"', PAGINAS["index.html"])
 
     def test_videos_sin_direccion_a_la_vista(self):
         """Si la dirección está escrita en la página, los bots bajan los videos enteros y Supabase corta el servicio por exceso de descarga."""
