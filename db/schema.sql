@@ -1019,9 +1019,9 @@ begin
   end if;
   insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre, detalle)
   values (auth.uid(), quien_soy(), 'cambió', 'ventas', numero, 'N.º ' || numero || ' de ' || v.cliente, case when bien then 'estado:confirmada' else 'estado:rechazada' end || case when bien and c <> v.cliente then ',cliente' else '' end);
-  -- lo que ya estaba en rojo por no tener confirmación se saca del resumen de ese día
-  update resumenes x set raro = (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(x.raro) e where not (e ->> 'tipo' = 'confirmar' and e ->> 'venta' = numero::text))
-   where x.raro @> jsonb_build_array(jsonb_build_object('tipo', 'confirmar', 'venta', numero));
+  -- lo que ya estaba en rojo por esta venta se saca del resumen de ese día; al confirmarla, también si antes la habían rechazado
+  update resumenes x set raro = (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(x.raro) e where not (e ->> 'venta' is not distinct from numero::text and (e ->> 'tipo' = 'confirmar' or (bien and e ->> 'tipo' = 'rechazada'))))
+   where x.raro @> jsonb_build_array(jsonb_build_object('venta', numero));
 end $$;
 
 -- Para quien escanea: a qué ventas puede corresponder ese producto. `vuelve`: las que ya salieron, para una devolución.

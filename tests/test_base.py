@@ -734,6 +734,12 @@ class Control(Stock):
         self.assertEqual(ayer(), ["rojo"])
         self.confirmar(n)
         self.assertEqual(ayer(), [], "ya la confirmaron: no queda en rojo")
+        # la habían rechazado ayer y apareció
+        psql("update ventas set confirmada_at = confirmada_at - interval '1 day' where id = %d; update resumenes set raro = que_no_cuadra(dia) where dia = dia_ar(now()) - 1" % m)
+        rechazo = lambda: psql("select count(*) from resumenes r, jsonb_array_elements(r.raro) e where e ->> 'tipo' = 'rechazada' and e ->> 'venta' = '%d'" % m)
+        self.assertEqual(rechazo(), "1")
+        self.confirmar(m)
+        self.assertEqual(rechazo(), "0")
 
     def test_buscar_movimientos(self):
         def b(quien="jefa", cuantos=40, **f):
