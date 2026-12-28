@@ -5,7 +5,7 @@
 const Ventas = (() => {
   const CANALES = { directo: 'Directa', mercadolibre: 'Mercado Libre', qr: 'Pedido por QR' };
   const ESTADOS = [['pendiente', 'Por despachar'], ['despachada', 'Despachadas'], ['cancelada', 'Canceladas']];
-  let estado = 'pendiente', busca = '', lista = [], ml = null, unir = null, f = null;  // f: la venta que se está anotando
+  let estado = 'pendiente', busca = '', sinConfirmar = 0, lista = [], ml = null, unir = null, f = null;  // f: la venta que se está anotando
   const plano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const canal = c => `<span class="ve-canal ${c}">${CANALES[c] || c}</span>`;
   const fallo = e => /42883|42P01|PGRST20[025]/.test(e.code || '') ? 'Falta actualizar la base: hay que correr db/schema.sql en Supabase.' : e.code ? e.message : 'No hay internet. Probá de nuevo.';
@@ -90,19 +90,34 @@ const Ventas = (() => {
   }
 
   // ---------- lista ----------
+  /** Las que anotó quien escaneaba porque no estaban: alguien de Ventas dice si existen. Se cuentan en el menú, como los pedidos. */
+  async function contar() {
+    if (!puede('ventas')) return;
+    const { count, error } = await sb.from('ventas').select('id', { count: 'exact', head: true }).eq('confirmacion', 'pendiente').neq('estado', 'cancelada');
+    sinConfirmar = error ? 0 : count || 0;
+    document.querySelectorAll('[data-ventas]').forEach(x => { x.textContent = sinConfirmar || ''; x.hidden = !sinConfirmar; });
+  }
+  const MARCA = { pendiente: '<span class="tag warn">Sin confirmar</span>', rechazada: '<span class="tag so-mal">No la reconocen</span>' };
+  function decidir(v) {
+    if (!MARCA[v.confirmacion] || v.estado === 'cancelada') return '';
+    if (v.quien === yo.id && !yo.admin) return '<p class="check-hint">La anotaste vos: la confirma otra persona.</p>';
+    return `<div><button type="button" class="${v.confirmacion === 'pendiente' ? 'btn-primary' : 'btn-ghost'}" data-confirmar="${esc(v.id)}">Confirmar</button>${v.confirmacion === 'pendiente' ? `<button type="button" class="enlace" data-rechazar="${esc(v.id)}">Esta venta no existe</button>` : ''}</div>`;
+  }
   function pintar() {
-    $('ve-estados').innerHTML = ESTADOS.map(([k, t]) => `<button type="button" class="pill${k === estado ? ' on' : ''}" data-e="${k}">${t}</button>`).join('');
+    $('ve-estados').innerHTML = [...(sinConfirmar || estado === 'confirmar' ? [['confirmar', `Por confirmar${sinConfirmar ? ` (${sinConfirmar})` : ''}`]] : []), ...ESTADOS].map(([k, t]) => `<button type="button" class="pill${k === estado ? ' on' : ''}" data-e="${k}">${t}</button>`).join('');
     const q = plano(busca).split(/\s+/).filter(Boolean), l = lista.filter(v => { const t = plano(`${v.id} ${v.cliente} ${v.referencia} ${v.venta_items.map(i => i.producto).join(' ')} ${(v.ml_lineas || []).map(i => i.ml_publicaciones?.titulo).join(' ')}`); return q.every(x => t.includes(x)); });
     $('ve-lista').innerHTML = l.map(v => {
       const afuera = v.venta_items.reduce((t, i) => t + i.despachado - i.devuelto, 0), salio = v.venta_items.reduce((t, i) => t + i.despachado, 0), sueltas = (v.ml_lineas || []).filter(l => !l.cancelada && l.ml_publicaciones && !l.ml_publicaciones.product_id && !l.ml_publicaciones.ignorar);
-      return `<article class="pe-item ve-item"><header><b>${esc(v.cliente)}</b><span>N.º ${esc(v.id)}</span></header><div>${canal(v.canal)}${v.referencia ? `<small>${esc(v.referencia)}</small>` : ''}</div>${v.aviso ? `<p class="st-aviso">${esc(v.aviso)}</p>` : ''}
+      return `<article class="pe-item ve-item"><header><b>${esc(v.cliente)}</b><span>N.º ${esc(v.id)}</span></header><div>${canal(v.canal)}${MARCA[v.confirmacion] || ''}${v.referencia ? `<small>${esc(v.referencia)}</small>` : ''}</div>${v.aviso ? `<p class="st-aviso">${esc(v.aviso)}</p>` : ''}
         <ul>${v.venta_items.map(i => { const falta = i.cantidad - i.despachado; return `<li class="${falta ? '' : 'ya'}"><span><strong>${esc(i.cantidad)}</strong> ${esc(i.producto)}</span><i style="--va:${Math.round(i.despachado / i.cantidad * 100)}%"></i><small>${!i.despachado ? 'Falta que salga' : falta ? `Salieron ${esc(i.despachado)}, faltan ${esc(falta)}` : 'Salió todo'}${i.devuelto ? ` · volvieron ${esc(i.devuelto)}` : ''}</small></li>`; }).join('')}${sueltas.map(l => `<li class="suelta"><span><strong>${esc(l.cantidad)}</strong> ${esc(l.ml_publicaciones.titulo)}</span><button type="button" class="btn-ghost" data-unir="${esc(l.item)}" data-variante="${esc(l.variante)}">¿Qué producto es?</button></li>`).join('')}</ul>
-        <p>${[v.contacto, v.direccion, v.nota].filter(Boolean).map(esc).join('<br>')}${v.contacto || v.direccion || v.nota ? '<br>' : ''}<small>${v.ml_id ? 'Entró sola' : 'La anotó ' + esc(v.quien_nombre)}, ${esc(fullTimestamp(v.created_at))}</small></p>
-        ${v.estado === 'pendiente' ? `<div>${!salio && !v.ml_id ? `<button type="button" class="btn-ghost" data-corregir="${esc(v.id)}">Corregir</button>` : afuera ? `<button type="button" class="btn-ghost" data-id="${esc(v.id)}" data-a="despachada">Terminar así</button>` : ''}${afuera ? '' : `<button type="button" class="enlace" data-id="${esc(v.id)}" data-a="cancelada">Cancelar venta</button>`}</div>` : ''}</article>`;
-    }).join('') || `<div class="caja us-vacio"><p>${busca ? 'No encontré ninguna venta con eso.' : estado === 'pendiente' ? 'No hay ventas por despachar. Tocá Anotar venta y, cuando salga la mercadería, escaneala en Stock.' : 'No hay ninguna.'}</p></div>`;
+        <p>${[v.contacto, v.direccion, v.nota].filter(Boolean).map(esc).join('<br>')}${v.contacto || v.direccion || v.nota ? '<br>' : ''}<small>${v.ml_id ? 'Entró sola' : 'La anotó ' + esc(v.quien_nombre) + (v.confirmacion ? ' al escanear' : '')}, ${esc(fullTimestamp(v.created_at))}${v.confirmo ? `<br>${v.confirmacion === 'confirmada' ? 'La confirmó' : 'No la reconoce'} ${esc(v.confirmo)}, ${esc(fullTimestamp(v.confirmada_at))}` : ''}</small></p>${decidir(v)}
+        ${v.estado === 'pendiente' ? `<div>${!salio && !v.ml_id ? `<button type="button" class="btn-ghost" data-corregir="${esc(v.id)}">Corregir</button>` : afuera ? `<button type="button" class="btn-ghost" data-id="${esc(v.id)}" data-a="despachada">Terminar así</button>` : ''}${afuera ? '' : `<button type="button" class="enlace" data-id="${esc(v.id)}" data-a="cancelada">Cancelar venta</button>`}</div>` : ''}${yo.admin && !v.ml_id ? `<div><button type="button" class="enlace" data-limpiar="${esc(v.id)}">Borrar para siempre</button></div>` : ''}</article>`;
+    }).join('') || `<div class="caja us-vacio"><p>${busca ? 'No encontré ninguna venta con eso.' : estado === 'confirmar' ? 'No queda ninguna por confirmar.' : estado === 'pendiente' ? 'No hay ventas por despachar. Tocá Anotar venta y, cuando salga la mercadería, escaneala en Stock.' : 'No hay ninguna.'}</p></div>`;
   }
   async function cargar() {
-    const { data, error } = await sb.from('ventas').select('*,venta_items(*),ml_lineas(*,ml_publicaciones(titulo,product_id,ignorar))')[estado === 'pendiente' ? 'or' : 'eq'](...(estado === 'pendiente' ? ['estado.eq.pendiente,aviso.not.is.null'] : ['estado', estado])).order('id', { ascending: false }).limit(200);
+    const de = sb.from('ventas').select('*,venta_items(*),ml_lineas(*,ml_publicaciones(titulo,product_id,ignorar))'), pedida = estado;
+    const { data, error } = await (estado === 'confirmar' ? de.eq('confirmacion', 'pendiente').neq('estado', 'cancelada') : estado === 'pendiente' ? de.or('estado.eq.pendiente,aviso.not.is.null') : de.eq('estado', estado)).order('id', { ascending: false }).limit(200);
+    if (pedida !== estado) return;  // tocó otra mientras cargaba
     if (error) { lista = []; pintar(); $('ve-lista').innerHTML = `<div class="caja us-vacio"><p>${esc(fallo(error))}</p></div>`; return; }
     lista = data; pintar();
   }
@@ -120,8 +135,29 @@ const Ventas = (() => {
     if (!$('ve-hoja').open) $('ve-hoja').showModal();
     $('ve-cliente').focus();
   }
+  const campo = (k, t, mas = '') => `<label class="field"><span>${t}</span><input id="ve-${k}" data-c="${k}" value="${esc(f[k])}" autocomplete="off" ${mas}></label>`;
+  /** Confirmar es mirar los datos que puso quien escaneaba y completar lo que falte. */
+  function abrirConfirmar(id) {
+    const v = lista.find(x => x.id === id); if (!v) return;
+    f = { cliente: v.cliente, contacto: v.contacto, referencia: v.referencia, items: [], confirma: id };
+    $('ve-hoja').innerHTML = `<div class="ve-tit"><h3 id="ve-hoja-t">Confirmar la venta N.º ${esc(id)}</h3><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>
+      <p class="check-hint">${v.venta_items.map(i => `${esc(i.cantidad)} × ${esc(i.producto)}`).join(', ')}. La anotó ${esc(v.quien_nombre)} al escanear.</p>
+      ${campo('cliente', 'Cliente', 'maxlength="80"')}${campo('contacto', 'WhatsApp o teléfono (si querés)', 'maxlength="80" type="tel"')}${campo('referencia', 'Número o referencia (si querés)', 'maxlength="60"')}
+      <p class="st-error" id="ve-error" role="alert"></p><button type="button" class="btn-primary has-changes" data-h="confirmar">Confirmar venta</button>`;
+    if (!$('ve-hoja').open) $('ve-hoja').showModal();
+    $('ve-hoja').querySelector('.btn-primary').focus();
+  }
+  async function resolver(b, id, bien) {
+    b.disabled = true;
+    const { error } = await sb.rpc('venta_confirmar', { numero: id, bien, ...(bien ? { cliente: f.cliente, contacto: f.contacto, referencia: f.referencia } : {}) });
+    b.disabled = false;
+    if (error) { if (bien) $('ve-error').textContent = fallo(error); else toast(fallo(error), true); return; }
+    if (bien) $('ve-hoja').close();
+    toast(bien ? `Venta N.º ${id} confirmada` : 'Queda en rojo en el resumen de hoy');
+    await contar(); if (!sinConfirmar && estado === 'confirmar') estado = 'pendiente';
+    cargar();
+  }
   function pintarForm() {
-    const campo = (k, t, mas = '') => `<label class="field"><span>${t}</span><input id="ve-${k}" data-c="${k}" value="${esc(f[k])}" autocomplete="off" ${mas}></label>`;
     $('ve-hoja').innerHTML = `<div class="ve-tit"><h3 id="ve-hoja-t">${f.corrige ? `Corregir la venta N.º ${esc(f.corrige)}` : 'Anotar venta'}</h3><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>
       ${f.canal === 'directo' ? '' : `<p>${canal(f.canal)}</p>`}
       ${campo('cliente', 'Cliente', 'maxlength="80" placeholder="Nombre o empresa"')}
@@ -170,6 +206,9 @@ const Ventas = (() => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.unir) return abrirUnir(b.dataset.unir, b.dataset.variante);
       if (b.dataset.corregir) return corregir(Number(b.dataset.corregir));
+      if (b.dataset.limpiar) return Limpiar.abrir({ que: 'ventas', filas: [lista.find(x => x.id === Number(b.dataset.limpiar))], nota: 'Se borra con sus movimientos: si ya había salido mercadería, el stock vuelve a como estaba.', listo: () => { contar(); cargar(); } });
+      if (b.dataset.confirmar) return abrirConfirmar(Number(b.dataset.confirmar));
+      if (b.dataset.rechazar) { if (confirm('¿Esta venta no existe? La mercadería ya salió: queda en rojo en el resumen de hoy, con quién la anotó.')) resolver(b, Number(b.dataset.rechazar), false); return; }
       const cancelar = b.dataset.a === 'cancelada';
       if (!confirm(cancelar ? '¿Cancelar esta venta? Queda anotada como cancelada.' : '¿Darla por terminada? Lo que falta no va a salir.')) return;
       b.disabled = true;
@@ -208,12 +247,13 @@ const Ventas = (() => {
         return;
       }
       if (x.h === 'guardar') guardar(b);
+      if (x.h === 'confirmar') { if (f.cliente.trim().length < 2) { $('ve-error').textContent = 'Falta el nombre del cliente.'; $('ve-cliente').focus(); } else resolver(b, f.confirma, true); }
       if (x.p) { sumar(Number(x.p)); $('ve-buscar').value = ''; $('ve-buscar').placeholder = 'Agregar otro producto'; buscar(); pintarItems(); const i = [...$('ve-items').querySelectorAll('input')].pop(); i.focus(); i.select(); }
       if (x.mas) { f.items[x.mas].cantidad++; pintarItems(); }
       if (x.menos) { if (--f.items[x.menos].cantidad < 1) f.items.splice(x.menos, 1); pintarItems(); }
     });
   });
-  /** Primero lo que ya está; las de Mercado Libre aparecen solas cuando llegan. */
-  async function abrir() { cargar(); const r = await traer(); if (r?.nuevas && $('tab-ventas').classList.contains('active')) cargar(); }
-  return { abrir, traer, volver, conectado: () => !!ml?.conectada, anotar, canal, cerrarHoja: () => $('ve-hoja').close() };
+  /** Primero lo que hay que confirmar o lo que ya está; las de Mercado Libre aparecen solas cuando llegan. */
+  async function abrir() { await contar(); estado = sinConfirmar ? 'confirmar' : estado === 'confirmar' ? 'pendiente' : estado; cargar(); const r = await traer(); if (r?.nuevas && $('tab-ventas').classList.contains('active')) cargar(); }
+  return { abrir, contar, traer, volver, conectado: () => !!ml?.conectada, anotar, canal, cerrarHoja: () => $('ve-hoja').close() };
 })();

@@ -553,7 +553,7 @@ class Navegador(unittest.TestCase):
                 return r.abort()
             st, cuerpo = self.contesta.get(nombre, (200, None))
             r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
-        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa)"), rpc)
+        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa|limpiar)"), rpc)
         self.entrar(p)
         expect(p.locator("#admin-view")).to_be_visible()
         p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
@@ -629,6 +629,77 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#st-hoja-t")).to_have_text("Restaste 50 cajas")
         a, b = [c for n, c in self.llamadas if n == "stock_mover"]
         self.assertEqual((a, a["venta"], a["motivo"]), (b, 31, "venta"))
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_escanear_una_venta_que_no_esta(self):
+        """Quien no tiene Ventas la anota ahí mismo y la mercadería sale: queda sin confirmar."""
+        p = self.deposito(["escaneo"], self.HAY)
+        p.click(".st-item[data-p='7']")
+        p.click("#st-hoja [data-k='5']")
+        self.contesta["ventas_para"] = (200, [{"id": 31, "created_at": "2026-01-01T10:00:00Z", "canal": "directo", "cliente": "Carnicería López", "referencia": "", "falta": 5}])
+        self.contesta["stock_vender"] = (200, {"numero": 7, "hora": "2026-01-01T10:00:00Z", "cantidad": -5, "antes": 240, "despues": 235, "unidad": "caja", "venta": 32, "confirmar": True})
+        p.click("#st-dale")
+        p.click("[data-h=falta]")
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_have_text("Poné a quién se le vendió.")
+        p.fill("#st-cliente", " carniceria lopez")
+        p.keyboard.press("Enter")
+        expect(p.locator("#st-error")).to_contain_text("ya está en la lista, con la venta N.º 31")
+        p.click("[data-h=lista]")
+        p.click("[data-h=falta]")
+        self.assertEqual([n for n, _ in self.llamadas if n.startswith("stock_")], [], "todavía no salió nada")
+        p.fill("#st-cliente", MALO)
+        p.fill("#st-ref", " 0012 ")
+        self.cortes = 1
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_contain_text("no se anota dos veces")
+        p.click("[data-h=lista]")
+        p.click("#st-dale")
+        expect(p.locator("#st-hoja-t")).to_have_text("Restaste 5 cajas")
+        expect(p.locator(".st-listo .st-aviso")).to_contain_text("Falta que la confirmen en Ventas")
+        a, b = [c for n, c in self.llamadas if n == "stock_vender"]
+        self.assertEqual((a, a["producto"], a["cantidad"], a["cliente"], a["referencia"]), (b, 7, 5, MALO, "0012"))
+        self.assertEqual([n for n, _ in self.llamadas if n == "stock_mover"], [])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_anotar_y_confirmar(self):
+        """Lo que anotaron al escanear se cuenta en el menú, y alguien de Ventas dice si existe."""
+        venta = lambda i, **k: {**self.VENTA, "id": i, "canal": "directo", "cliente": "Luis", "contacto": "", "referencia": "", "estado": "despachada", "confirmacion": "pendiente", "confirmo": "", "confirmada_at": None, "quien": "otra", **k}
+        base = {"ventas": [venta(33), venta(32, cliente=MALO), venta(34, quien=self.NICO["id"])]}
+        p = self.deposito(["ventas"], base=base, pestana="ventas")
+        cuantas = [2]
+        p.route(re.compile(r"/rest/v1/ventas[?]select=id&"), lambda r: r.fulfill(status=200, headers={**self.CORS, "access-control-expose-headers": "content-range", "content-range": "0-0/%d" % cuantas[0]}))
+        p.evaluate("Ventas.abrir()")
+        expect(p.locator(".admin-tabs [data-ventas]")).to_have_text("2")
+        expect(p.locator("#ve-estados .on")).to_have_text("Por confirmar (2)")
+        q = [q for t, q in self.pedidos if t == "ventas"][-1]
+        self.assertEqual((q["confirmacion"], q["estado"]), (["eq.pendiente"], ["neq.cancelada"]))
+        expect(p.locator(".ve-item .tag").first).to_have_text("Sin confirmar")
+        self.assertEqual(p.locator("[data-confirmar='34']").count(), 0, "la suya la confirma otra persona")
+        p.click("[data-confirmar='32']")
+        self.assertEqual(p.input_value("#ve-cliente"), MALO)
+        p.fill("#ve-cliente", "")
+        p.click("[data-h=confirmar]")
+        expect(p.locator("#ve-error")).to_have_text("Falta el nombre del cliente.")
+        p.fill("#ve-cliente", "Luis Pérez")
+        p.fill("#ve-contacto", "11 5555 0142")
+        self.cortes = 1
+        p.click("[data-h=confirmar]")
+        expect(p.locator("#ve-error")).to_contain_text("No hay internet")
+        cuantas[0] = 1
+        p.click("[data-h=confirmar]")
+        expect(p.locator("#toast")).to_have_text("Venta N.º 32 confirmada")
+        self.assertEqual(self.llamadas[-1], ("venta_confirmar", {"numero": 32, "bien": True, "cliente": "Luis Pérez", "contacto": "11 5555 0142", "referencia": ""}))
+        expect(p.locator(".admin-tabs [data-ventas]")).to_have_text("1")
+        cuantas[0] = 0
+        p.on("dialog", lambda d: d.accept())
+        p.click("[data-rechazar='33']")
+        expect(p.locator("#toast")).to_contain_text("en rojo en el resumen")
+        self.assertEqual(self.llamadas[-1], ("venta_confirmar", {"numero": 33, "bien": False}))
+        expect(p.locator(".admin-tabs [data-ventas]")).to_be_hidden()
+        expect(p.locator("#ve-estados .on")).to_have_text("Por despachar")
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
@@ -883,12 +954,14 @@ class Navegador(unittest.TestCase):
         p.click("[data-v=movimientos]")
         expect(p.locator("[data-borrar]")).to_have_count(1)
         expect(p.locator("[data-reponer='4']")).to_have_text("Restablecer")
-        p.on("dialog", lambda d: d.accept())
         self.cortes = 1
         p.click("[data-borrar='3']")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar el movimiento N.º 3?")
+        p.click("[data-l=guardar]")
         expect(p.locator("#toast")).to_contain_text("no se anota dos veces")
         self.contesta["stock_borrar"] = (200, {"numero": 9, "cantidad": 5, "antes": 95, "despues": 100, "unidad": "caja"})
         p.click("[data-borrar='3']")
+        p.click("[data-l=guardar]")
         expect(p.locator("#toast")).to_have_text("Borrado. Ahora quedan 100 cajas")
         (_, a), (_, b) = self.llamadas
         self.assertEqual((a, a["movimiento"], a["reponer"]), (b, 3, False))
@@ -898,6 +971,71 @@ class Navegador(unittest.TestCase):
         p.click("[data-reponer='3']")
         expect(p.locator("#toast")).to_contain_text("Restablecido")
         self.assertTrue(self.llamadas[-1][1]["reponer"])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_borrar_para_siempre(self):
+        """Quien administra saca las pruebas: de a una, o todas las que muestra la búsqueda escribiendo cuántas son."""
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        self.movs["vivos"] = [self.mov(i, created_at="2026-01-01T10:00:0%dZ" % i) for i in (5, 4, 3)]
+        borradas = []
+        p.route("**/storage/v1/object/roturas", lambda r: (borradas.append(r.request.post_data_json), r.fulfill(status=200, headers=self.CORS, content_type="application/json", body="[]"))[1])
+        p.evaluate("localStorage.setItem('st_revisado', '{\"total\":5}')")
+        p.click("[data-v=movimientos]")
+        p.click("[data-borrar='4']")
+        self.contesta["limpiar"] = (400, {"code": "P0001", "message": "La lista cambió " + MALO})
+        p.click("[data-l=borrar]")
+        expect(p.locator("#li-error")).to_contain_text("La lista cambió")
+        self.contesta["limpiar"] = (200, {"borrados": 1, "fotos": ["a.jpg"]})
+        p.click("[data-l=borrar]")
+        expect(p.locator("#toast")).to_have_text("Borrado para siempre")
+        self.assertEqual(self.llamadas[-1], ("limpiar", {"que": "movimientos", "ids": [4], "visto": "2026-01-01T10:00:04Z"}))
+        self.assertEqual((borradas, p.evaluate("localStorage.getItem('st_revisado')")), ([{"prefixes": ["a.jpg"]}], None))
+        # todas
+        expect(p.locator("#mo-limpiar")).to_have_text("Borrar todos")
+        p.fill("#mo-texto", "clips")
+        expect(p.locator("#mo-limpiar")).to_have_text("Borrar estos")
+        p.click("#mo-limpiar")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar 3 movimientos?")
+        self.assertEqual(p.locator("[data-l=guardar]").count(), 0)
+        p.fill("#li-n", "2")
+        self.assertTrue(p.is_disabled("[data-l=borrar]"))
+        p.fill("#li-n", "3")
+        self.contesta["limpiar"] = (200, {"borrados": 3, "fotos": []})
+        p.keyboard.press("Enter")
+        expect(p.locator("#toast")).to_have_text("Se borraron 3")
+        self.assertEqual(self.llamadas[-1][1], {"que": "movimientos", "ids": [5, 4, 3], "visto": "2026-01-01T10:00:05Z"})
+        # en Borrados, solo lo que sigue borrado
+        self.movs["borrados"] = [self.mov(9, "borro", corrige=3, de=self.mov(3)), self.mov(8, "repuso", corrige=5, de=self.mov(5))]
+        p.click("#st-borrados")
+        expect(p.locator("#st-movs [data-borrar]")).to_have_count(1)
+        p.click("#mo-limpiar")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar el movimiento N.º 9?")
+        p.click("[data-l=cerrar]")
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_borrar_ventas_pedidos_e_historial(self):
+        cuando = "2026-01-01T10:00:00Z"
+        pedido = {"id": 12, "created_at": cuando, "items": [], "nombre": MALO, "contacto": "11 5555 0142", "direccion": "", "estado": "nuevo", "atendio": "", "atendido_at": None}
+        renglon = lambda i: {"id": i, "created_at": cuando, "quien": None, "quien_nombre": MALO, "accion": "creó", "cosa": "ventas", "cosa_id": "31", "nombre": MALO, "detalle": ""}
+        base = {"ventas": [{**self.VENTA, "canal": "directo"}, {**self.VENTA, "id": 30, "ml_id": "2000"}], "pedidos": [pedido], "panel_historial": [renglon(8), renglon(7)], "panel_usuarios": []}
+        p = self.deposito("todo", self.HAY, base, ancho=1280, pestana="ventas", contesta={"limpiar": (200, {"borrados": 1, "fotos": []})})
+        ir = lambda k: p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", k)
+        expect(p.locator("#ve-lista .ve-item")).to_have_count(2)
+        self.assertEqual(p.locator("#ve-lista [data-limpiar]").count(), 1, "las de Mercado Libre volverían a entrar")
+        for pestana, boton, que, id_ in (("ventas", "#ve-lista [data-limpiar='31']", "ventas", 31), ("pedidos", "#pe-lista [data-limpiar='12']", "pedidos", 12), ("usuarios", "#us-historial [data-limpiar='7']", "historial", 7)):
+            ir(pestana)
+            p.click(boton)
+            p.click("[data-l=borrar]")
+            expect(p.locator("#li-hoja")).to_be_hidden()
+            self.assertEqual(self.llamadas[-1], ("limpiar", {"que": que, "ids": [id_], "visto": cuando}))
+        p.click("#us-limpiar")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar 2 renglones del historial?")
+        p.fill("#li-n", "2")
+        p.click("[data-l=borrar]")
+        expect(p.locator("#toast")).to_have_text("Se borraron 2")
+        self.assertEqual(self.llamadas[-1][1]["ids"], [8, 7])
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
@@ -911,7 +1049,7 @@ class Navegador(unittest.TestCase):
         p.click("#mo-filtros")
         self.assertEqual(p.locator("#mo-panel legend").all_inner_texts(), ["Qué hizo", "Por qué", "Entre qué fechas", "Cantidad", "Ver primero"], "sin quién, sin revisar y sin conteos")
         self.assertEqual(p.locator("#mo-panel [data-v=conteo]").count(), 0)
-        self.assertFalse(p.is_visible("#mo-exportar"))
+        self.assertFalse(p.is_visible("#mo-exportar") or p.is_visible("#mo-limpiar"))
 
     @staticmethod
     def mov(i, tipo="salio", **k):
@@ -1063,6 +1201,10 @@ class Navegador(unittest.TestCase):
         p.fill("#et-buscar", "picadora")
         p.click("#et-res button")
         self.assertFalse(p.is_checked("#et-color"), "de fábrica, para la impresora de etiquetas: blanco y negro")
+        p.check("#et-color")
+        p.click("#et-otro")
+        p.click("#et-res button")
+        self.assertFalse(p.is_checked("#et-color"), "arranca siempre apagado, aunque recién se haya usado")
         p.select_option("#et-tam", "60x40")
         p.fill("#et-copias", "3")
         expect(p.locator("#et-imprimir")).to_have_text("Imprimir 3 stickers")
@@ -1078,15 +1220,34 @@ class Navegador(unittest.TestCase):
         self.assertEqual(p.get_attribute("#et-cliente", "href"), "/q/clips")
         self.sin_fallas()
 
+    def test_los_stickers_de_clips(self):
+        """En todas las medidas preguntan si es la última caja y dicen qué hacer, y ninguna letra se pisa con otra ni se sale."""
+        p = self.deposito("todo", base={"products": self.CLIPS["products"]}, ancho=1280, pestana="etiquetas")
+        r = p.evaluate("""async () => {
+            const mal = [], letra = [];
+            for (const e of [...state.products.map(p => ({ p })), { familia: 'clips' }]) for (const m of ['50x25', '50x30', '57x32', '60x40', '60x60', '80x50', '80x80', '100x50', '100x100', '100x150']) {
+                const [w, h] = m.split('x').map(Number), clip = e.familia || Usos.tipo(e.p) === 'clips', ins = clip || Usos.esInsumo(e.p), d = document.createElement('div');
+                d.innerHTML = (await Etiquetas._probar(e, ins ? 'insumos' : 'uso', 'negro', w, h)).svg; document.body.append(d);
+                const l = [...d.querySelectorAll('text')].map(t => { const f = +t.getAttribute('font-size'), x = +t.getAttribute('x'), y = +t.getAttribute('y'), a = t.getComputedTextLength(), k = { start: 0, middle: .5, end: 1 }[t.getAttribute('text-anchor')]; letra.push(f); return { r: t.textContent, x0: x - a * k, x1: x + a * (1 - k), y0: y - f * .727, y1: y + f * .1 }; });
+                const todo = l.map(x => x.r).join(' '), que = `${e.familia || e.p.id} ${m}: `;
+                if (clip && !(todo.includes('¿Es tu última caja de clips?') && todo.includes('Escaneá y pedí más'))) mal.push(que + todo);
+                l.forEach((a, i) => { if (a.x0 < 0 || a.x1 > w || a.y0 < 0 || a.y1 > h) mal.push(que + 'se sale ' + a.r); l.slice(i + 1).forEach(b => { if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) mal.push(que + a.r + ' pisa ' + b.r); }); });
+                d.remove();
+            }
+            return { mal, chica: Math.min(...letra) }; }""")
+        self.assertEqual(r["mal"], [])
+        self.assertGreaterEqual(r["chica"], 1.45, "más chico, la impresora de etiquetas no lo escribe")
+        self.sin_fallas()
+
     def test_los_stickers_se_leen(self):
         """La imagen que se descarga, leída con jsQR (el mismo lector que usa el panel en iPhone), también de lejos y algo fuera de foco."""
         p = self.deposito("todo", ancho=1280, pestana="etiquetas")
         p.add_script_tag(url="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js")
         leer = """async ([id, familia, medida, tipo, estilo]) => {
-            localStorage.setItem('et_estilo', estilo); localStorage.setItem('et_tamano', medida); localStorage.setItem('et_tamano_color', medida);
+            localStorage.setItem('et_tamano', medida); localStorage.setItem('et_tamano_color', medida);
             Etiquetas.abrir(); document.getElementById('et-otro').click();
             if (familia) document.querySelector('[data-c=familia]').click(), document.querySelector(`[data-f=${familia}]`).click(); else await Etiquetas.abrir(id);
-            await new Promise(r => setTimeout(r, 400)); document.querySelector(`#et-tipos [data-t=${tipo}]`)?.click();
+            await new Promise(r => setTimeout(r, 400)); if (estilo === 'color') document.getElementById('et-color').click(); document.querySelector(`#et-tipos [data-t=${tipo}]`)?.click();
             const im = await Etiquetas.imagen(), out = [];
             for (const [lado, foco] of [[1000, 0], [330, 0], [700, 1.5]]) { const c = document.createElement('canvas'), x = c.getContext('2d'), k = lado / Math.max(im.width, im.height); c.width = c.height = 1060; x.fillStyle = '#999'; x.fillRect(0, 0, 1060, 1060); if (foco) x.filter = `blur(${foco}px)`;
               x.drawImage(im, 530 - im.width * k / 2, 530 - im.height * k / 2, im.width * k, im.height * k); out.push(jsQR(x.getImageData(0, 0, 1060, 1060).data, 1060, 1060)?.data || ''); }

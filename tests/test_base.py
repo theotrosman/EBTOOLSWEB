@@ -377,6 +377,65 @@ class Stock(unittest.TestCase):
         self.assertEqual(self.venta(self.vender(1, items=[{"id": self.p, "cantidad": 2}, {"id": self.p, "cantidad": 3}])), "pendiente|5|0|0")
         self.assertEqual(psql("select max(id) = count(*) from ventas"), "t", "los números de venta no se saltean")
 
+    def al_escanear(self, cuanto, quien="mueve", cliente="Luis", pedido=None):
+        """La venta no estaba en la lista: la anota quien escanea."""
+        return json.loads(como(quien, "select stock_vender(%d, %d, '%s', '', '', '%s')" % (self.p, cuanto, cliente, pedido or self.pedido())))
+
+    def confirmar(self, n, bien="true", quien="vende", mas=""):
+        return como(quien, "select venta_confirmar(%s, %s%s)" % (n, bien, mas))
+
+    def confirmacion(self, n):
+        return psql("select confirmacion, confirmo, cliente, contacto from ventas where id = %s" % n)
+
+    def test_vender_al_escanear(self):
+        self.contar(100)
+        for q in ("cuenta", "vende", "catalogo", "baja", "nadie", None):
+            with self.assertRaises(Error, msg=q):
+                self.al_escanear(1, q)
+        antes = psql("select count(*) from ventas")
+        for k in ({"cliente": " "}, {"cuanto": 0}, {"cuanto": 101}):
+            with self.assertRaises(Error, msg=k):
+                self.al_escanear(**{"cuanto": 1, **k})
+        self.assertEqual((psql("select count(*) from ventas"), self.hay()), (antes, "100"), "si no sale, tampoco queda la venta")
+        c = self.pedido()
+        a, b = self.al_escanear(5, pedido=c), self.al_escanear(5, pedido=c)
+        self.assertEqual((a["numero"], a["venta"], a["confirmar"], self.hay()), (b["numero"], b["venta"], True, "95"), "el mismo pedido se anota una sola vez")
+        n = a["venta"]
+        self.assertEqual((self.venta(n), self.confirmacion(n)), ("despachada|5|5|0", "pendiente||Luis|"))
+        with self.assertRaisesRegex(Error, "ya se usó"):
+            self.al_escanear(5, "jefa", pedido=c)
+        self.assertFalse(self.al_escanear(1, "jefa")["confirmar"], "quien puede anotar ventas no necesita que se la confirmen")
+        self.assertTrue(self.revisar()["ok"])
+        # se equivocó: no queda nada para confirmar
+        como("mueve", "select stock_deshacer(%d, '%s')" % (a["numero"], self.pedido()))
+        self.assertEqual(self.venta(n).split("|")[0], "cancelada")
+
+    def test_confirmar_ventas(self):
+        self.contar(100)
+        n = self.al_escanear(5)["venta"]
+        for q in ("mueve", "cuenta", "nadie", None):
+            with self.assertRaises(Error, msg=q):
+                self.confirmar(n, quien=q)
+        psql("update panel_usuarios set permisos = '{escaneo,ventas}' where id = '%s'" % ID["mueve"])
+        try:
+            with self.assertRaisesRegex(Error, "otra persona"):
+                self.confirmar(n, quien="mueve")
+        finally:
+            psql("update panel_usuarios set permisos = '{escaneo}' where id = '%s'" % ID["mueve"])
+        with self.assertRaisesRegex(Error, "nombre del cliente"):
+            self.confirmar(n, mas=", ' '")
+        for _ in range(2):
+            self.confirmar(n, mas=", 'Luis Pérez', '11 5555', '0012'")
+        self.assertEqual((self.confirmacion(n), self.venta(n)), ("confirmada|Vende Pérez|Luis Pérez|11 5555", "despachada|5|5|0"))
+        self.assertEqual(psql("select detalle from panel_historial where cosa = 'ventas' and cosa_id = '%s' and detalle like 'estado:conf%%'" % n), "estado:confirmada,cliente")
+        with self.assertRaisesRegex(Error, "no hace falta"):
+            self.confirmar(self.vender(1))
+        m = self.al_escanear(2)["venta"]
+        self.confirmar(m, "false")
+        self.assertEqual((self.confirmacion(m), self.hay()), ("rechazada|Vende Pérez|Luis|", "93"), "lo que salió, salió")
+        self.confirmar(m)  # apareció
+        self.assertEqual(self.confirmacion(m), "confirmada|Vende Pérez|Luis|")
+
     def test_dos_despachan_la_misma_venta(self):
         self.contar(100)
         n, bien = self.vender(10), []
@@ -655,6 +714,33 @@ class Control(Stock):
             como("mueve", "select stock_deshacer(%d, '%s')" % (self.mover(1)["numero"], self.pedido()))
         self.assertTrue(self.raro("deshizo"))
 
+    def test_ventas_sin_confirmar(self):
+        """Mientras no termina el día es para tener en cuenta; después, está en rojo hasta que alguien la mira."""
+        self.contar(100)
+        n, m = (self.al_escanear(5, cliente=c)["venta"] for c in ("Luis", "Ana"))
+        la = lambda tipo, v: [x for x in self.raro(tipo) if x["venta"] == v]
+        [x] = la("confirmar", n)
+        self.assertEqual((x["nivel"], x["que"]), ("ojo", "Nadie confirmó la venta N.º %d, de Luis" % n))
+        self.assertIn("La anotó Mueve Pérez al escanear: 5 × Clips", x["detalle"])
+        self.confirmar(m, "false")
+        self.assertEqual(la("confirmar", m), [])
+        self.assertEqual([(x["nivel"], x["que"]) for x in la("rechazada", m)], [("rojo", "Vende Pérez no reconoce la venta N.º %d, de Ana" % m)])
+        b = json.loads(como("jefa", "select movimientos_buscar('%s', 40)" % json.dumps({"producto": self.p, "solo": ["confirmar"]})))
+        self.assertEqual({f["venta"]["id"]: f["venta"]["confirmacion"] for f in b["filas"]}, {n: "pendiente", m: "rechazada"})
+        # al otro día
+        psql("update ventas set created_at = created_at - interval '1 day' where id = %d; delete from resumenes; insert into resumenes (dia, datos) values (dia_ar(now()) - 2, '{}')" % n)
+        psql("set role service_role; select resumenes_al_dia()")
+        ayer = lambda: [x["nivel"] for x in json.loads(psql("select raro from resumenes where dia = dia_ar(now()) - 1")) if x["tipo"] == "confirmar" and x["venta"] == n]
+        self.assertEqual(ayer(), ["rojo"])
+        self.confirmar(n)
+        self.assertEqual(ayer(), [], "ya la confirmaron: no queda en rojo")
+        # la habían rechazado ayer y apareció
+        psql("update ventas set confirmada_at = confirmada_at - interval '1 day' where id = %d; update resumenes set raro = que_no_cuadra(dia) where dia = dia_ar(now()) - 1" % m)
+        rechazo = lambda: psql("select count(*) from resumenes r, jsonb_array_elements(r.raro) e where e ->> 'tipo' = 'rechazada' and e ->> 'venta' = '%d'" % m)
+        self.assertEqual(rechazo(), "1")
+        self.confirmar(m)
+        self.assertEqual(rechazo(), "0")
+
     def test_buscar_movimientos(self):
         def b(quien="jefa", cuantos=40, **f):
             return json.loads(como(quien, "select movimientos_buscar('%s', %d)" % (json.dumps({"producto": self.p, **f}).replace("'", "''"), cuantos)))
@@ -673,7 +759,7 @@ class Control(Stock):
         # por el cliente, sin tildes ni mayúsculas, y mezclado con quién y qué hizo
         for t in ("nandu", "ÑANDÚ mueve", "venta carniceria", "mercado libre", "vendió", "venta %s" % v):
             self.assertEqual(n(texto=t), [venta], t)
-        self.assertEqual(b(texto="nandu")["filas"][0]["venta"], {"id": int(v), "cliente": "Carnicería Ñandú", "canal": "mercadolibre", "referencia": ""})
+        self.assertEqual(b(texto="nandu")["filas"][0]["venta"], {"id": int(v), "cliente": "Carnicería Ñandú", "canal": "mercadolibre", "referencia": "", "confirmacion": None})
         self.assertEqual([n(texto=t) for t in ("rompió", "estante", "llegó mercadería", "N.º %d" % rota, "#%d" % rota, "nandu rotura", "no-existe")], [[rota], [rota], [entro], [rota], [rota], [], []])
         self.assertIn(entro, n(texto="31"))
         self.assertNotIn(entro, n(texto="3"), "un número es ese número, no parte de otro")
@@ -762,6 +848,167 @@ class Control(Stock):
         for f in ("que_no_cuadra(current_date)", "resumen_armar(current_date)", "resumenes_al_dia()", "es_jefe()", "sesion_vale()", "respaldo_nuevo('%s')" % ID["jefa"], "respaldo_tablas()", "respaldo_estado()"):
             with self.assertRaisesRegex(Error, "permission denied"):
                 como("jefa", "select " + f)
+
+
+class Vaciar(Stock):
+    """Borrar para siempre. Va última (por orden alfabético): deja huecos en los números, y otras pruebas miran que no haya."""
+    for _k in [k for k in dir(Stock) if k.startswith("test_")]:
+        locals()[_k] = None  # las de Stock ya corrieron
+    del _k
+
+    def limpiar(self, que, *ids, quien="jefa", visto="now()"):
+        return json.loads(como(quien, "select limpiar('%s', array[%s]::bigint[], %s)" % (que, ", ".join(map(str, ids)), visto)))
+
+    def como_quedo(self, n):
+        return psql("select antes, cantidad, despues, motivo from stock_movimientos where id = %s" % n)
+
+    def sano(self):
+        self.assertTrue(self.revisar()["ok"], self.revisar())
+        self.assertTrue(json.loads(como("jefa", "select historial_revisar()"))["ok"])
+
+    def test_solo_quien_administra(self):
+        n = self.contar(10)["numero"]
+        for q in ("mueve", "cuenta", "vende", "catalogo", "baja", "nadie", None):
+            for que in ("movimientos", "ventas", "pedidos", "historial"):
+                with self.assertRaises(Error, msg=(q, que)):
+                    self.limpiar(que, n, quien=q)
+        for f in ("limpiar_movimientos(array[%d]::bigint[])" % n, "limpiar_historial(array[1]::bigint[])", "stock_quedaba(1, 'caja', 0, 1)"):
+            with self.assertRaisesRegex(Error, "permission denied", msg=f):
+                como("jefa", "select " + f)
+        with self.assertRaisesRegex(Error, "no se puede borrar"):
+            self.limpiar("products", 1)
+        with self.assertRaisesRegex(Error, "Elegí"):
+            self.limpiar("movimientos")
+        with self.assertRaisesRegex(Error, "La lista cambió"):
+            self.limpiar("movimientos", n, visto="now() - interval '1 hour'")
+        for s in ("delete from stock_movimientos", "delete from panel_historial"):
+            with self.assertRaisesRegex(Error, "no se cambia ni se borra"):
+                psql(s)  # por afuera, ni el dueño de la base
+        self.assertEqual(self.hay(), "10")
+
+    def test_movimientos(self):
+        self.contar(100)
+        a, b = self.mover(3)["numero"], self.mover(10)["numero"]
+        self.limpiar("movimientos", a)
+        self.assertEqual((self.hay(), self.como_quedo(a), self.como_quedo(b)), ("90", "", "100|-10|90|muestra"))
+        self.sano()
+        c = self.contar(80)["numero"]
+        self.limpiar("movimientos", b)
+        self.assertEqual((self.hay(), self.como_quedo(c)), ("80", "100|-20|80|falta"))
+        # borrado y después sacado del todo: se va el movimiento y quién lo borró
+        d = self.mover(5)["numero"]
+        e = json.loads(como("jefa", "select stock_borrar(%d, false, '%s')" % (d, self.pedido())))["numero"]
+        f = self.mover(1)["numero"]
+        self.limpiar("movimientos", e)
+        self.assertEqual((self.hay(), self.como_quedo(d), self.como_quedo(e), self.como_quedo(f)), ("79", "", "", "80|-1|79|muestra"))
+        self.sano()
+        # un conteo borrado en el medio: la corrección se calcula de nuevo
+        g, k = self.mover(9)["numero"], self.contar(60)["numero"]
+        como("jefa", "select stock_borrar(%d, false, '%s')" % (k, self.pedido()))
+        self.assertEqual(self.hay(), "70")
+        self.limpiar("movimientos", g)
+        self.assertEqual((self.hay(), self.como_quedo(k)), ("79", "79|-19|60|falta"))
+        self.sano()
+        # todo: hay que contar de nuevo, y los números del final se vuelven a usar
+        ids = psql("select string_agg(id::text, ',') from stock_movimientos where product_id = %d" % self.p).split(",")
+        self.limpiar("movimientos", *ids)
+        self.assertEqual(psql("select cantidad is null and contado_at is null from stock where product_id = %d" % self.p), "t")
+        with self.assertRaisesRegex(Error, "hay que contar"):
+            self.mover(1)
+        self.contar(7)
+        self.assertEqual(self.hay(), "7")
+        self.sano()
+
+    def test_no_deja_menos_que_cero(self):
+        self.contar(0)
+        entro = json.loads(como("mueve", "select stock_mover(%d, 5, 'compra', '', '%s')" % (self.p, self.pedido())))["numero"]
+        self.mover(4)
+        with self.assertRaisesRegex(Error, "Primero contalo"):
+            self.limpiar("movimientos", entro)
+        self.assertEqual(self.hay(), "1")
+        self.sano()
+
+    def test_cambio_de_unidad(self):
+        a = self.contar(10)["numero"]
+        como("jefa", "select stock_ajustar(%d, 'caja', null)" % self.p)
+        self.contar(5)
+        self.mover(1)
+        self.limpiar("movimientos", a)
+        self.assertEqual(self.hay(), "4")
+        self.sano()
+        # si se borra lo último, el número se usa otra vez y tiene que contar igual
+        q = int(psql("insert into products (name) values ('Otro') returning id"))
+        self.p, antes = q, self.p
+        b = self.contar(9)["numero"]
+        como("jefa", "select stock_ajustar(%d, 'caja', null)" % q)
+        self.limpiar("movimientos", b)
+        self.assertEqual(self.contar(6)["numero"], b)
+        self.mover(2)
+        self.assertEqual((self.hay(), psql("select stock_da(%d, 'caja', desde, null, null) from stock where product_id = %d" % (q, q))), ("4", "4"))
+        self.sano()
+        self.p = antes
+
+    def test_ventas(self):
+        self.contar(100)
+        n = self.vender(10)
+        sale = self.mover(10, "venta", venta=n)["numero"]
+        como("mueve", "select stock_mover(%d, 2, 'devolucion', '', '%s', %s)" % (self.p, self.pedido(), n))
+        with self.assertRaisesRegex(Error, "ya volvieron"):
+            self.limpiar("movimientos", sale)
+        vuelve = psql("select id from stock_movimientos where venta_id = %s and tipo = 'entro'" % n)
+        self.limpiar("movimientos", sale, vuelve)
+        self.assertEqual((self.hay(), self.venta(n)), ("100", "pendiente|10|0|0"))
+        self.mover(4, "venta", venta=n)
+        self.limpiar("ventas", n)
+        self.assertEqual((self.hay(), self.venta(n), psql("select count(*) from panel_historial where cosa = 'ventas' and cosa_id = '%s'" % n)), ("100", "", "0"))
+        # la que se anotó al escanear se va con su movimiento
+        x = json.loads(como("mueve", "select stock_vender(%d, 5, 'Prueba', '', '', '%s')" % (self.p, self.pedido())))
+        self.limpiar("movimientos", x["numero"])
+        self.assertEqual((self.hay(), self.venta(x["venta"])), ("100", ""))
+        psql("insert into ventas (canal, cliente, clave, ml_id) values ('mercadolibre', 'x', gen_random_uuid(), 'ml-%d')" % self.p)
+        with self.assertRaisesRegex(Error, "Mercado Libre"):
+            self.limpiar("ventas", psql("select id from ventas where ml_id = 'ml-%d'" % self.p))
+        self.sano()
+
+    def test_fotos_sorpresa_y_resumen(self):
+        self.contar(100)
+        c = self.pedido()
+        rota = self.mover(1, "rotura", foto="v-%d" % self.p, pedido=c)["numero"]
+        foto = "select count(*) from storage.objects where name = '%s.jpg'" % c
+        saca = "delete from storage.objects where bucket_id = 'roturas' and name = '%s.jpg'" % c
+        como("jefa", saca)
+        self.assertEqual(psql(foto), "1", "mientras esté el movimiento, la foto no se toca")
+        psql("insert into resumenes (dia, datos) values (dia_ar(now()), '{}'), ('2020-01-01', '{}') on conflict (dia) do update set datos = '{}'")
+        self.assertEqual(self.limpiar("movimientos", rota)["fotos"], [c + ".jpg"])
+        como("mueve", saca)
+        self.assertEqual(psql(foto), "1")
+        como("jefa", saca)
+        self.assertEqual(psql(foto), "0")
+        self.assertEqual(psql("select datos ? 'salio' from resumenes where dia = dia_ar(now())"), "t", "el resumen de ese día se armó de nuevo")
+        self.assertEqual(psql("select count(*) from resumenes where dia = '2020-01-01'"), "0")
+        psql("delete from resumenes where dia = dia_ar(now())")
+        como("jefa", "select sorpresa_cancelar()")
+        como("jefa", "select sorpresa_mandar(array[%d]::bigint[], '%s')" % (self.p, ID["cuenta"]))
+        n = self.contar(99)["numero"]
+        cuantos = lambda: psql("select count(*) from conteo_items where product_id = %d" % self.p)
+        self.assertEqual(cuantos(), "1")
+        self.limpiar("movimientos", n)
+        self.assertEqual((cuantos(), self.hay()), ("0", "100"))
+        self.sano()
+
+    def test_zz_todo(self):
+        """Lo último: dejar el registro en cero."""
+        self.contar(5)
+        psql("insert into pedidos (items, nombre, contacto, pedido) values ('[]', 'Prueba', '1', gen_random_uuid())")
+        ids = lambda t: psql("select string_agg(id::text, ',') from %s" % t).split(",")
+        self.limpiar("pedidos", *ids("pedidos"))
+        self.limpiar("movimientos", *ids("stock_movimientos"))
+        self.limpiar("historial", *ids("panel_historial"))
+        self.assertEqual(psql("select (select count(*) from pedidos), (select count(*) from stock_movimientos), (select count(*) from panel_historial), (select count(*) from stock where cantidad is not null), (select count(*) from resumenes)"), "0|0|0|0|0")
+        self.assertEqual(self.contar(5)["numero"], 1)
+        como("jefa", "update products set descr = 'z' where id = %d" % self.p)
+        self.assertEqual(psql("select min(id) || '-' || max(id) from panel_historial"), "1-1")
+        self.sano()
 
 
 class Externos(unittest.TestCase):

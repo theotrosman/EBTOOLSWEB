@@ -345,7 +345,7 @@ class MercadoLibre(unittest.TestCase):
         q = dict(__import__("urllib.parse").parse.parse_qsl(r["url"].split("?")[1]))
         return q
 
-    def orden(self, id_, envio=None, dias=0, **k):
+    def orden(self, id_, envio=None, dias=-.01, **k):
         cuando = (datetime.now(timezone.utc) - timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%S.000-00:00")
         return {"id": id_, "status": "paid", "date_created": cuando, "tags": ["paid", "not_delivered"], "pack_id": None, "buyer": {"id": 9, "nickname": "LUIS"}, "shipping": {"id": envio},
                 "order_items": [{"item": {"id": "MLA1", "title": "Clips C506", "variation_id": 77, "variation_attributes": [{"value_name": "Rojo"}], "seller_sku": "C"}, "quantity": 2}], **k}
@@ -358,12 +358,12 @@ class MercadoLibre(unittest.TestCase):
         self.assertEqual((st, r["conectada"], r["cuenta"]), (200, True, "EBTOOLS_OFICIAL"))
         self.assertEqual(self.reto, q["code_challenge"])
         self.envios = {1: {"status": "ready_to_ship", "logistic": {"type": "drop_off"}}, 2: {"status": "ready_to_ship", "logistic": {"type": "fulfillment"}}, 3: {"status": "shipped", "logistic": {"type": "xd_drop_off"}}, 4: {"status": "delivered", "logistic_type": "cross_docking"}}
-        self.ordenes = [self.orden(1001, 1), self.orden(1002, 2), self.orden(1003, 3, dias=3), self.orden(1004, 1, dias=3), self.orden(1005, 1, status="cancelled"), self.orden(1006, 1, tags=["paid", "fraud_risk_detected"]), self.orden(1007, None, pack_id=88)]
+        self.ordenes = [self.orden(1001, 1), self.orden(1002, 2), self.orden(1003, 3, dias=3), self.orden(1004, 1, dias=3), self.orden(1005, 1, status="cancelled"), self.orden(1006, 1, tags=["paid", "fraud_risk_detected"]), self.orden(1007, None, pack_id=88), self.orden(1008, None, dias=.01)]
         with mock.patch.object(store, "select", side_effect=lambda t, *a, _s=store.select, **k: [{"id": 57, "name": "Clips C506 para Clipeadora de Embutidos x 4400 u"}] if t == "products" else _s(t, *a, **k)):
             st, r = self.pedir("ml_traer")
-        self.assertEqual((st, r["nuevas"], r["full"], r["error"]), (200, 3, 1, None))
-        self.assertEqual([x["orden"] for x in self.llegaron], ["1001", "1004", "1007"], "ni las de Full, ni canceladas, ni con fraude, ni las que ya habían salido antes de conectar")
-        self.assertEqual((self.llegaron[0]["items"], self.llegaron[2]["pack"]), ([{"item": "MLA1", "variante": "77", "titulo": "Clips C506 (Rojo)", "cantidad": 2, "sku": "C"}], "88"))
+        self.assertEqual((st, r["nuevas"], r["full"], r["error"]), (200, 2, 1, None))
+        self.assertEqual([x["orden"] for x in self.llegaron], ["1001", "1007"], "ni las de Full, ni canceladas, ni con fraude, ni ninguna de antes de conectar, aunque falte mandarla")
+        self.assertEqual((self.llegaron[0]["items"], self.llegaron[1]["pack"]), ([{"item": "MLA1", "variante": "77", "titulo": "Clips C506 (Rojo)", "cantidad": 2, "sku": "C"}], "88"))
         self.assertEqual(self.unidas, [{"item": "MLA1", "variante": "77", "producto": 57}], "la que no deja dudas se une sola")
         self.assertEqual(store.one("ml_publicaciones", [("item", "eq", "MLA1")])["foto"], "https://x/y.jpg")
         n = len(self.pedidos)
@@ -373,7 +373,7 @@ class MercadoLibre(unittest.TestCase):
         store.update("ml_cuenta", [("id", "eq", 1)], {"sincronizado": store.ago_iso(minutes=5)})
         self.ordenes[0]["status"] = "cancelled"
         self.pedir("ml_traer")
-        self.assertEqual(self.llegaron[3:], [{"orden": "1001", "pack": "", "cancelada": True}])
+        self.assertEqual(self.llegaron[2:], [{"orden": "1001", "pack": "", "cancelada": True}])
 
     def test_el_permiso_se_renueva_una_sola_vez(self):
         self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])

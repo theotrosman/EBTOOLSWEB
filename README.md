@@ -67,20 +67,22 @@ Panel de administración con login, pensado para que cualquier persona del equip
 - Sumar, restar y contar, escaneando el QR con la cámara o buscando el producto. Se cuenta a ciegas: el sistema avisa si no coincide, sin decir cuánto esperaba
 - Movimientos numerados, con cuánto había antes y después. El buscador entiende cliente, producto, persona, nota, número y fecha ("clips luis ayer"), se combina con filtros y se baja en una planilla. Baches: los conteos que no dieron y quién movió ese producto desde el anterior
 - Quien administra puede borrar un movimiento y restablecerlo: el stock se calcula de nuevo y el borrado queda en Borrados, con quién lo borró y cuándo
+- También puede borrar para siempre pruebas y registros (`limpiar`): movimientos, ventas, pedidos y renglones del historial, de a uno o todos los que muestra la búsqueda. No queda copia, solo el hueco en la numeración
 
 **Ventas**
 - Se anota qué se vendió y a quién. No resta stock: queda por despachar hasta que se escanea la salida y se elige la venta
-- Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran. Mientras la cuenta no está conectada no se anotan: al escanear la salida se toca Es de Mercado Libre y se pone el número de la etiqueta del envío
+- Si al escanear la venta no está en la lista, quien no tiene Ventas la anota ahí mismo (`stock_vender`) y la mercadería sale igual. Queda sin confirmar hasta que alguien de Ventas la confirma o dice que no existe (`venta_confirmar`); la que no se confirma en el día sale en rojo en el resumen
+- Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas, y entran solo las ventas hechas desde ese momento. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran. Mientras la cuenta no está conectada no se anotan: al escanear la salida se toca Es de Mercado Libre y se pone el número de la etiqueta del envío
 
 **Etiquetas y QR**
-- Stickers en blanco y negro para impresoras térmicas, con un dibujo por tipo de producto y el QR adentro (`js/escenas.js`, `assets/stickers`), o con fondo de color para imprenta. Uno por producto o uno para toda una familia (todos los clips)
+- Stickers en blanco y negro para impresoras térmicas, con un dibujo por tipo de producto y el QR adentro (`js/escenas.js`, `assets/stickers`), o con fondo de color para imprenta (arranca siempre apagado). Los de clips preguntan siempre "¿Es tu última caja de clips?". Uno por producto o uno para toda una familia (todos los clips)
 - El cliente escanea y ve la guía de su máquina (`q.html`; las propias de cada una en `js/guias.js`, las generales en `js/usos.js`), con pedacitos de su video (`assets/guias`), o pide insumos: el pedido queda en **Pedidos** y se abre WhatsApp con el mensaje escrito
 - Los insumos en 3D que se apilan al pedir están en `js/pila.js`
 
 **Usuarios**
 - Una cuenta por persona, con usuario y PIN de 6 números, y permisos por sección. La sesión queda abierta en el dispositivo
 - Cinco PIN mal seguidos frenan la entrada 15 minutos; desactivar a alguien vale en el momento
-- Historial numerado de quién hizo qué, que no se puede cambiar ni borrar, con un botón que revisa que no falte nada
+- Historial numerado de quién hizo qué, que no se puede cambiar y solo borra quien administra, con un botón que revisa que no falte nada
 - Los permisos los controla la base (`db/schema.sql`), no solo la pantalla
 
 ---

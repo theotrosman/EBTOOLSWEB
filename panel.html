@@ -12,7 +12,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=36">
+  <link rel="stylesheet" href="css/panel.css?v=37">
 </head>
 <body>
 
@@ -63,7 +63,7 @@
           <button class="tab" data-tab="subcategorias"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Subcategorías</button>
         </div>
         <div class="tab-g"><span>Ventas</span>
-          <button class="tab" data-tab="ventas"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.600 12.500h11.200L21 7H6"/></svg>Ventas</button>
+          <button class="tab" data-tab="ventas"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.600 12.500h11.200L21 7H6"/></svg>Ventas<span class="cuantos" data-ventas hidden></span></button>
           <button class="tab" data-tab="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></svg>Pedidos<span class="cuantos" data-pedidos hidden></span></button>
           <button class="tab" data-tab="compra"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/></svg>Detalle de compra</button>
         </div>
@@ -319,13 +319,13 @@
         <div class="st-grilla" id="st-lista"></div>
       </div>
       <div id="st-movimientos" hidden>
-        <div class="us-h" data-admin><p>Cada movimiento lleva un número que no se repite ni se saltea. Si borrás uno, el stock se corrige solo y queda en Borrados.</p><div class="st-acciones"><button type="button" class="btn-ghost" id="st-borrados">Ver borrados</button><button type="button" class="btn-ghost" id="st-revisar">Revisar faltantes</button></div></div>
+        <div class="us-h" data-admin><p>Cada movimiento lleva su número. Si borrás uno, el stock se corrige solo: puede quedar en Borrados o irse para siempre.</p><div class="st-acciones"><button type="button" class="btn-ghost" id="st-borrados">Ver borrados</button><button type="button" class="btn-ghost" id="st-revisar">Revisar faltantes</button></div></div>
         <p class="us-revision" id="st-revision" role="status" hidden></p>
         <div class="mo-buscar"><input type="search" id="mo-texto" class="admin-search" placeholder="Cliente, producto, persona, nota o número" aria-label="Buscar en los movimientos" autocomplete="off" enterkeyhint="search"><button type="button" class="btn-ghost" id="mo-filtros" aria-expanded="false" aria-controls="mo-panel">Filtros<b class="cuantos" hidden></b></button></div>
         <div class="pills mo-rangos" id="mo-rangos"></div>
         <form class="caja mo-panel" id="mo-panel" hidden></form>
         <div class="mo-puestos" id="mo-puestos"></div>
-        <div class="mo-resumen"><p id="mo-cuenta" role="status"></p><button type="button" class="btn-ghost" id="mo-exportar" hidden>Bajar planilla</button></div>
+        <div class="mo-resumen"><p id="mo-cuenta" role="status"></p><div class="st-acciones"><button type="button" class="btn-ghost" id="mo-exportar" hidden>Bajar planilla</button><button type="button" class="btn-ghost" id="mo-limpiar" hidden>Borrar todos</button></div></div>
         <div class="mo-dias" id="st-movs"></div>
         <button type="button" class="btn-ghost" id="st-mas" hidden>Ver más</button>
       </div>
@@ -367,7 +367,7 @@
           <div class="et-tipos" id="et-tipos" role="group" aria-label="Qué dice el sticker"></div>
           <label class="field"><span>¿De qué tamaño?</span><select id="et-tam"></select><small class="check-hint">La misma medida que el rollo que tiene puesto la impresora.</small></label>
           <div class="field"><label for="et-copias">¿Cuántos?</label><div class="et-num"><button type="button" class="icon-btn" id="et-menos" aria-label="Una menos">−</button><input id="et-copias" inputmode="numeric" maxlength="3" value="1"><button type="button" class="icon-btn" id="et-mas" aria-label="Una más">+</button></div></div>
-          <label class="check-row"><input type="checkbox" id="et-color"><strong>Con fondo de color<small>Para la imprenta. La impresora de etiquetas hace solo negro</small></strong></label>
+          <label class="check-row"><input type="checkbox" id="et-color"><strong>Con fondo de color<small>Solo para la imprenta. Nuestra impresora hace solo negro: por eso arranca siempre desactivado</small></strong></label>
           <button type="button" class="btn-primary has-changes" id="et-imprimir">Imprimir</button>
           <div class="et-mas"><button type="button" class="btn-ghost" id="et-bajar">Descargar imagen</button><a class="btn-ghost" id="et-cliente" target="_blank" rel="noopener">Ver lo que ve el cliente</a></div>
         </div>
@@ -395,7 +395,7 @@
         <button class="btn-primary" id="us-nuevo">+ Nuevo usuario</button>
       </div>
       <div id="us-lista"></div>
-      <div class="us-h"><div><h3>Historial</h3><p>Cada movimiento lleva un número que no se repite ni se saltea, y no se puede cambiar ni borrar.</p></div><button type="button" class="btn-ghost" id="us-revisar">Revisar faltantes</button></div>
+      <div class="us-h"><div><h3>Historial</h3><p>Quién hizo qué y cuándo. No se puede cambiar, y solo quien administra puede borrar renglones.</p></div><div class="st-acciones"><button type="button" class="btn-ghost" id="us-limpiar" hidden>Borrar todos</button><button type="button" class="btn-ghost" id="us-revisar">Revisar faltantes</button></div></div>
       <p class="us-revision" id="us-revision" role="status" hidden></p>
       <div class="us-filtros"><label><span>Persona</span><select id="us-quien"></select></label><label><span>Día</span><input type="date" id="us-dia"></label></div>
       <ul class="us-historial" id="us-historial"></ul>
@@ -410,7 +410,7 @@
 <!-- En el celular, los cuatro lugares de todos los días quedan abajo; el resto, en Más -->
 <nav class="barra" id="barra" aria-label="Accesos rápidos">
   <button type="button" data-ir="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 9l2-5h14l2 5M10 13h4"/></svg><span>Stock</span></button>
-  <button type="button" data-ir="ventas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.5h11.2L21 7H6"/></svg><span>Ventas</span></button>
+  <button type="button" data-ir="ventas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.5h11.2L21 7H6"/></svg><span>Ventas</span><span class="cuantos" data-ventas hidden></span></button>
   <button type="button" data-ir="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></svg><span>Pedidos</span><span class="cuantos" data-pedidos hidden></span></button>
   <button type="button" data-ir="productos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg><span>Productos</span></button>
   <button type="button" data-ir="resumenes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 14l3 3 5-5"/></svg><b class="cuantos rojo" data-globo="resumenes" hidden></b>Resúmenes</button>
@@ -447,6 +447,7 @@
   <button type="button" class="btn-ghost" data-que="seguir">Seguir editando</button>
 </dialog>
 <dialog id="escaner" class="escaner" aria-label="Escanear un código"><video playsinline muted></video><div class="mira" aria-hidden="true"></div><p role="status"></p><button type="button">Cerrar</button></dialog>
+<dialog id="li-hoja" class="st-hoja ve-hoja li-hoja" aria-labelledby="li-t"></dialog>
 <dialog id="ve-hoja" class="st-hoja ve-hoja" aria-labelledby="ve-hoja-t"></dialog>
 <dialog id="st-hoja" class="st-hoja" aria-labelledby="st-hoja-t"></dialog>
 <div id="toast" class="toast"></div>
@@ -455,17 +456,18 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="js/config.js?v=21"></script>
 <script src="js/seguro.js?v=2"></script>
-<script src="js/panel.js?v=36"></script>
-<script src="js/usuarios.js?v=6"></script>
+<script src="js/panel.js?v=37"></script>
+<script src="js/usuarios.js?v=7"></script>
 <script src="js/usos.js?v=2"></script>
 <script src="js/qr.js?v=1"></script>
 <script src="js/escaner.js?v=1"></script>
-<script src="js/stock.js?v=4"></script>
+<script src="js/limpiar.js?v=1"></script>
+<script src="js/stock.js?v=5"></script>
 <script src="js/escenas.js?v=1"></script>
-<script src="js/etiquetas.js?v=3"></script>
-<script src="js/pedidos.js?v=2"></script>
-<script src="js/ventas.js?v=2"></script>
-<script src="js/control.js?v=1"></script>
+<script src="js/etiquetas.js?v=4"></script>
+<script src="js/pedidos.js?v=3"></script>
+<script src="js/ventas.js?v=3"></script>
+<script src="js/control.js?v=2"></script>
 <script src="js/compras.js?v=4"></script>
 <script src="js/prospector-gate.js?v=5"></script>
 <script src="js/guia.js?v=7"></script>

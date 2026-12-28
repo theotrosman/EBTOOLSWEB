@@ -72,16 +72,30 @@ const Usuarios = (() => {
   }
   const permisosDe = v => 'permisos: ' + (v.split('+').filter(Boolean).map(k => PERMISOS.find(p => p[0] === k)?.[1] || k).join(' + ') || 'ninguno');
   const cambios = d => [...new Set(d.split(',').filter(Boolean).map(k => DATOS[k] || (k.startsWith('permisos:') ? permisosDe(k.slice(9)) : k.startsWith('estado:') ? k.slice(7) : k.startsWith('unidad:') ? 'por ' + k.slice(7) : k.startsWith('minimo:') ? (k === 'minimo:no' ? 'sin aviso' : 'avisar con ' + k.slice(7)) : k)))].join(', ');
-  async function historial() {
-    let q = sb.from('panel_historial').select('*').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(hasta + 1);
+  function filtrado(columnas, opciones) {
+    let q = sb.from('panel_historial').select(columnas, opciones);
     if (quien) q = q.eq('quien', quien);
     if (dia) { const d = new Date(dia + 'T00:00'), m = new Date(d); m.setDate(m.getDate() + 1); q = q.gte('created_at', d.toISOString()).lt('created_at', m.toISOString()); }
-    const { data, error } = await q;
+    return q.order('id', { ascending: false });
+  }
+  /** Todos los renglones que muestra el filtro: la base los da de a mil. */
+  async function limpiarEstos(b) {
+    const filas = []; b.disabled = true;
+    for (;;) {
+      const { data, error } = await filtrado('id,created_at').range(filas.length, filas.length + 999);
+      if (error) { b.disabled = false; return toast('No se pudo cargar. Probá de nuevo.', true); }
+      filas.push(...data); if (data.length < 1000) break;
+    }
+    b.disabled = false;
+    Limpiar.abrir({ que: 'historial', filas, nota: quien || dia ? 'Son todos los que muestra el filtro de ahora.' : 'Es el historial entero.', listo: historial });
+  }
+  async function historial() {
+    const { data, error } = await filtrado('*').limit(hasta + 1);
     const l = $('us-historial');
     if (error) { l.innerHTML = '<li class="empty">No se pudo cargar el historial.</li>'; return; }
     l.innerHTML = data.slice(0, hasta).map(h => `<li class="${ACCION[h.accion] || ''}">${cara(h.quien, h.quien_nombre, `<i>${dibujo(ACCION[h.accion] || 'cambio')}</i>`)}<p><b>${esc(h.quien_nombre)}</b> <em>${esc(h.accion)}</em> ${h.accion === 'frenó' ? 'la entrada de' : esc(COSAS[h.cosa] || h.cosa)}${h.nombre && h.cosa !== 'banner' ? ` <b>${esc(h.nombre)}</b>` : ''}${h.detalle ? `<small>${esc(cambios(h.detalle))}</small>` : ''}</p>
-      <div><b>N.º ${esc(h.id)}</b><time datetime="${esc(h.created_at)}">${esc(cuando(h.created_at))}</time></div></li>`).join('') || `<li class="empty">${quien || dia ? 'No hay movimientos con eso.' : 'Todavía no hay movimientos.'}</li>`;
-    $('us-mas').hidden = data.length <= hasta;
+      <div><b>N.º ${esc(h.id)}</b><time datetime="${esc(h.created_at)}">${esc(cuando(h.created_at))}</time></div><button type="button" class="icon-btn" data-limpiar="${esc(h.id)}" data-cuando="${esc(h.created_at)}" aria-label="Borrar para siempre el N.º ${esc(h.id)}" title="Borrar para siempre">${dibujo('borro')}</button></li>`).join('') || `<li class="empty">${quien || dia ? 'No hay movimientos con eso.' : 'Todavía no hay movimientos.'}</li>`;
+    $('us-mas').hidden = data.length <= hasta; $('us-limpiar').hidden = !data.length; $('us-limpiar').textContent = quien || dia ? 'Borrar estos' : 'Borrar todos';
   }
   const cuando = iso => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
   /** Que no falte ni se haya tocado ningún movimiento. Guarda hasta dónde estaba bien, para comparar la próxima vez desde este dispositivo. */
@@ -96,7 +110,7 @@ const Usuarios = (() => {
     if (error) return mal('No se pudo revisar. Probá de nuevo en un rato.');
     if (!d.ok) return mal(d.que === 'falta' ? `Falta el movimiento N.º ${d.numero}: alguien lo borró desde la base.` : `El movimiento N.º ${d.numero} fue cambiado desde la base: no coincide con lo que se anotó.`);
     if (visto?.total > d.total) return mal(`Faltan movimientos del final: la última vez había ${visto.total} y ahora hay ${d.total}.`);
-    if (visto?.total && visto.huella !== d.huella_vista) return mal(`Los movimientos hasta el N.º ${visto.total} no son los mismos que en tu última revisión.`);
+    if (visto?.total && visto.huella !== d.huella_vista) return mal(`Los movimientos hasta el N.º ${visto.total} no son los mismos que en tu última revisión. Si borraste registros desde otro equipo, es por eso.`);
     localStorage.setItem('us_revisado', JSON.stringify({ total: d.total, huella: d.huella }));
     r.className = 'us-revision'; r.textContent = d.total ? `Está completo: ${d.total} movimiento${d.total === 1 ? '' : 's'}, sin faltantes ni cambios.` : 'Todavía no hay movimientos.';
   }
@@ -173,6 +187,8 @@ const Usuarios = (() => {
     $('us-quien').addEventListener('change', e => { quien = e.target.value; hasta = POR_VEZ; historial(); });
     $('us-dia').addEventListener('change', e => { dia = e.target.value; hasta = POR_VEZ; historial(); });
     $('us-revisar').addEventListener('click', revisar);
+    $('us-limpiar').addEventListener('click', e => limpiarEstos(e.currentTarget));
+    $('us-historial').addEventListener('click', e => { const b = e.target.closest('[data-limpiar]'); if (b) Limpiar.abrir({ que: 'historial', filas: [{ id: Number(b.dataset.limpiar), created_at: b.dataset.cuando }], listo: historial }); });
     $('us-mas').addEventListener('click', () => { hasta += POR_VEZ; historial(); });
   });
   return { abrir, pinNuevo, cambios, cara, cargarGente };
