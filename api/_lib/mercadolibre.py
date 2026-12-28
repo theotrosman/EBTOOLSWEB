@@ -2,6 +2,7 @@
 
 La cuenta principal da permiso una vez (conectar -> Mercado Libre -> volver) y queda un permiso que se renueva solo. traer() pide lo nuevo cuando
 alguien abre Ventas o Stock, y con el reloj de Vercel. Cada orden pagada entra como venta por despachar (ml_orden, en db/schema.sql); el stock baja al escanear.
+Solo entran las ventas hechas desde que se conectó: ninguna de antes, aunque falte mandarla.
 Lo que despacha Mercado Libre desde su depósito (Full) no entra: no sale del nuestro.
 Las publicaciones se unen solas con los productos de la página cuando no hay dudas (parecido); las demás las elige una persona en el panel."""
 import base64
@@ -21,7 +22,6 @@ from .config import ML_APP_ID, ML_APP_SECRET
 API = "https://api.mercadolibre.com"
 PERMISO = "https://auth.mercadolibre.com.ar/authorization"
 VUELTA = "https://www.ebtools.com.ar/panel"  # tiene que ser igual, letra por letra, a la de la aplicación en Mercado Libre
-SIN_SALIR = ("pending", "handling", "ready_to_ship")  # estados de un envío que todavía no salió
 OPERADOR = "Ese usuario de Mercado Libre es un operador. El permiso lo tiene que dar la cuenta principal."
 
 
@@ -188,7 +188,7 @@ def traer(espera=45, presupuesto=25):
 
 def _ordenes(ml, c, fin):
     empezo, desde = store.now_iso(), store.parse_iso(c["desde"])
-    pedir = (store.parse_iso(c["hasta"]) - timedelta(minutes=15)) if c["hasta"] else desde - timedelta(days=10)  # al conectar, también lo que quedó por mandar
+    pedir = (store.parse_iso(c["hasta"]) - timedelta(minutes=15)) if c["hasta"] else desde
     n, salto, cuentas = 0, 0, {"nuevas": 0, "full": 0}
     while time.time() < fin:
         j = ml.get("/orders/search", {"seller": c["user_id"], "order.date_last_updated.from": pedir.strftime("%Y-%m-%dT%H:%M:%S.000-00:00"), "sort": "date_asc", "limit": 50, "offset": salto})
@@ -212,18 +212,14 @@ def _orden(ml, o, ya, desde, cuentas):
         if ya[id_] != cancela:
             store.rpc("ml_orden", o={"orden": id_, "pack": str(o.get("pack_id") or ""), "cancelada": cancela})
         return
-    if cancela or o.get("status") != "paid":
+    if cancela or o.get("status") != "paid" or store.parse_iso(o["date_created"]) < desde:  # las de antes de conectar no entran nunca
         return
-    vieja, envio = store.parse_iso(o["date_created"]) < desde, (o.get("shipping") or {}).get("id")
+    envio = (o.get("shipping") or {}).get("id")
     if envio:
         s = ml.get("/shipments/%s" % int(envio), headers={"x-format-new": "true"})
         if ((s.get("logistic") or {}).get("type") or s.get("logistic_type")) == "fulfillment":
             cuentas["full"] += 1
             return
-        if vieja and s.get("status") not in SIN_SALIR:  # de antes de conectar y ya mandada: no hay nada que escanear
-            return
-    elif vieja and "not_delivered" not in tags:
-        return
     items = [{"item": str(x["item"]["id"]), "variante": str(x["item"].get("variation_id") or ""), "titulo": _titulo(x["item"].get("title"), x["item"].get("variation_attributes")), "cantidad": int(x["quantity"]),
               "sku": str(x["item"].get("seller_sku") or x["item"].get("seller_custom_field") or "")} for x in o.get("order_items") or []]
     if items and store.rpc("ml_orden", o={"orden": id_, "pack": str(o.get("pack_id") or ""), "fecha": o["date_created"], "cliente": str((o.get("buyer") or {}).get("nickname") or ""), "cancelada": False, "items": items}) == "nueva":
