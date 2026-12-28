@@ -3,7 +3,7 @@
 window.Usar = function (s) {
   'use strict';
   var esc = s.querySelector('.escena'), lista = s.querySelector('.pasos'), ps = [].slice.call(lista.children);
-  var quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 881px)');
+  var quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 881px) and (min-height: 501px)');
   var i = 0, solo = !quieto, visto = false, empezo = false, capa = esc.querySelector('.capa'), vid = null, reloj = 0, proximo = null, moviendo = 0;
   s.classList.add('viva');
   // qué hacer en cada momento, escrito sobre el dibujo mientras anda

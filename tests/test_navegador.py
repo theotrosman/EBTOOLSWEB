@@ -1504,6 +1504,38 @@ class Navegador(unittest.TestCase):
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.sin_fallas()
 
+    def test_pasos_en_cualquier_pantalla(self):
+        """Al escanear, el dibujo y el cartel con qué hacer entran sin bajar; nada se pisa ni se sale, tampoco acostado, en tablet o con la letra grande."""
+        p = self.abrir("/q/5", base=self.CLIPS, ancho=360)
+        p.emulate_media(reduced_motion="no-preference")
+        p.reload()
+        expect(p.locator("#como-se-usa .dice.on")).to_be_visible(timeout=9000)
+        medir = """() => { const r = q => document.querySelector(q).getBoundingClientRect(), d = r('.dice'), l = r('.pasos li'), e = r('.escena');
+          return { abajo: d.bottom + scrollY - innerHeight, alto: Math.max(d.bottom, e.bottom) - e.top - innerHeight, pisa: d.bottom > l.top + 1 && d.right > l.left && d.left < l.right, sale: document.documentElement.scrollWidth - innerWidth, borde: Math.min(d.left, innerWidth - d.right) }; }"""
+        for ancho, alto, letra in ((320, 454, 100), (360, 560, 100), (375, 553, 100), (430, 740, 100), (360, 640, 135), (768, 1024, 100), (844, 390, 100), (640, 300, 100), (932, 430, 100)):
+            with self.subTest(ancho=ancho, alto=alto, letra=letra):
+                p.set_viewport_size({"width": ancho, "height": alto})
+                p.evaluate("l => { document.documentElement.style.fontSize = l + '%'; }", letra)
+                p.wait_for_timeout(120)
+                m = p.evaluate(medir)
+                self.assertFalse(m["pisa"], m)
+                self.assertLessEqual(m["sale"], 0, m)
+                self.assertGreaterEqual(m["borde"], 0, m)
+                self.assertLessEqual(m["alto"], 0, m)
+                if ancho < 640:
+                    self.assertLessEqual(m["abajo"], 0, m)
+        self.sin_fallas()
+
+    def test_como_se_usa_sin_nada_encima(self):
+        """En el celular, el botón flotante de WhatsApp se corre mientras se mira la guía, y después vuelve."""
+        p = self.abrir("/producto/16", base=self.CLIPS, ancho=360)
+        flota = p.locator(".wa-float")
+        p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+        expect(flota).to_be_hidden()
+        p.evaluate("scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
+        expect(flota).to_be_visible()
+        self.sin_fallas()
+
     def test_tutorial_por_pasos(self):
         """Si los pasos animados no llegan, queda la guía de siempre."""
         p = self.abrir("/q/picadoras", base=self.CLIPS, ancho=390)
@@ -1550,7 +1582,7 @@ class Navegador(unittest.TestCase):
         p = self.abrir("/q/57", base=None)
         expect(p.locator("h1")).to_have_text("No hay buena señal")
         p = self.abrir("/q/7", base=TRAMPA)
-        expect(p.locator("#q-tuto")).to_be_visible()
+        expect(p.locator("#q-tuto, #como-se-usa").first).to_be_visible()
         self.assertIsNone(p.evaluate("window.__x || null"))
 
     def test_deposito_y_guias_accesibles(self):

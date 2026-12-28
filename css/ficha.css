@@ -49,7 +49,7 @@
 }
 @media(max-width:760px){
   .wrap{padding-bottom:30px}.flecha{display:none}.corta{font-size:1.02rem;margin-bottom:16px}
-  .cta .btn{flex-basis:100%}
+  .cta .btn{flex-basis:100%;white-space:normal;text-align:center}
   .ficha-datos{padding:18px 18px 8px;border-radius:16px}.datos{font-size:.96rem}
   .fotos .mini button{width:64px;height:64px}
 }
