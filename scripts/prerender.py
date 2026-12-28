@@ -365,7 +365,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=3"))
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=3", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=4"))
 CHIP_EXTRA = ' class="extra"'
 
 
@@ -397,7 +397,7 @@ def head(title, desc, url, image, og_type, ld_obj, extra=""):
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=8">
+  <link rel="stylesheet" href="/css/chrome.css?v=9">
   <style>{CSS}</style>{extra}
   <script type="application/ld+json">{ld(ld_obj)}</script>
 </head>
@@ -680,7 +680,7 @@ def main():
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, principal(fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=3">\n  <link rel="stylesheet" href="/css/usar.css?v=1">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
+        page = head(title, meta, url, principal(fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=4">\n  <link rel="stylesheet" href="/css/usar.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
     <div class="fotos">
       <div class="marco">
         <ul class="tira" id="tira" tabindex="0" aria-label="Fotos y videos">{tira}</ul>

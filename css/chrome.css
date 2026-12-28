@@ -328,3 +328,4 @@ html:has(.visor[open]) { overflow: hidden; }
 }
 .consult-panel { border: 0; border-radius: 16px; }
 .consult-list button { width: 40px; height: 40px; }
+@media (max-width: 880px), (max-height: 500px) { .wa-float { transition: transform .28s var(--ease-out), opacity .28s var(--ease-out), visibility .28s; } .wa-float.corrido { opacity: 0; visibility: hidden; transform: translateY(16px); pointer-events: none; } }

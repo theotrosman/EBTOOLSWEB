@@ -41,23 +41,40 @@
 .viva .pasos li::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:3px;border-radius:3px;background:#16181c;transform:scaleX(0);transform-origin:left}
 .viva .pasos li.corre::after{animation:corre var(--d,3.4s) linear both}
 @keyframes corre{to{transform:scaleX(1)}}
-@media(min-width:881px){
+@media(min-width:881px) and (min-height:501px){
   .viva .pasos p{display:grid;grid-template-rows:0fr;overflow:hidden;height:0;padding-block:0;opacity:0}
   .viva .pasos .ya p{height:auto;opacity:1;padding-block:2px 6px;transition:opacity .3s}
   .escena{position:sticky;top:84px}
 }
-@media(max-width:880px){
+@media(max-width:880px),(max-height:500px){
   .usar{margin-bottom:34px}.usar-in{display:block;padding:30px 0 30px}.usar-cab{padding:0 5%;margin-bottom:4px}
-  .escena{margin:0 -3%}
+  .escena{margin:0 -3% 26px}.dice{bottom:-18px}
   .viva .pasos,.pasos{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 7% 4px;scrollbar-width:none;align-items:flex-start}
   .pasos::-webkit-scrollbar{display:none}
   .pasos li{flex:0 0 min(82%,340px);scroll-snap-align:center;background:rgba(255,255,255,.5);padding:14px 14px 16px;overflow:hidden}
   .pasos .pm{width:64px;height:48px}.pasos p{padding:10px 2px 0;font-size:1rem}
 }
-@media(max-width:480px){.escena{margin-bottom:20px!important}.dice{padding:9px 15px 10px;bottom:-18px}}
+@media(max-width:480px){.escena{margin-bottom:24px}.dice{padding:9px 15px 10px;max-width:94vw}}
+@media(max-width:359px){.dice{padding-inline:12px}.dice span{font-size:.96rem}.usar-datos{gap:6px}.usar-datos li{padding:5px 9px;font-size:.8rem}}
+/* celular acostado: el dibujo entero a la izquierda y el paso al lado */
+@media(max-height:500px) and (min-width:560px){
+  .usar-in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 24px;padding:16px 4% 14px}
+  .usar-cab{padding:0}.usar h2{font-size:1.5rem}
+  .escena{width:auto;height:calc(100vh - 108px);height:calc(100svh - 108px);min-height:190px;margin:0 0 22px}
+  .viva .pasos,.pasos{align-self:center;padding-inline:0}
+  .pasos li{flex-basis:min(88%,340px)}
+}
 @media(prefers-reduced-motion:reduce){.usar,.capa,.dice{transition:none}.dice span{animation:none}}
 
 /* ---------- en la guía del QR (/q/57) la columna es angosta: la sección va de lado a lado ---------- */
 #q .usar{margin:18px -18px 26px}
-@media(max-width:639px){#q .usar h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#q .usar-in{padding-top:22px}}  /* la solapa ya dice "Cómo se usa" */
+/* en el celular, lo primero es el dibujo con lo que hay que hacer: tiene que entrar sin bajar. Los datos van después de los pasos */
+@media(max-width:639px) and (min-height:501px),(max-width:559px){
+  #q .usar{margin-top:10px}
+  #q .usar h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}  /* la solapa ya dice "Cómo se usa" */
+  #q .usar-in{display:flex;flex-direction:column;padding:4px 0 24px}
+  #q .usar-cab{order:3;margin:16px 0 0}
+  #q .escena{align-self:center;width:106%;width:clamp(72%,calc((100svh - 246px)*4/3),106%);margin-inline:0}
+  #q .pasos{align-self:stretch}
+}
 @media(min-width:640px){#q .usar{width:min(1180px,calc(100vw - 48px));margin:22px 0 30px 50%;transform:translateX(-50%);border-radius:28px}}

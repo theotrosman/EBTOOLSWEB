@@ -65,3 +65,10 @@ h2{margin:30px 0 14px;font-size:1.3rem;font-weight:800;letter-spacing:-.02em}
 .q-pie{max-width:620px;margin:0 auto;padding:22px 18px 34px;border-top:1px solid #e2e2e2;font-size:.84rem;line-height:1.7;color:var(--gris)}.q-pie a{color:inherit}.q-pie .btn-arrepentimiento{display:inline-block;margin-bottom:8px;font-weight:700}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #q-animada.espera{min-height:420px;opacity:0}#q-animada{transition:opacity .25s ease-out}
+/* celular: arriba, lo justo, para que la guía se vea apenas se escanea */
+@media(max-width:639px),(max-height:500px){
+  .q-top{padding-block:10px}.q-top a:last-child{white-space:nowrap;font-size:.85rem}
+  .q-prod{gap:12px;padding:9px 12px;border-radius:16px}.q-prod img{width:56px;height:56px}.q-prod h1{font-size:1.1rem}
+  .q-prod+.q-modos{margin:10px 0}.q-modos button{min-height:44px}
+}
+@media(max-width:359px){.q-prod h1{font-size:1rem}.q-prod+.q-modos{margin:8px 0}}
