@@ -1156,7 +1156,16 @@ class Navegador(unittest.TestCase):
         p.click(".q-barra .q-wa")
         expect(p.locator("#q-error")).to_have_text("Falta tu nombre.")
         p.fill("[name=nombre]", "Luis")
+        expect(p.locator("#q-error")).to_be_hidden()  # al corregirlo se va
+        # el aviso dice qué pasa con el teléfono y sale pegado al campo
+        for tel, dice in (("", "Poné tu WhatsApp"), ("+11111", "está incompleto"), ("1111111111", "no parece un teléfono"), ("no tengo", "no parece un teléfono"), ("5" * 16, "no parece un teléfono")):
+            p.fill("[name=contacto]", tel)
+            p.click(".q-barra .q-wa")
+            expect(p.locator("label:has([name=contacto]) #q-error")).to_contain_text(dice)
+            expect(p.locator("[name=contacto]")).to_be_focused()
         p.fill("[name=contacto]", "11 5555 0142")
+        p.click(".q-barra .q-wa")
+        expect(p.locator("label:has([name=direccion]) #q-error")).to_have_text("Falta la dirección de entrega.")
         p.fill("[name=direccion]", "San Martín 1234")
         mandado, wa = [], []
         p.route("**/rpc/pedido_crear", lambda r: r.fulfill(status=200, headers=self.CORS) if r.request.method == "OPTIONS" else (mandado.append(r.request.post_data_json), r.fulfill(status=200, content_type="application/json", headers=self.CORS, body="12")))
