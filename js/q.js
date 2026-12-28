@@ -197,18 +197,33 @@
     history.pushState(null, '', location.pathname + location.search + '#datos'); pantallaDatos(true);
     (campo ? caja.querySelector(`[name=${campo}]`) : caja.querySelector('#q-campos h1')).focus({ preventScroll: true });
   }
+  /** Qué tiene mal el teléfono, o '' si sirve para responder. No es lo mismo que falte, que esté por la mitad o que no sea un número. */
+  function telMal(v) {
+    const n = v.replace(/\D/g, '');
+    if (!v) return 'Poné tu WhatsApp o teléfono, así te respondemos.';
+    if (/^\S+@\S+\.\S+$/.test(v)) return '';
+    if (!n || n.length > 15 || n.length > 7 && /^(\d)\1+$/.test(n)) return 'Revisá ese número: no parece un teléfono.';
+    return n.length < 8 ? 'Ese número está incompleto. Ponelo con la característica, por ejemplo 11 2345 6789.' : '';
+  }
+  /** El aviso va pegado al campo que hay que corregir; si no es de un campo, arriba del botón. */
+  function avisar(texto, campo) {
+    const err = document.getElementById('q-error'), f = document.getElementById('q-form');
+    f.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
+    if (campo) { campo.after(err); campo.setAttribute('aria-invalid', 'true'); campo.focus({ preventScroll: true }); campo.closest('label').scrollIntoView({ block: 'center', behavior: 'smooth' }); } else document.getElementById('q-barra').before(err);
+    err.textContent = texto;
+  }
   async function mandar(f) {
-    const v = k => f.elements[k].value.trim(), items = lista.filter(p => cant.get(p.id) > 0), err = document.getElementById('q-error'), b = f.querySelector('.q-wa');
+    const v = k => f.elements[k].value.trim(), items = lista.filter(p => cant.get(p.id) > 0), b = f.querySelector('.q-wa'), tel = telMal(v('contacto'));
     if (!listos && !enDatos) return seguir();
-    const falta = !items.length ? FALTA : v('nombre').length < 2 ? ['nombre', 'Falta tu nombre.'] : v('contacto').replace(/\D/g, '').length < 6 && !/^\S+@\S+\.\S+$/.test(v('contacto')) ? ['contacto', 'Falta un teléfono para responderte.'] : v('direccion').length < 4 ? ['direccion', 'Falta la dirección de entrega.'] : '';
-    err.textContent = Array.isArray(falta) ? falta[1] : falta;
-    if (falta) { if (Array.isArray(falta)) { if (!enDatos) seguir(falta[0]); err.textContent = falta[1]; f.elements[falta[0]].focus(); } return; }
+    const falta = !items.length ? FALTA : v('nombre').length < 2 ? ['nombre', 'Falta tu nombre.'] : tel ? ['contacto', tel] : v('direccion').length < 4 ? ['direccion', 'Falta la dirección de entrega.'] : '';
+    if (Array.isArray(falta)) { if (!enDatos) seguir(falta[0]); return avisar(falta[1], f.elements[falta[0]]); }
+    avisar(falta); if (falta) return;
     b.disabled = true; guardar('q_datos', { nombre: v('nombre'), contacto: v('contacto'), direccion: v('direccion') });
     pedidoId ||= crypto.randomUUID();
     let llego = false;
     try {
       const r = await api('rpc/pedido_crear', { method: 'POST', body: JSON.stringify({ codigo, items: items.map(p => ({ id: p.id, cantidad: cant.get(p.id) })), nombre: v('nombre'), contacto: v('contacto'), direccion: v('direccion'), pedido: pedidoId }) }), j = await r.json();
-      if (r.ok) llego = true; else if (j.code === 'P0001') { err.textContent = j.message + '.'; b.disabled = false; return; }
+      if (r.ok) llego = true; else if (j.code === 'P0001') { avisar(j.message + '.'); b.disabled = false; return; }
     } catch (_) { /* sin guardar en el panel, igual llega por WhatsApp */ }
     const link = wa(`¡Hola, EBTOOLS! Quiero pedir:\n${items.map(p => `• ${cant.get(p.id)} ${plural(p, cant.get(p.id))}${/^(unidad|resorte|manguera)/.test(plural(p, 2)) && !/^unidad/.test(plural(p, 2)) ? ':' : ' de'} ${p.name}`).join('\n')}\n\nNombre: ${v('nombre')}\nContacto: ${v('contacto')}\nDirección: ${v('direccion')}`);
     const pila = items.length === lista.length || items.length < 4 ? items : items.slice(0, 3), n = pila.map(p => cant.get(p.id));
@@ -218,6 +233,7 @@
   }
 
   // ---------- toques ----------
+  caja.addEventListener('input', e => { if (e.target.matches('#q-form [aria-invalid]')) avisar(''); });  // lo está corrigiendo
   caja.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.paso) { const sig = b.classList.contains('si'); irA(Number(x.paso)); (sig ? caja.querySelector('.q-mover .si') : caja.querySelector(`.q-saltar [data-paso="${paso}"]`))?.focus({ preventScroll: true }); return; }
