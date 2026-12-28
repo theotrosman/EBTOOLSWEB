@@ -188,6 +188,8 @@ def write(rel, content):
 
 # ---------------------------------------------------------------- fotos
 FOTOS = {}  # (id, n, tamaño) -> /fotos/archivo.webp (o .jpg, la de compartir)
+PRINCIPALES = {}  # dirección de la página -> su foto
+EN_JPG = {}  # /fotos/archivo.webp -> la misma en JPG
 TAMANOS = {"g": (900, ""), "c": (400, "-chica")}
 
 
@@ -216,6 +218,7 @@ def para_compartir(carpeta, antes, indice):
                 fondo.paste(im, mask=im.getchannel("A"))
                 fondo.save(destino, "JPEG", quality=80, optimize=True, progressive=True)
         indice[nueva] = dato
+        EN_JPG["/fotos/" + g["archivo"]] = "/fotos/" + dato["archivo"]
 
 
 def bajar_fotos(prods):
@@ -273,6 +276,15 @@ def foto(p, n=0, t="g"):
 
 def absoluta(u):
     return BASE + u if u.startswith("/") else u
+
+
+def principal(u):
+    """La foto de la página, para Google y para cuando se comparte: tiene que ser la misma en los dos lados, así Google no duda cuál mostrar."""
+    return absoluta(EN_JPG.get(u, u))
+
+
+def foto_ld(u):
+    return {"primaryImageOfPage": {"@type": "ImageObject", "url": principal(u)}}
 
 
 # ---------------------------------------------------------------- estilos
@@ -359,6 +371,7 @@ CHIP_EXTRA = ' class="extra"'
 
 def head(title, desc, url, image, og_type, ld_obj, extra=""):
     title = titulos.con_marca(title)
+    PRINCIPALES[url] = image
     return f"""<!DOCTYPE html>
 <html lang="es-AR">
 <head>
@@ -583,7 +596,7 @@ def main():
 
         # el nombre ya está en el título: va adelante solo si otro producto tiene el mismo texto
         lead, garantia = gancho(p), not titulos.SIN_GARANTIA.match(name)
-        meta = titulos.con_motivos(lead if lead and ganchos[lead] == 1 else cut(f"{name}. {lead}", 120), garantia)
+        meta = titulos.con_motivos(lead if lead and ganchos[lead] == 1 else cut(f"{name}. {lead}", 120), garantia, (p.get("availability") or "available") == "available")
         cola = f" (EBT-{pid})" if pid in mellizos else ""
         title = titulos.de_producto(pid, name) or cut(name, 68 - len(cola)) + cola
         kind = tipo["nombre"] if tipo else psubs[0]["label"] if psubs else (primary["label"] if primary else "Herramientas")
@@ -610,7 +623,7 @@ def main():
         # No va como "Product": Google lo da por inválido si no tiene precio, reseñas o puntaje, y acá no se publican.
         ficha_ld = {
             "@type": "ItemPage", "@id": f"{url}#page", "url": url, "name": name, "description": cut(descr, 4900), "inLanguage": "es-AR",
-            "image": images[:8], "primaryImageOfPage": {"@type": "ImageObject", "url": images[0]},
+            "image": images[:8], **foto_ld(fotos_p[0]),
             "keywords": ", ".join([c["label"] for c in pcats[:1]] + [s["label"] for s in psubs[:1]]) or "Herramientas",
             "about": {"@type": "Thing", "name": name, "identifier": f"EBT-{pid}"},
             "isPartOf": {"@id": f"{BASE}/#website"}, "publisher": SELLER,
@@ -653,7 +666,7 @@ def main():
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, absoluta(FOTOS.get((p["id"], 0, "j")) or fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=4">\n  <link rel="stylesheet" href="/css/usar.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
+        page = head(title, meta, url, principal(fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=4">\n  <link rel="stylesheet" href="/css/usar.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
     <div class="fotos">
       <div class="marco">
         <ul class="tira" id="tira" tabindex="0" aria-label="Fotos y videos">{tira}</ul>
@@ -703,12 +716,12 @@ def main():
             os.remove(os.path.join(ROOT, "categoria", fn))
 
     def pagina(rel, title, meta, img, og, grafo, cuerpo):
-        write(rel + ".html", head(title, meta, f"{BASE}/{rel}", absoluta(img), og, {"@context": "https://schema.org", "@graph": grafo}) + cuerpo + foot(cats))
+        write(rel + ".html", head(title, meta, f"{BASE}/{rel}", principal(img), og, {"@context": "https://schema.org", "@graph": grafo}) + cuerpo + foot(cats))
 
     def coleccion(rel, title, meta, about, items):
         url = f"{BASE}/{rel}"
         return {"@type": "CollectionPage", "@id": f"{url}#page", "url": url, "name": title, "description": meta, "inLanguage": "es-AR",
-                "isPartOf": {"@id": f"{BASE}/#website"}, "about": about, "provider": ORG_REF,
+                "isPartOf": {"@id": f"{BASE}/#website"}, "about": about, "provider": ORG_REF, **foto_ld(foto(items[0])),
                 "mainEntity": {"@type": "ItemList", "numberOfItems": len(items), "itemListElement": [
                     {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/producto/{p['id']}", "name": lindo(p["name"])} for i, p in enumerate(items)]}}
     unicos = lambda ps: [p for p in ps if p["id"] not in repetido]
@@ -811,7 +824,7 @@ def main():
     miga, miga_ld = migas(("Guías", "/guias"))
     t_, m_ = "Guías para elegir máquinas y herramientas | EBTOOLS", "Guías cortas para elegir picadora, embutidora, cortadora de fiambre, presostato, pistola de pintar y más, con medidas y datos concretos."
     pagina("guias", t_, m_, foto(por_id.get(12) or prods[0]), "website", [
-        {"@type": "CollectionPage", "url": f"{BASE}/guias", "name": t_, "description": m_, "inLanguage": "es-AR", "mainEntity": {"@type": "ItemList", "itemListElement": [
+        {"@type": "CollectionPage", "url": f"{BASE}/guias", "name": t_, "description": m_, "inLanguage": "es-AR", **foto_ld(foto(por_id.get(12) or prods[0])), "mainEntity": {"@type": "ItemList", "itemListElement": [
             {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/guias/{g['slug']}", "name": g["h1"]} for i, g in enumerate(GUIAS)]}}, miga_ld],
         miga + f"""  <header class="intro">
     <h1>Guías para elegir bien</h1>
@@ -824,7 +837,7 @@ def main():
     miga, miga_ld = migas(("Equipamiento por rubro", "/equipamiento"))
     t_, m_ = "Equipamiento por rubro: gastronomía, talleres, agro y obra | EBTOOLS", "Equipamiento para carnicerías, hamburgueserías, restaurantes, gomerías, viñedos y obra. Importador directo con envíos a todo el país."
     pagina("equipamiento", t_, m_, foto(por_id.get(12) or prods[0]), "website", [
-        {"@type": "CollectionPage", "url": f"{BASE}/equipamiento", "name": t_, "description": m_, "inLanguage": "es-AR", "mainEntity": {"@type": "ItemList", "itemListElement": [
+        {"@type": "CollectionPage", "url": f"{BASE}/equipamiento", "name": t_, "description": m_, "inLanguage": "es-AR", **foto_ld(foto(por_id.get(12) or prods[0])), "mainEntity": {"@type": "ItemList", "itemListElement": [
             {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/equipamiento/{r['slug']}", "name": r["h1"]} for i, r in enumerate(RUBROS)]}}, miga_ld],
         miga + f"""  <header class="intro">
     <h1>Equipamiento por rubro</h1>
@@ -858,7 +871,7 @@ def main():
         ld_obj = {"@context": "https://schema.org", "@graph": [
             {"@type": "CollectionPage", "@id": f"{url}#page", "url": url, "name": title,
              "description": meta, "inLanguage": "es-AR", "isPartOf": {"@id": f"{BASE}/#website"},
-             "about": label, "provider": ORG_REF,
+             "about": label, "provider": ORG_REF, **foto_ld(foto(items[0])),
              "mainEntity": {"@type": "ItemList", "numberOfItems": len(items), "itemListElement": [
                  {"@type": "ListItem", "position": i + 1, "url": f"{BASE}/producto/{p['id']}", "name": lindo(p["name"])}
                  for i, p in enumerate(items)]}},
@@ -891,7 +904,7 @@ def main():
         guias_c = [g for g in GUIAS if any(tipos.get(k, {}).get("cat") == key for k in g["tipos"][:1])]
         guias_html = f'  <section class="section">\n    <h2>Guías para elegir</h2>\n    <ul class="lista">{"".join(f"<li>{tarjeta_guia(g)}</li>" for g in guias_c)}</ul>\n  </section>\n' if guias_c else ""
 
-        page = head(title, meta, url, absoluta(foto(items[0])), "website", ld_obj) + f"""  <div class="crumb"><a href="/">Inicio</a> &rsaquo; {e(label)}</div>
+        page = head(title, meta, url, principal(foto(items[0])), "website", ld_obj) + f"""  <div class="crumb"><a href="/">Inicio</a> &rsaquo; {e(label)}</div>
   <header class="intro">
     <div class="cat">Categoría &middot; {len(items)} productos</div>
     <h1>{e(label)}</h1>
@@ -940,7 +953,7 @@ def main():
         rel = u[len(BASE):].strip("/")
         cambio = bool(CAMBIOS) if not rel else rel + ".html" in CAMBIOS
         return TODAY if cambio else antes.get(u, TODAY)
-    sm += [f"  <url><loc>{u}</loc><lastmod>{fecha(u)}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority>{''.join(f'<image:image><image:loc>{i}</image:loc></image:image>' for i in con_foto.get(u, []))}</url>" for u, f, pr in urls]
+    sm += [f"  <url><loc>{u}</loc><lastmod>{fecha(u)}</lastmod><changefreq>{f}</changefreq><priority>{pr}</priority>{''.join(f'<image:image><image:loc>{i}</image:loc></image:image>' for i in dict.fromkeys(([PRINCIPALES[u]] if u in PRINCIPALES else []) + con_foto.get(u, [])))}</url>" for u, f, pr in urls]
     sm.append("</urlset>")
     write("sitemap.xml", "\n".join(sm) + "\n")
 

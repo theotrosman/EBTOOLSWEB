@@ -208,6 +208,19 @@ class Paginas(unittest.TestCase):
         self.assertRegex(PAGINAS["index.html"], r"24 a 72 horas")  # si cambia lo que se promete, cambia en scripts/titulos.py
         self.assertRegex(PAGINAS["index.html"], r"factura A y B")
 
+    def test_cada_pagina_dice_cual_es_su_foto(self):
+        """Google muestra la foto al lado del resultado si la página dice cuál es, y es la misma que la de compartir."""
+        for pag, t in PUBLICAS.items():
+            if pag != "index.html" and not re.match(r"(producto|categoria|equipamiento)/|(equipamiento|guias)\.html", pag):
+                continue
+            with self.subTest(pag):
+                foto = re.search(r'<meta property="og:image" content="([^"]+)', t)[1]
+                principal = [n["primaryImageOfPage"]["url"] for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>', t, re.S) for n in json.loads(x).get("@graph", []) if "primaryImageOfPage" in n]
+                self.assertEqual(principal, [foto])
+                self.assertRegex(foto, r"\.jpg(\?v=\d+)?$")
+                self.assertTrue((RAIZ / foto[len(SITIO) + 1:].split("?")[0]).exists(), foto)
+                self.assertIn("max-image-preview:large", t)
+
     def test_videos_sin_direccion_a_la_vista(self):
         """Si la dirección está escrita en la página, los bots bajan los videos enteros y Supabase corta el servicio por exceso de descarga."""
         for pag, t in PAGINAS.items():

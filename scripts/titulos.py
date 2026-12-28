@@ -31,11 +31,15 @@ def con_marca(titulo):
     return t + MARCA if len(t + MARCA) <= LARGO_TITULO else t
 
 
-def con_motivos(texto, garantia=True):
-    """El texto, entero, y atrás el motivo más completo que entre sin que Google lo corte."""
+def con_motivos(texto, garantia=True, disponible=False):
+    """El texto, entero, y atrás el motivo más completo que entre sin que Google lo corte.
+    "Disponible" va escrito acá porque Google solo pone su cartelito verde si hay precio, y esta web no muestra precios."""
     t = COLA.sub("", texto.strip()).rstrip(" ,")
     t += "" if t.endswith((".", "…", "?")) else "."
-    return next((f"{t} {m}" for m in (MOTIVOS if garantia else MOTIVOS_SIN_GARANTIA) if len(t) + 1 + len(m) <= LARGO_TEXTO), t)
+    motivos = MOTIVOS if garantia else MOTIVOS_SIN_GARANTIA
+    if disponible:
+        motivos = ["Disponible. " + m for m in motivos] + motivos
+    return next((f"{t} {m}" for m in motivos if len(t) + 1 + len(m) <= LARGO_TEXTO), t)
 
 
 def texto(pid, nombre, corto):
