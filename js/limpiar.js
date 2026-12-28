@@ -8,7 +8,7 @@ const Limpiar = (() => {
   function abrir({ que, filas, nota = '', guardar, listo }) {
     if (!filas.length) return toast('No hay nada para borrar', true);
     h = { que, filas, listo, guardar }; const n = filas.length, d = $('li-hoja');
-    d.innerHTML = `<div class="ve-tit"><h3 id="li-t">${n === 1 ? `¿Borrar ${COSAS[que][0]} N.º ${esc(filas[0].id)}?` : `¿Borrar ${esc(n.toLocaleString('es-AR'))} ${COSAS[que][1]}?`}</h3><button type="button" class="modal-x" data-l="cerrar" aria-label="Cerrar">×</button></div>
+    d.innerHTML = `<div class="ve-tit"><h3 id="li-t">${n === 1 ? `¿Borrar ${COSAS[que][0]} <span style="white-space:nowrap">N.º ${esc(filas[0].id)}?</span>` : `¿Borrar ${esc(n.toLocaleString('es-AR'))} ${COSAS[que][1]}?`}</h3><button type="button" class="modal-x" data-l="cerrar" aria-label="Cerrar">×</button></div>
       ${nota ? `<p class="check-hint">${esc(nota)}</p>` : ''}
       ${guardar ? '<button type="button" class="btn-ghost li-op" data-l="guardar"><b>Sacarlo de la cuenta</b><small>Queda en Ver borrados y lo podés restablecer.</small></button>' : ''}
       ${n > 1 ? `<label class="field"><span>Escribí ${n} para confirmar</span><input id="li-n" inputmode="numeric" maxlength="6" autocomplete="off"></label>` : ''}
