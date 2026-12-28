@@ -235,6 +235,10 @@ class Paginas(unittest.TestCase):
             self.assertRegex(llms, rf"{x}\).* Foto: {SITIO}/fotos/\S+\.jpg")
         self.assertIn('href="/catalogo"', PAGINAS["index.html"])
 
+    def test_bing_sabe_que_la_web_es_nuestra(self):
+        """Si se borra este archivo, Bing Webmaster Tools deja de mostrar los datos de la web."""
+        self.assertRegex((RAIZ / "BingSiteAuth.xml").read_text(encoding="utf-8"), r"<user>[0-9A-F]{32}</user>")
+
     def test_videos_sin_direccion_a_la_vista(self):
         """Si la dirección está escrita en la página, los bots bajan los videos enteros y Supabase corta el servicio por exceso de descarga."""
         for pag, t in PAGINAS.items():
