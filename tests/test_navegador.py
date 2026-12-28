@@ -252,7 +252,7 @@ class Navegador(unittest.TestCase):
                 self.sin_fallas()
 
     def test_ficha_como_se_usa(self):
-        """Los pasos se tocan, avanzan y cambian el dibujo; el del producto se gira con el dedo y con el teclado."""
+        """Los pasos se tocan, avanzan y cambian el dibujo."""
         for ancho in (1280, 390):
             with self.subTest(ancho=ancho):
                 p = self.abrir("/producto/188", ancho=ancho, espera="#como-se-usa.viva")
@@ -262,21 +262,11 @@ class Navegador(unittest.TestCase):
                 expect(p.locator(".pasos li.ya")).to_contain_text("Desenchufá")
                 expect(p.locator(".pasos [aria-current=step]")).to_have_count(1)
                 expect(p.locator(".escena .capa.on")).to_have_count(1)
-                expect(p.locator(".girar")).to_be_hidden()
                 # tocar varios seguidos, sin esperar a que cargue ninguno: queda solo el último, sin nada tapándolo
                 p.evaluate("document.querySelectorAll('.pasos button').forEach((b, k) => k && k < 4 && b.click())")
                 expect(p.locator(".escena .capa")).to_have_count(1)
                 expect(p.locator(".pasos li").nth(3)).to_have_class(re.compile("ya"))
                 p.locator(".pasos li").first.locator("button").click()
-                p.click(".girar")
-                giro = p.locator(".giro")
-                expect(giro).to_be_focused()
-                p.wait_for_timeout(1100)  # el vaivén que muestra que se puede girar
-                antes = int(giro.get_attribute("aria-valuenow"))
-                p.keyboard.press("ArrowRight")
-                self.assertEqual(int(giro.get_attribute("aria-valuenow")), antes + 1)
-                p.click(".girar")
-                expect(p.locator(".escena.girando")).to_have_count(0)
                 self.assertEqual(p.locator(".tam .este").count(), 1)
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.sin_fallas()
@@ -1425,7 +1415,7 @@ class Navegador(unittest.TestCase):
         p.click("[data-cuantas='3']")
         expect(p.locator("#q-pila .p-cosas > g")).to_have_count(3)
         self.assertFalse(p.is_visible("[name=nombre]"), "primero cuántas, después los datos")
-        self.assertFalse(p.is_visible("#q-tuto"), "la guía no va abajo del pedido: tiene su botón")
+        self.assertFalse(p.is_visible("#q-animada"), "la guía no va abajo del pedido: tiene su botón")
         origen = p.url.split("/q/")[0]
         expect(p.locator("[data-h=seguir]")).to_have_text("Pedir 3 cajas")
         p.click("[data-h=seguir]")
@@ -1468,7 +1458,7 @@ class Navegador(unittest.TestCase):
         self.assertFalse(p.is_visible("[name=nombre]"))
         expect(p.locator("h1").first).to_have_text("Clips C506")
         p.click("[data-ver=guia]")
-        expect(p.locator("#q-tuto")).to_be_visible()
+        expect(p.locator("#q-animada .pasos li").first).to_be_visible()
         self.assertFalse(p.is_visible(".q-barra"))
         p.click("[data-ver=pedir]")
         p.click("[data-h=cambiar]")
@@ -1481,8 +1471,43 @@ class Navegador(unittest.TestCase):
         self.assertNotEqual(mandado[0]["pedido"], mandado[1]["pedido"])
         self.sin_fallas()
 
+    def test_guia_qr_animada(self):
+        """Al escanear se ven los mismos pasos animados que en la página del producto, y andan igual."""
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/q/57", base=self.CLIPS, ancho=ancho)
+                p.click("[data-ver=guia]")
+                pasos = p.locator("#q-animada .usar.viva .pasos li")
+                expect(pasos.first).to_contain_text("Así trabaja")
+                expect(p.locator("#q-tuto")).to_have_count(0)
+                pasos.nth(2).locator("button").click()
+                expect(pasos.nth(2)).to_have_class(re.compile("ya"))
+                expect(p.locator(".escena .capa")).to_have_count(1)
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
+    def test_pasos_explicados(self):
+        """Sobre el dibujo se va leyendo qué hacer en cada momento; si se toca, frena, y si se vuelve a tocar, sigue."""
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/producto/16", base=self.CLIPS, ancho=ancho)
+                p.emulate_media(reduced_motion="no-preference")
+                p.reload()
+                p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+                dice = p.locator("#como-se-usa .dice.on")
+                expect(dice).to_have_text("Meté el tallo adentro de la boca")
+                expect(dice).to_have_text("Cerrá: agarra la cinta", timeout=9000)
+                p.locator("#como-se-usa .escena").click(position={"x": 60, "y": 60})
+                self.assertTrue(p.evaluate("document.querySelector('.escena .capa.on video').paused"))
+                p.locator("#como-se-usa .escena").click(position={"x": 60, "y": 60})
+                self.assertFalse(p.evaluate("document.querySelector('.escena .capa.on video').paused"))
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_tutorial_por_pasos(self):
+        """Si los pasos animados no llegan, queda la guía de siempre."""
         p = self.abrir("/q/picadoras", base=self.CLIPS, ancho=390)
+        p.route("**/producto/*", lambda r: r.abort())
         p.click("[data-n='22']")
         p.click("text=Eléctrica")
         titulo = p.locator("#q-paso h3")

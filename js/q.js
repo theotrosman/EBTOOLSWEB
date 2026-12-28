@@ -68,9 +68,20 @@
   }
   function guia(p) {
     const g = Usos.guia(p); pasos = g.pasos; paso = 0;
-    return `${g.datos.length ? `<ul class="q-ficha">${g.datos.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${g.propia ? '' : video(p)}<h2>Paso a paso</h2><div id="q-tuto">${tutorial()}</div>
+    setTimeout(animar, 0, p.id);
+    return `${g.propia ? '' : video(p)}<div id="q-animada" class="espera">${g.datos.length ? `<ul class="q-ficha">${g.datos.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<h2>Paso a paso</h2><div id="q-tuto">${tutorial()}</div></div>
       ${g.fallas.length ? `<h2>Si algo no anda</h2><div class="q-fallas">${g.fallas.map(([que, hacer]) => `<details><summary>${esc(que)}</summary><p>${esc(hacer)}</p></details>`).join('')}</div><a class="q-wa claro" href="${esc(wa(`¡Hola, EBTOOLS! Tengo una duda con mi ${p.name}.`))}">${dibujo('wa')}Preguntarnos por WhatsApp</a>` : ''}
       ${g.propia && video(p) ? `<h2>El video entero</h2>${video(p)}` : ''}${fotos(p)}${datos(p)}`;
+  }
+  /** Los pasos animados son los mismos de la página del producto: se traen de ahí. Si no llegan, quedan los de siempre. */
+  async function animar(id) {
+    const aca = document.getElementById('q-animada'); if (!aca) return;
+    try {
+      const r = await fetch(`/producto/${id}`, { signal: AbortSignal.timeout?.(6000) });
+      const s = r.ok && new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('como-se-usa');
+      if (s && aca.isConnected) { aca.replaceChildren(document.adoptNode(s)); Usar(s); }
+    } catch { /* sin señal: queda la guía de siempre */ }
+    aca.classList.remove('espera');
   }
   /** Las demás fotos del catálogo, para mirar de cerca. */
   function fotos(p) {

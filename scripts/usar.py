@@ -93,7 +93,7 @@ def _heroe(p, tipo, prods):
     return anim.heroe(p["id"]) or next((anim.heroe(q["id"]) for q in prods if p["id"] not in guias().propias and guias().tipo(q) == tipo and anim.heroe(q["id"])), None)
 
 
-V = 2  # subirlo cuando se rehacen dibujos que ya estaban publicados: si no, el que ya entró sigue viendo los viejos
+V = 3  # subirlo cuando se rehacen dibujos que ya estaban publicados: si no, el que ya entró sigue viendo los viejos
 
 
 def _hay(rel):
@@ -107,16 +107,17 @@ def seccion(p, prods, foto_de, nombre):
     heroe = _heroe(p, tipo, prods)
     filas = []
 
-    def fila(clase, titulo, detalle, media):
+    def fila(clase, titulo, detalle, media, dice=(), parte=""):
         t, src, tapa, mini, color = media
-        filas.append(f'<li class="{clase}" data-t="{t}"{f" data-v={chr(34)}{src}{chr(34)}" if src else ""} data-p="{tapa}" data-f="{color}"><button type="button"><span class="pm"><img src="{mini}" alt="" loading="lazy" decoding="async" width="104" height="78"></span><b>{e(titulo)}</b></button>'
+        dice = f' data-c="{e(json.dumps(dice, ensure_ascii=False, separators=(",", ":")))}"' if dice else ""
+        filas.append(f'<li class="{clase}" data-t="{t}"{f" data-v={chr(34)}{src}{chr(34)}" if src else ""} data-p="{tapa}" data-f="{color}"{dice}{parte}><button type="button"><span class="pm"><img src="{mini}" alt="" loading="lazy" decoding="async" width="104" height="78"></span><b>{e(titulo)}</b></button>'
                      f'{f"<p>{e(detalle)}</p>" if detalle else ""}</li>')
 
     def dibujo(k):
         return ("3d", *(f"/assets/3d/{k}{fin}?v={V}" for fin in (".mp4", ".webp", "-mini.webp")), COLOR[anim.fondo(k)])
 
     if heroe and _hay(f"/assets/3d/{heroe}.mp4"):
-        fila("pt", "Así trabaja", anim.TEXTO.get(heroe, ""), dibujo(heroe))
+        fila("pt", "Así trabaja", anim.TEXTO.get(heroe, ""), dibujo(heroe), anim.fases(heroe))
     for paso in pasos:
         ver, titulo, detalle = (paso + ["", ""])[:3]
         if ver.startswith("v:"):
@@ -127,21 +128,24 @@ def seccion(p, prods, foto_de, nombre):
             if not f:
                 continue
             media = ("foto", "", f[0], f[1], COLOR["crema"])
-        else:
+        dice, parte = (), ""
+        if ver[:2] not in ("v:", "f:"):
             k = anim.paso(ver, titulo, tipo, p["id"]) or heroe
             if not k or not _hay(f"/assets/3d/{k}.mp4"):
                 continue
-            media = dibujo(k)
-        fila("p", titulo, detalle, media)
+            media, dice = dibujo(k), anim.fases(k)
+            r = k == heroe and anim.tramo(ver, titulo, heroe)
+            if r:
+                dice, parte = r[2], f' data-r="{r[0]},{r[1]}"'
+        fila("p", titulo, detalle, media, dice, parte)
     if len(filas) < 2:
         return ""
     prim = re.search(r'data-t="(\w+)".*?data-p="([^"]+)" data-f="([^"]+)"', filas[0])
     chips = f'<ul class="usar-datos">{"".join(f"<li>{e(d)}</li>" for d in datos)}</ul>' if datos else ""
-    giro = f' data-giro="/assets/3d/{heroe}-giro.webp?v={V}"' if heroe and _hay(f"/assets/3d/{heroe}-giro.webp") else ""
     return f"""  <section class="usar" id="como-se-usa" aria-labelledby="usar-t" style="--f:{prim[3]}">
     <div class="usar-in">
       <div class="usar-cab"><h2 id="usar-t">{TITULO.get(tipo, "Cómo se usa")}</h2>{chips}</div>
-      <div class="escena"{giro}><div class="capa on {prim[1] if prim[1] != "3d" else "d3"}"><img src="{prim[2]}" alt="{e(nombre)}: {TITULO.get(tipo, "Cómo se usa").lower()}" loading="lazy" decoding="async" width="800" height="600"></div></div>
+      <div class="escena"><div class="capa on {prim[1] if prim[1] != "3d" else "d3"}"><img src="{prim[2]}" alt="{e(nombre)}: {TITULO.get(tipo, "Cómo se usa").lower()}" loading="lazy" decoding="async" width="800" height="600"></div></div>
       <ol class="pasos">{"".join(filas)}</ol>
     </div>
   </section>

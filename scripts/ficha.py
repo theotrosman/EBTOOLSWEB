@@ -21,6 +21,8 @@ SIN_DATO = re.compile(r"^(incluye|ideal|usos|aplicaciones|importante|nota|atenci
 FICHA = re.compile(r"^(material|materiales|color|marca|modelo|tipo|sistema|mango|uso|encastre|entrada|salida|alimentaci[oó]n|voltaje|tensi[oó]n|motor|funcionamiento|accionamiento|"
                    r"embrague|terminales|rosca|conexi[oó]n|cuerpo|estructura|hoja|cuchillas?|disco|origen|terminaci[oó]n|acabado|regulaci[oó]n|transmisi[oó]n|dep[oó]sito|compatib\w+|tama[nñ]o|formato|presentaci[oó]n)\b", re.I)
 GENERAL = re.compile(r"^(potencia|peso|voltaje|tensi[oó]n|velocidad|consumo)\b", re.I)  # siempre son de la máquina, estén donde estén
+CON_ADJETIVO = re.compile(r"^(características|ventajas|beneficios|especificaciones|datos|aplicaciones|usos|detalles) (profesionales|técnic[ao]s|principales|generales|recomendad[ao]s|destacad[ao]s|clave)$", re.I)
+UNIDAD = re.compile(r"(?<=\d)(?=(?:kg|cm|mm|bar|psi|hp|rpm|lts|litros)\b)", re.I)
 e = lambda s: html.escape(s, quote=True)
 
 
@@ -31,10 +33,11 @@ def _plano(s):
 def _oracion(s):
     """GRITADO -> Normal. Respeta siglas y números en lo que no está todo en mayúsculas."""
     letras = re.sub(r"[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]", "", s)
-    if len(letras) > 3 and letras == letras.upper():
+    if len(letras) > 3 and sum(c.isupper() for c in letras) > (.8 if len(letras) > 24 else .99) * len(letras):
         s = s.lower()
         s = re.sub(r"[a-záéíóúñ]", lambda m: m[0].upper(), s, count=1)
-        s = re.sub(r"\bebtools\b", "EBTOOLS", s, flags=re.I)
+        for w in ("EBTOOLS", "Argentina", "HVLP", "PSI", "HP"):
+            s = re.sub(rf"\b{w}\b", w, s, flags=re.I)
     return s
 
 
@@ -48,6 +51,8 @@ def _titulo(t, vineta):
     sin = t.rstrip(":").strip()
     if t.endswith(":") and len(t) <= 75 and ". " not in t:
         return _oracion(sin)
+    if CON_ADJETIVO.match(sin):
+        return _clave(sin)
     if _plano(sin) in TITULOS or re.match(r"^¿[^?]{3,48}\?$", t):
         return _oracion(sin)
     letras = re.sub(r"[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]", "", t)
@@ -58,11 +63,41 @@ def _titulo(t, vineta):
 
 def _dato(t):
     """("Peso", "18 kg") o None."""
-    m = re.match(r"^([^:.;¡!¿?]{2,42}):\s*(\S.{0,88})$", t)
-    if m and len(m[1].split()) <= 6 and not SIN_DATO.match(m[1]) and (re.search(r"\d", m[2]) or (FICHA.match(m[1]) and len(m[2]) <= 64)):
+    m = re.match(r"^((?:[^:.;¡!¿?]|\.(?=\s?[a-z):])){2,42}):\s*(\S.{0,88})$", t)
+    if m and len(m[1].split()) <= 7 and not SIN_DATO.match(m[1]) and (re.search(r"\d", m[2]) or (FICHA.match(m[1]) and len(m[2]) <= 64)):
         return _clave(m[1].strip()), m[2].strip().rstrip(".") if not re.search(r"\w\.\w*\.$", m[2]) else m[2].strip()
     m = CLAVE.match(t)
     return (_clave(m[1]), m[2].strip().rstrip(".")) if m else None
+
+
+def _repite(t, nombre):
+    """¿Ese primer renglón es el nombre otra vez? "Picadora N°32 – Profesional y resistente" también."""
+    if not nombre or not set(re.findall(r"\d+", t)) <= set(re.findall(r"\d+", nombre)):
+        return False
+    corto = re.split(r"\s+[–—|]\s+", t)[0]
+    if any(len(x) <= len(nombre) + 22 and difflib.SequenceMatcher(None, _plano(x), _plano(nombre)).ratio() > .72 for x in (t, corto)):
+        return True
+    suyas = set(_plano(nombre).split()); ps = [w for w in _plano(corto).replace(" lts", " litros").split() if w not in ("ebtools", "de", "y", "con", "para")]
+    return len(t) <= 100 and len(ps) >= 3 and sum(w in suyas for w in ps) >= .85 * len(ps)
+
+
+def _abre(t, sigue, pegado):
+    """Un renglón corto y sin punto es el título de lo que viene si abajo hay una lista, o un párrafo pegado."""
+    if len(t) > 60 or t[-1] in ".!?:;," or re.search(r"\d", t) or not sigue:
+        return False
+    return bool(len(t) <= 45 and VINETA.match(sigue) or pegado and len(sigue) > 95 and sigue[-1] in ".!")
+
+
+def _trozos(r):
+    """Un renglón con varias cosas pegadas, en partes: "¡No necesita mezclas! Presión de trabajo: 3 a 6 bar"."""
+    ts = [x.strip().rstrip(".") for x in re.split(r"\.\s+(?=[A-ZÁÉÍÓÚ])", r)]
+    if len(ts) > 1 and all(CLAVE.match(x) for x in ts):
+        return ts
+    m = re.match(r"^(.+?[.!])\s+([A-ZÁÉÍÓÚ][^:.!]{2,40}: .+)$", r)
+    if m and _dato(re.split(r"\.\s+(?=[A-ZÁÉÍÓÚ])", m[2])[0]):
+        return [m[1], *_trozos(m[2])]
+    m = re.match(r"^([^:.]{2,42}: \d[^.]{0,20})\.\s+([A-ZÁÉÍÓÚ][^:]+)$", r)  # "Diámetro del alambre: 3 mm. Los clips son galvanizados"
+    return [m[1], m[2]] if m and _dato(m[1]) else [r]
 
 
 def partes(descr, nombre=""):
@@ -71,33 +106,60 @@ def partes(descr, nombre=""):
     crudos = [r.strip() for r in str(descr or "").replace("\r", "").replace("\u00a0", " ").replace("\t", " ").split("\n")]
     renglones = []
     for r in crudos:
-        trozos = [x.strip().rstrip(".") for x in re.split(r"\.\s+(?=[A-ZÁÉÍÓÚ])", r)]
-        renglones += trozos if len(trozos) > 1 and all(CLAVE.match(x) for x in trozos) else [r]
+        renglones += _trozos(r)
     primero = True
-    for r in renglones:
+    saltar, antes = 0, False  # antes: si el renglón anterior tenía guion o punto
+    for n, r in enumerate(renglones):
         t = VINETA.sub("", r).strip()
+        if saltar and t:
+            saltar -= 1
+            continue
         if not t:
             hueco = hueco or not r
             continue
         vineta, s = bool(VINETA.match(r)), secciones[-1]
         if primero:
             primero = False
-            if nombre and set(re.findall(r"\d+", t)) <= set(re.findall(r"\d+", nombre)) and len(t) <= len(nombre) + 22 and difflib.SequenceMatcher(None, _plano(t), _plano(nombre)).ratio() > .72:
-                continue  # repite el nombre, que ya está arriba
+            if _repite(t, nombre):
+                para = re.search(r"\s[–—|]\s+(ideal para .+)$", t, re.I)  # repite el nombre, que ya está arriba; lo que agrega queda
+                if para:
+                    s["b"].append(("p", _clave(para[1]) + "."))
+                continue
         tit, dato = _titulo(t, vineta), _dato(t)
+        sigue = next((x for x in renglones[n + 1:] if x), "")
+        en_lista = s["titulo"] and s["b"] and s["b"][-1][0] == "li" and not antes  # punto de una lista sin guiones
+        if not tit and not dato and not vineta and hueco and not en_lista and _abre(t, sigue, n + 1 < len(renglones) and bool(renglones[n + 1])):
+            tit = _clave(t)
+        # "Incluye 2 discos de acero:" y abajo "1 disco de 6 mm", "1 disco de 8 mm": es un punto solo, no otro título
+        if t.endswith(":") and s["titulo"] and not dato:
+            medidas, cuantos = [], int((re.search(r"\d+", t) or [0])[0])
+            for x in renglones[n + 1:]:
+                y = VINETA.sub("", x).strip()
+                cabe = re.match(r"\d", y) and len(y) <= 48 or 0 < len(medidas) < cuantos and len(y) <= 20 and ":" not in y
+                if y and not (cabe and y[-1] not in ".:!"):
+                    break
+                medidas += [y] if y else []
+            if medidas and re.search(r"\d", t):
+                s["b"].append(("li", f"{t} {', '.join(medidas)}"))
+                saltar, hueco = len(medidas), False
+                continue
         if tit and not dato:
             secciones.append({"titulo": tit, "b": []})
         elif dato:
             s["b"].append(("dato", dato))
+        elif not vineta and antes and hueco and len(t) > 45 and t[-1] in ".!":
+            s["b"].append(("p", t))  # lo que cierra después de una lista
         elif vineta or (s["titulo"] and len(t) <= 150 and not (hueco and len(t) > 95 and t.endswith("."))) or (len(t) <= 90 and t[-1] not in ".!?:"):
-            s["b"].append(("li", t))
+            s["b"].append(("li", _oracion(t[:-1] if t[-1] == "." and not re.search(r"\. |\.\.$|\b\w{1,5}\.$", t) else t)))
         else:
-            s["b"].append(("p", t))
-        hueco = False
+            s["b"].append(("p", _oracion(t)))
+        hueco, antes = False, vineta
     # un renglón suelto entre párrafos no es una lista
     for s in secciones:
         if not s["titulo"] and sum(k == "li" for k, _ in s["b"]) == 1:
             s["b"] = [("p", v) if k == "li" else (k, v) for k, v in s["b"]]
+        if len(s["b"]) == 1 and s["b"][0][0] == "li" and len(s["b"][0][1]) > 70:
+            s["b"] = [("p", s["b"][0][1].rstrip(".") + ".")]
         # en una lista de renglones largos y cortos, los largos también son puntos
         puntos = [n for n, (k, _) in enumerate(s["b"]) if k == "li"]
         if s["titulo"] and puntos:
@@ -105,8 +167,13 @@ def partes(descr, nombre=""):
     return [s for s in secciones if s["b"] or s["titulo"]]
 
 
+def _valor(v):
+    """"35cm" -> "35 cm" · "80x 40" -> "80 x 40"."""
+    return re.sub(r"(?<=\d)\s*x\s*(?=\d)", " x ", UNIDAD.sub(" ", v))
+
+
 def _tabla(filas):
-    return '<table class="datos">' + "".join(f"<tr><th scope=\"row\">{e(k)}</th><td>{e(v)}</td></tr>" for k, v in filas) + "</table>"
+    return '<table class="datos">' + "".join(f"<tr><th scope=\"row\">{e(k)}</th><td>{e(_valor(v))}</td></tr>" for k, v in filas) + "</table>"
 
 
 def _punto(v):
