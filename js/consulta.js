@@ -130,7 +130,15 @@
   // Otra pestaña modificó la lista
   window.addEventListener('storage', (ev) => { if (ev.key === KEY) { items = load(); render(false); } });
 
-  function init() { build(); render(false); }
+  // El WhatsApp flotante se corre cuando taparía la guía, o cuando ya hay en pantalla un botón que hace lo mismo
+  function despejar() {
+    const f = document.querySelector('.wa-float'), q = document.querySelectorAll('.usar, .hero-btns .btn-primary, #ficha .btn-wa'), ve = new Set();
+    if (!f || !q.length || !window.IntersectionObserver) return;
+    const o = new IntersectionObserver((es) => { es.forEach((e) => ve[e.isIntersecting ? 'add' : 'delete'](e.target)); f.classList.toggle('corrido', ve.size > 0); }, { rootMargin: '-70px 0px -40px' });
+    q.forEach((x) => o.observe(x));
+  }
+
+  function init() { build(); render(false); despejar(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
