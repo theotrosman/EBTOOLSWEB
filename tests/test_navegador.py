@@ -263,6 +263,10 @@ class Navegador(unittest.TestCase):
                 expect(p.locator(".pasos [aria-current=step]")).to_have_count(1)
                 expect(p.locator(".escena .capa.on")).to_have_count(1)
                 expect(p.locator(".girar")).to_be_hidden()
+                # tocar varios seguidos, sin esperar a que cargue ninguno: queda solo el último, sin nada tapándolo
+                p.evaluate("document.querySelectorAll('.pasos button').forEach((b, k) => k && k < 4 && b.click())")
+                expect(p.locator(".escena .capa")).to_have_count(1)
+                expect(p.locator(".pasos li").nth(3)).to_have_class(re.compile("ya"))
                 p.locator(".pasos li").first.locator("button").click()
                 p.click(".girar")
                 giro = p.locator(".giro")

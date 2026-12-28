@@ -46,12 +46,30 @@ class Paginas(unittest.TestCase):
         self.assertGreater(len(g.propias), 100)
         titulos = {f"{x[0]}|{x[1]}" for pasos in [*g.generales.values(), *(p for p, _ in g.propias.values())] for x in pasos}
         for clave, dibujo in animaciones.PASOS.items():
-            self.assertIn(clave.split("@")[0], titulos, "ese paso ya no existe")
-        dibujos = set(animaciones.HEROE.values()) | (set(animaciones.PASOS.values()) - {"*"})
+            self.assertIn(re.split("[@#]", clave)[0], titulos, "ese paso ya no existe")
+        dibujos = set(animaciones.HEROE.values()) | {k for k in animaciones.PASOS.values() if "*" not in k}
         for k in dibujos:
             for f in (f"{k}.mp4", f"{k}.webp", f"{k}-mini.webp"):
                 self.assertTrue((RAIZ / "assets/3d" / f).exists(), f)
         self.assertEqual(set(animaciones.HEROE.values()) - set(animaciones.TEXTO), set())
+
+    def test_cada_paso_muestra_su_maquina(self):
+        """Aceitar, lavar o desinfectar se ve con la máquina de esa ficha, no con la de otra."""
+        ve = animaciones.paso
+        self.assertEqual(ve("aceite", "Una gota de aceite", "pinza", 1), "aceitar-pinza")
+        self.assertEqual(ve("aceite", "Una gota de aceite", "poda", 15), "aceitar-podar")
+        self.assertEqual(ve("agua", "Vaciá el agua seguido", "filtro", 37), "purgar-trampa-agua")
+        self.assertEqual(ve("agua", "Lavá la pistola de pintar", "kit-aire", 121), "lavar-pintar-succion-gris")
+        self.assertEqual(ve("manija", "Girá la manija", "picadora-manual", 66), "picar")
+        self.assertIsNone(ve("v:1-1", "Sacá el empujador", "pinza", 1))
+        for f in sorted((RAIZ / "producto").glob("*.html")):
+            i, h = f.stem, f.read_text(encoding="utf-8").split('id="como-se-usa"')[-1].split("</section>")[0]
+            suyo = animaciones.heroe(i) if i.isdigit() else None
+            for k in set(re.findall(r'data-v="/assets/3d/([\w-]+)\.mp4', h)) if suyo else ():
+                for otro in set(animaciones.HEROE.values()):
+                    if k.endswith("-" + otro) and k not in animaciones.PASOS.values() and k != suyo:
+                        with self.subTest(f.name, dibujo=k):
+                            self.assertTrue(suyo in k, f"{k} es de otra máquina")
 
     def test_fichas_con_dibujos(self):
         """Todas las fichas traen los pasos escritos en la página, y lo que muestran está en el sitio."""
@@ -64,7 +82,7 @@ class Paginas(unittest.TestCase):
                 seccion = h.split('id="como-se-usa"')[1].split("</section>")[0]
                 self.assertGreaterEqual(seccion.count("<li class="), 3)
                 for ruta in set(re.findall(r'(?:src|data-[vp]|data-giro)="(/[^"]+)"', seccion)):
-                    self.assertTrue((RAIZ / ruta.lstrip("/")).exists(), ruta)
+                    self.assertTrue((RAIZ / ruta.lstrip("/").split("?")[0]).exists(), ruta)
                 self.assertNotIn("supabase", seccion)
 
     def test_hay_paginas(self):

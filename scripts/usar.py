@@ -93,6 +93,9 @@ def _heroe(p, tipo, prods):
     return anim.heroe(p["id"]) or next((anim.heroe(q["id"]) for q in prods if p["id"] not in guias().propias and guias().tipo(q) == tipo and anim.heroe(q["id"])), None)
 
 
+V = 2  # subirlo cuando se rehacen dibujos que ya estaban publicados: si no, el que ya entró sigue viendo los viejos
+
+
 def _hay(rel):
     return os.path.exists(os.path.join(ROOT, rel.lstrip("/")))
 
@@ -110,7 +113,7 @@ def seccion(p, prods, foto_de, nombre):
                      f'{f"<p>{e(detalle)}</p>" if detalle else ""}</li>')
 
     def dibujo(k):
-        return ("3d", f"/assets/3d/{k}.mp4", f"/assets/3d/{k}.webp", f"/assets/3d/{k}-mini.webp", COLOR[anim.fondo(k)])
+        return ("3d", *(f"/assets/3d/{k}{fin}?v={V}" for fin in (".mp4", ".webp", "-mini.webp")), COLOR[anim.fondo(k)])
 
     if heroe and _hay(f"/assets/3d/{heroe}.mp4"):
         fila("pt", "Así trabaja", anim.TEXTO.get(heroe, ""), dibujo(heroe))
@@ -134,7 +137,7 @@ def seccion(p, prods, foto_de, nombre):
         return ""
     prim = re.search(r'data-t="(\w+)".*?data-p="([^"]+)" data-f="([^"]+)"', filas[0])
     chips = f'<ul class="usar-datos">{"".join(f"<li>{e(d)}</li>" for d in datos)}</ul>' if datos else ""
-    giro = f' data-giro="/assets/3d/{heroe}-giro.webp"' if heroe and _hay(f"/assets/3d/{heroe}-giro.webp") else ""
+    giro = f' data-giro="/assets/3d/{heroe}-giro.webp?v={V}"' if heroe and _hay(f"/assets/3d/{heroe}-giro.webp") else ""
     return f"""  <section class="usar" id="como-se-usa" aria-labelledby="usar-t" style="--f:{prim[3]}">
     <div class="usar-in">
       <div class="usar-cab"><h2 id="usar-t">{TITULO.get(tipo, "Cómo se usa")}</h2>{chips}</div>

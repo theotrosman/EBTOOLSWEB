@@ -25,8 +25,10 @@ export const texto = (t, an, color = '#16181c', al = 1, peso = 800) => { const c
 /** Flecha gorda: recta (hacia arriba) o curva (alrededor de z) */
 export const flecha = (L, k = M.negro, g = 1) => poner(forma([[-2.6 * g, 0], [2.6 * g, 0], [2.6 * g, L - 7 * g], [6.4 * g, L - 7 * g], [0, L], [-6.4 * g, L - 7 * g], [-2.6 * g, L - 7 * g]], 2, k, .5), 0, 0, -1);
 export const flechaCurva = (R, a, b, k = M.negro, g = 1) => { const f = new T.Shape(), s = Math.sign(b - a), c = b - s * 7 * g / R; f.absarc(0, 0, R + 2.4 * g, a, c, s < 0); f.lineTo(Math.cos(c) * (R + 6.4 * g), Math.sin(c) * (R + 6.4 * g)); f.lineTo(Math.cos(b) * R, Math.sin(b) * R); f.lineTo(Math.cos(c) * (R - 6.4 * g), Math.sin(c) * (R - 6.4 * g)); f.lineTo(Math.cos(c) * (R - 2.4 * g), Math.sin(c) * (R - 2.4 * g)); f.absarc(0, 0, R - 2.4 * g, c, a, s > 0); return poner(forma(f, 2, k, .5), 0, 0, -1); };
+/** Una faja que tapa la unión de dos piezas redondas (el eje es x) y se va abriendo desde arriba, a medida que se corta */
+export const costura = (r, w, k, n = 32) => { const s = rep(n, i => { const m = malla(new T.CylinderGeometry(r, r, w, 2, 1, true, i / n * PI * 2, PI * 2 / n + .02), k); m.userData.y = r * Math.sin((i + .5) / n * PI * 2); return m; }), g = G(s); g.rotation.z = PI / 2; return { o: G(g), abrir(y) { s.forEach(m => { m.visible = m.userData.y < y; }); } }; };
 // ---------- cosas que se repiten ----------
-export const MADERA = pintado(512, (x, w) => { x.fillStyle = '#c98d52'; x.fillRect(0, 0, w, w); for (let i = 0; i < 90; i++) { x.strokeStyle = `rgba(${i % 2 ? '120,70,30' : '235,190,140'},${az(.06, .24)})`; x.lineWidth = az(1, 5); x.beginPath(); const y = az(0, w); x.moveTo(0, y); x.bezierCurveTo(w * .3, y + az(-14, 14), w * .6, y + az(-14, 14), w, y); x.stroke(); } }, { roughness: .55, clearcoat: .25 }); MADERA.map.repeat.set(1 / 1, 1);
+export const MADERA = pintado(512, (x, w) => { x.fillStyle = '#c98d52'; x.fillRect(0, 0, w, w); for (let i = 0; i < 90; i++) { x.strokeStyle = `rgba(${i % 2 ? '120,70,30' : '235,190,140'},${az(.06, .24)})`; x.lineWidth = az(1, 5); x.beginPath(); const y = az(0, w); x.moveTo(0, y); x.bezierCurveTo(w * .3, y + az(-14, 14), w * .6, y + az(-14, 14), w, y); x.stroke(); } }, { roughness: .6, clearcoat: 0 }); MADERA.map.repeat.set(1 / 1, 1);
 export const mesa = (w, d, y = 0, e = 5) => bloque(-w / 2, y - e, d / 2, w, e, d, 1.6, MADERA);
 export const pelota = (x, y, z, r, k) => poner(bola(r, k), x, y, z);
 export const AMAR = mat('#ffc93c'), TELA = mat('#2f6fb5', { roughness: .8, clearcoat: 0 }), CEMENTO = mat('#b9b6ae', { roughness: .95, clearcoat: 0 }), ORO = M.bronce, PLASTICO = mat('#eef1f4', { roughness: .35 }), CUERO = mat('#c8a06a', { roughness: .7, clearcoat: .1 });
@@ -54,16 +56,16 @@ export const tajo = (r = 6) => { const c = bulto(r, az() > .35 ? M.carne : M.car
 export const tira = (l = 26, r = 3.4) => { const k = az() > .5 ? M.carne : M.carne2, o = bloque(-l / 2, -r * .75, r, l, r * 1.5, r * 2, r * .6, k, 8), p = o.geometry.attributes.position, d = az(1, 2.4), f = az(0, 6); for (let i = 0; i < p.count; i++) { const x = p.getX(i) / l; p.setY(i, p.getY(i) + Math.sin(x * 5 + f) * d * .5); p.setZ(i, p.getZ(i) + Math.sin(x * 4 + f * 2) * d); } o.geometry.computeVertexNormals(); return G(o, ...[-.35, .3].map(q => tubo([V(-l * .42, r * .72, r * q), V(0, r * .8, r * q + d * .5), V(l * .4, r * .72, r * q)], .5, M.grasa, 16))); };
 export const empujador = () => G(poner(torno([[0, 0], [8.4, 0], [9, 1], [9, 20], [8.4, 21.4], [5.4, 23], [5, 32], [6.2, 34], [6.4, 50], [5, 54], [0, 55]], PLASTICO)));
 const picando = ({ elec = false, empuja = false, grande = false } = {}) => () => {
-  const p = picadora({ elec, grande }), y = 48, b = bandeja(76, 46), m = monte(70, 24, 13), arriba = y + (elec ? 54 : 44), mo = [], n = elec ? 11 : 0; poner(p.g, 0, y, 0); poner(b, 0, 0, 24); poner(m, 0, 1.6, 22);
+  const p = picadora({ elec, grande }), y = 48, b = bandeja(80, 50), m = monte(70, 17, 13), arriba = y + (elec ? 54 : 44), mo = [], n = elec ? 11 : 0; poner(p.g, 0, y, 0); poner(b, 0, 0, 24); poner(m, 0, 1.6, 22);
   for (let i = 0; i < n; i++) mo.push(poner(tira(az(20, 28)), az(-12, 12), arriba + (i > 6 ? 5.4 : 0), -62 - (i % 7) * 5.4 + (i > 6 ? 3 : 0), 0, az(-.25, .25), 0));
   const caen = rep(4, () => tira(24)), emp = empujador(), N = caen.length;
-  return { o: G(p.g, b, m, mo, caen, (elec || empuja) ? emp : []), cada(t) { p.man.rotation.z = -t * PI * 4; p.picar(tr(t, .02, .5)); m.scale.setScalar(mez(.25, 1, tr(t, .25, .9)));
+  return { o: G(p.g, b, m, mo, caen, (elec || empuja) ? emp : []), cada(t) { p.man.rotation.z = -t * PI * 4; p.picar(tr(t, .02, .5)); const mo_ = mez(.25, 1, tr(t, .25, .9)); m.scale.set(mo_ * 1.3, mo_, mo_);
     const e = elec || empuja ? .5 - .5 * Math.cos(t * PI * 4) : 0; emp.position.set(0, arriba + 30 - 34 * e, -32);
     caen.forEach((c, i) => { const u = (t + i / N) % 1, q = elec || empuja ? ((t * 2 + i) % N) : 0; if (elec || empuja) { const f = (t * 2) % 1, act = i === Math.floor(t * 2) % N; c.visible = act; c.rotation.set(0, 0, PI / 2); c.position.set(0, arriba + 14 - 44 * sv(cl(f * 1.5)), -32); } else { c.rotation.set(.12 * Math.sin(i * 3), i, PI / 2 + .12 * Math.cos(i)); c.position.set(Math.cos(i * 2) * 4, arriba + 62 - 84 * u * u - 6 * u, -32 + Math.sin(i * 2) * 4); c.visible = u < .97; } }); } };
 };
-esc('picar', 'amarillo', [40, 15, 318, 0, 52, -16], 4, picando(), { velo: .05, tapa: .72 });
-esc('picar-elec', 'amarillo', [44, 17, 372, 0, 56, -36], 4, picando({ elec: true }), { velo: .05, tapa: .72 });
-esc('picar-32', 'amarillo', [44, 17, 372, 0, 56, -36], 4, picando({ elec: true, grande: true }), { velo: .05, tapa: .72 });
+esc('picar', 'amarillo', [40, 15, 334, 0, 49, -14], 4, picando(), { velo: .05, tapa: .72 });
+esc('picar-elec', 'amarillo', [44, 17, 384, 0, 54, -34], 4, picando({ elec: true }), { velo: .05, tapa: .72 });
+esc('picar-32', 'amarillo', [44, 17, 384, 0, 54, -34], 4, picando({ elec: true, grande: true }), { velo: .05, tapa: .72 });
 esc('empujar', 'naranja', [38, 26, 300, 0, 66, -22], 3.2, picando({ empuja: true }), { velo: .05, tapa: .5 });
 const sinfin = () => { const o = [poner(cil(6, 6, 34, M.fundido), 0, 0, -20, PI / 2), tubo(rep(121, i => { const a = i / 120 * PI * 6; return V(Math.cos(a) * 13, Math.sin(a) * 13, -36 + i / 120 * 32); }), 2.6, M.fundido, 240), bloque(-2.6, -2.6, 12, 5.2, 5.2, 16, .6, M.acero)]; return G(o); };
 esc('armar-cuchilla', 'naranja', [60, 14, 318, 0, 44, 8], 4, () => {

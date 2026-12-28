@@ -21,10 +21,12 @@ function getSupabase() {
 
 const links  = v => (Array.isArray(v) ? v : []).map(Seguro.url).filter(Boolean);
 const claves = v => (Array.isArray(v) ? v : []).filter(Seguro.clave);
+// la marca de las cuchillas no se nombra
+const sinMarca = t => (t || '').replace(/(autoafilables) Salvador\b/g, '$1');
 const aProducto = p => ({
   id: Number(p.id), name: p.name || '', slug: p.slug,
   cats: claves(p.cats), subcats: claves(p.subcats),
-  img: Seguro.url(p.img), short: p.short || '', desc: p.descr || '',
+  img: Seguro.url(p.img), short: p.short || '', desc: sinMarca(p.descr),
   images:        links(p.images),
   videos:        links(p.videos),
   related_ids:   (p.related_ids || []).map(Number),
@@ -113,6 +115,6 @@ async function loadDetallesFromSupabase() {
   const porId = new Map((data || []).map(d => [Number(d.id), d]));
   PRODUCTS.forEach(p => {
     const d = porId.get(p.id);
-    if (d) { p.desc = d.descr || ''; p.images = links(d.images); }
+    if (d) { p.desc = sinMarca(d.descr); p.images = links(d.images); }
   });
 }
