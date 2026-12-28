@@ -39,7 +39,7 @@ import usar
 import titulos
 from nombres import lindo, slug, tildes
 from textos_guias import GUIAS, RUBROS
-from textos_tipos import EXTRA, TIPOS
+from textos_tipos import EXTRA, OTROS_NOMBRES, TIPOS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUPA = "https://orrvqtrjvzksvgstkjle.supabase.co/rest/v1"
@@ -460,6 +460,20 @@ def card(p):
             f'<span>{e(lindo(p["name"]))}</span></a></li>')
 
 
+def por_numero(items):
+    """Los discos y cuchillas ordenados como se piden: primero el número de la picadora y después el agujero."""
+    juegos = {}
+    for p in items:
+        m = re.search(r"N° (\d+) - ([\d,]+) mm", lindo(p["name"]))
+        if m:
+            juegos.setdefault(int(m[1]), []).append((float(m[2].replace(",", ".")), m[2], p["id"]))
+    diametro = {22: "82 mm", 32: "100 mm", 42: "130 mm"}  # los mismos de la guía qué disco de picadora usar
+    filas = "".join(f'<tr><td>N° {n}</td><td>{"cerca de " + diametro[n] if n in diametro else "—"}</td><td>{", ".join(f"""<a href="/producto/{i}">{t}&nbsp;mm</a>""" for _, t, i in sorted(js))}</td></tr>'
+                    for n, js in sorted(juegos.items()))
+    return (f'  <section class="section">\n    <h2>Elegí por el número de tu picadora</h2>\n    <div class="tabla"><table><thead><tr><th>Picadora</th><th>Diámetro del disco</th>'
+            f'<th>Agujeros que hay</th></tr></thead><tbody>{filas}</tbody></table></div>\n  </section>\n') if filas else ""
+
+
 def migas(*pasos):
     """Ruta de la página: (texto, url) de cada paso; el último va sin enlace."""
     pasos = [("Inicio", "/")] + list(pasos)
@@ -739,6 +753,8 @@ def main():
         secciones = f'  <section class="section">\n    <ul class="grid">{"".join(card(p) for p in maq or acc)}</ul>\n  </section>\n'
         if maq and acc:
             secciones += f'  <section class="section">\n    <h2>Repuestos y accesorios</h2>\n    <ul class="grid">{"".join(card(p) for p in acc)}</ul>\n  </section>\n'
+        if k == "cuchillas-y-discos":
+            secciones = por_numero(items) + secciones
         faqs = txt.get("faq") or []
         g = guias.get(txt.get("guia"))
         hermanos = [y for y in con_pagina.values() if y["cat"] == x["cat"] and y is not x]
@@ -749,7 +765,7 @@ def main():
                miga + f"""  <header class="intro">
     <div class="cat"><a href="/categoria/{x['cat']}">{e(c['label'])}</a></div>
     <h1>{e(h1)}</h1>
-    {"".join(f"<p>{enlaces(i)}</p>" for i in intro)}
+    {"".join(f"<p>{enlaces(i)}</p>" for i in intro)}{f"<p>También se busca como {e(OTROS_NOMBRES[k])}.</p>" if k in OTROS_NOMBRES else ""}
     {boton_wa(x['nombre'][0].lower() + x['nombre'][1:])}
   </header>
 {secciones}"""
@@ -1026,9 +1042,16 @@ def main():
     new_idx = re.sub(r"<!-- CATS:START.*?<!-- CATS:END -->", block, idx, flags=re.S)
 
     # ------------------------------------------------------------ rubros y guías en la home
+    por_cat = [(c, xs) for c, xs in ((c, [x for x in con_pagina.values() if x["cat"] == c["key"]]) for c in cats) if xs]
+    por_cat.sort(key=lambda y: -len(y[1]))
     rub = ("<!-- RUBROS:START (generado por scripts/prerender.py) -->\n"
            '  <ul class="rubros">\n' + "".join(f'    <li><a href="/equipamiento/{r["slug"]}">{e(r["label"])}</a></li>\n' for r in RUBROS) + "  </ul>\n"
-           '  <h3 class="rubros-sub">Guías para elegir</h3>\n  <ul class="rubros-guias">\n'
+           '  <h3 class="rubros-sub">Por máquina o herramienta</h3>\n'
+           # sin estos enlaces, la página más fuerte del sitio no llevaba a ninguna de las páginas por tipo y Google las dejaba para después
+           + "".join(f'  <details class="maquinas"{" open" if n == 0 else ""}><summary>{e(c["label"])}</summary><ul class="rubros-guias">'
+                     + "".join(f'<li><a href="{x["url"]}">{e(x["txt"].get("h1") or x["nombre"])}</a></li>' for x in xs) + "</ul></details>\n"
+                     for n, (c, xs) in enumerate(por_cat))
+           + '  <h3 class="rubros-sub">Guías para elegir</h3>\n  <ul class="rubros-guias">\n'
            + "".join(f'    <li><a href="/guias/{g["slug"]}">{e(g["h1"])}</a></li>\n' for g in GUIAS[:3] + GUIAS[5:6] + GUIAS[8:10])
            + '  </ul>\n  <a class="btn-outline" href="/guias">Ver todas las guías</a>\n  <!-- RUBROS:END -->')
     new_idx = re.sub(r"<!-- RUBROS:START.*?<!-- RUBROS:END -->", lambda m: rub, new_idx, flags=re.S)
