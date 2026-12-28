@@ -214,5 +214,5 @@ const Etiquetas = (() => {
     $('et-imprimir').addEventListener('click', imprimir);
     $('et-bajar').addEventListener('click', bajar);
   });
-  return { abrir, imagen, _probar: async (e, t, s, an, al) => { elegido = e; tipo = t; estilo = s; w = an; h = al; await cargarLogo(); await cargarEscena(e); return { ...dibujar(), datos: datos() }; } };
+  return { abrir, imagen, _probar: async (e, t, s, an, al) => { await cargarLogo(); await cargarEscena(e); elegido = e; tipo = t; estilo = s; w = an; h = al; return { ...dibujar(), datos: datos() }; } };
 })();
