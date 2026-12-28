@@ -12,7 +12,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=37">
+  <link rel="stylesheet" href="css/panel.css?v=38">
 </head>
 <body>
 
@@ -198,19 +198,26 @@
 
     <section id="tab-estadisticas" class="tab-panel">
       <div class="panel-head">
-        <div><h2>Estadísticas</h2><p id="stats-subhead">Los porcentajes comparan con el período anterior.</p></div>
+        <div><h2>Estadísticas</h2><p>Qué hace la gente que entra a la web.</p></div>
         <div class="panel-head-actions">
           <div class="heat-range-pills" id="stats-range"><button class="heat-pill" data-days="1">Hoy</button><button class="heat-pill active" data-days="7">7 días</button><button class="heat-pill" data-days="30">30 días</button><button class="heat-pill" data-days="90">90 días</button><button class="heat-pill" data-days="">Siempre</button></div>
           <button class="btn-ghost" id="stats-refresh">Actualizar</button>
         </div>
       </div>
-      <div class="partes" id="stats-partes" role="tablist"><button type="button" role="tab" data-parte="resumen" class="on">Resumen</button><button type="button" role="tab" data-parte="productos">Productos</button><button type="button" role="tab" data-parte="personas">Personas</button><button type="button" role="tab" data-parte="recorridos">Recorridos</button></div>
-      <div id="stats-loading" class="empty" style="display:none">Cargando estadísticas…</div>
-      <div id="stats-error" class="stats-setup" style="display:none"></div>
-      <div id="stats-body" style="display:none">
+      <div class="es-periodo">
+        <div aria-live="polite"><h3 id="stats-periodo"></h3><p id="stats-compara"></p></div>
+        <div class="es-mover">
+          <button type="button" id="stats-antes" aria-label="Ver el período anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <button type="button" id="stats-fecha" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Elegir fecha</button>
+          <button type="button" id="stats-despues" aria-label="Ver el período siguiente"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="partes" id="stats-partes" role="tablist"><button type="button" role="tab" aria-selected="true" data-parte="resumen" class="on">Resumen</button><button type="button" role="tab" aria-selected="false" data-parte="productos">Productos</button><button type="button" role="tab" aria-selected="false" data-parte="personas">Personas</button><button type="button" role="tab" aria-selected="false" data-parte="recorridos">Recorridos</button></div>
+      <div id="stats-error" class="stats-setup" hidden></div>
+      <div id="stats-body">
         <div data-parte="resumen">
-          <div class="stats-kpis" id="stats-kpis"></div>
-          <div class="stats-card"><div class="stats-card-head"><h3>Actividad por día</h3><div class="stats-legend" id="tl-legend"></div></div><div class="stats-chart-box"><canvas id="chart-timeline"></canvas></div></div>
+          <div class="es-kpis" id="stats-kpis" role="group" aria-label="Números del período. Tocá uno para verlo en el gráfico"></div>
+          <div class="stats-card"><div class="stats-card-head"><h3 id="stats-serie-t">Personas por día</h3><span class="stats-sub" id="stats-serie-s"></span></div><div class="stats-chart-box"><canvas id="chart-timeline" role="img"></canvas></div></div>
           <div class="stats-grid-2">
             <div class="stats-card"><div class="stats-card-head"><h3>De la visita a la consulta</h3><span class="stats-sub">cuántos llegan a cada paso</span></div><div id="stats-funnel" class="stats-funnel"></div></div>
             <div class="stats-card"><div class="stats-card-head"><h3>Productos más consultados</h3><span class="stats-sub">por WhatsApp</span></div><div id="stats-wa-products" class="stats-rank"></div></div>
@@ -227,16 +234,16 @@
           </div>
           <div class="stats-grid-2">
             <div class="stats-card"><div class="stats-card-head"><h3>¿Los abren cuando los ven?</h3><span class="stats-sub">de cada 100 que lo vieron, cuántos entraron</span></div><div id="stats-ctr" class="stats-rank libre"></div></div>
-            <div class="stats-card"><div class="stats-card-head"><h3>Categorías que más eligen</h3></div><div class="stats-chart-box sm"><canvas id="chart-cats"></canvas></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Categorías que más eligen</h3></div><div id="stats-cats" class="stats-rank"></div></div>
           </div>
         </div>
         <div data-parte="personas" hidden>
           <div class="stats-grid-3">
-            <div class="stats-card"><div class="stats-card-head"><h3>De dónde llegan</h3></div><div class="stats-chart-box sm"><canvas id="chart-sources"></canvas></div></div>
-            <div class="stats-card"><div class="stats-card-head"><h3>Con qué entran</h3></div><div class="stats-chart-box sm"><canvas id="chart-devices"></canvas></div></div>
-            <div class="stats-card"><div class="stats-card-head"><h3>¿Ya habían entrado?</h3></div><div class="stats-chart-box sm"><canvas id="chart-newret"></canvas></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>De dónde llegan</h3></div><div id="stats-sources" class="stats-rank"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>Con qué entran</h3></div><div id="stats-devices"></div></div>
+            <div class="stats-card"><div class="stats-card-head"><h3>¿Ya habían entrado?</h3></div><div id="stats-newret"></div></div>
           </div>
-          <div class="stats-card"><div class="stats-card-head"><h3>Cuándo entran</h3><span class="stats-sub">más naranja, más visitas</span></div><div id="stats-hours" class="stats-hours"></div></div>
+          <div class="stats-card" id="stats-hours-card"><div class="stats-card-head"><h3>Cuándo entran</h3><span class="stats-sub">más naranja, más visitas</span></div><div id="stats-hours" class="stats-hours" tabindex="0" role="group" aria-label="Visitas por día de la semana y hora"></div></div>
           <div class="stats-grid-3">
             <div class="stats-card"><div class="stats-card-head"><h3>Provincias</h3></div><div id="stats-regions" class="stats-rank"></div></div>
             <div class="stats-card"><div class="stats-card-head"><h3>Ciudades</h3></div><div id="stats-cities" class="stats-rank"></div></div>
@@ -258,6 +265,7 @@
             <div class="stats-card"><div class="stats-card-head"><h3>Cuánto se quedan</h3><span class="stats-sub">promedio por visita</span></div><div id="stats-engagement" class="stats-rank"></div></div>
           </div>
         </div>
+        <p class="stats-bot-note" id="stats-bot-note" hidden></p>
       </div>
     </section>
 
@@ -456,7 +464,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="js/config.js?v=21"></script>
 <script src="js/seguro.js?v=2"></script>
-<script src="js/panel.js?v=38"></script>
+<script src="js/fechas.js?v=1"></script>
+<script src="js/panel.js?v=39"></script>
 <script src="js/usuarios.js?v=7"></script>
 <script src="js/usos.js?v=2"></script>
 <script src="js/qr.js?v=1"></script>
@@ -470,6 +479,6 @@
 <script src="js/control.js?v=2"></script>
 <script src="js/compras.js?v=5"></script>
 <script src="js/prospector-gate.js?v=5"></script>
-<script src="js/guia.js?v=7"></script>
+<script src="js/guia.js?v=8"></script>
 </body>
 </html>

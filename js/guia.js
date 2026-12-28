@@ -35,6 +35,7 @@
     orden: () => [{ t: 'Tocá el número de un producto y escribí en qué lugar lo querés. También podés arrastrarlo o usar las flechas. Al terminar, tocá Guardar cambios.', ver: '#order-table' }],
     estadisticas: () => [
       { t: 'Si mirás una sola cosa, que sea qué productos consultan por WhatsApp. Esos conviene ponerlos primeros en Orden.', ver: '#stats-wa-products' },
+      { t: 'Para ver un día puntual tocá Elegir fecha. También podés tocar una barra del gráfico.', ver: '#stats-fecha' },
       { t: 'En Productos, adentro de Estadísticas, podés ver qué buscó la gente y no encontró. Puede ser algo para cargar.', ver: '[data-parte=productos]' },
     ],
     mail: () => [{ t: 'Estas son las empresas que entraron a la web desde un mail. Si alguna entró varias veces, es buen momento para llamarla.', ver: '#mail-leads' }],
