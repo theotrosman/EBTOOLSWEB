@@ -290,7 +290,7 @@
 
   function pintarItems() {
     el('items').innerHTML = d.items.map((i, n) => `<div class="cp-item" data-n="${n}">
-        ${i.img ? `<img src="${esc(i.img)}" alt="">` : '<span class="cp-rombo" aria-hidden="true"></span>'}
+        ${i.img ? `<img src="${esc(mini(i.img, 160))}" alt="" loading="lazy">` : '<span class="cp-rombo" aria-hidden="true"></span>'}
         <div class="cp-que">${i.pid ? `<b>${esc(i.nombre)}</b>` : `<input data-c="nombre" maxlength="160" value="${esc(i.nombre)}" placeholder="Qué es (envío, repuesto…)" aria-label="Qué es">`}
           <input data-c="detalle" class="cp-det" maxlength="240" value="${esc(i.detalle)}" placeholder="Aclaración (medida, modelo, color…)" aria-label="Aclaración"></div>
         <button class="icon-btn danger" data-a="sacar" aria-label="Sacar ${esc(i.nombre || 'este renglón')}">${X}</button>
