@@ -251,6 +251,32 @@ class Navegador(unittest.TestCase):
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.sin_fallas()
 
+    def test_ficha_como_se_usa(self):
+        """Los pasos se tocan, avanzan y cambian el dibujo; el del producto se gira con el dedo y con el teclado."""
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/producto/188", ancho=ancho, espera="#como-se-usa.viva")
+                p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+                expect(p.locator(".pasos li.ya")).to_contain_text("Así trabaja")
+                p.locator(".pasos li").nth(2).locator("button").click()
+                expect(p.locator(".pasos li.ya")).to_contain_text("Desenchufá")
+                expect(p.locator(".pasos [aria-current=step]")).to_have_count(1)
+                expect(p.locator(".escena .capa.on")).to_have_count(1)
+                expect(p.locator(".girar")).to_be_hidden()
+                p.locator(".pasos li").first.locator("button").click()
+                p.click(".girar")
+                giro = p.locator(".giro")
+                expect(giro).to_be_focused()
+                p.wait_for_timeout(1100)  # el vaivén que muestra que se puede girar
+                antes = int(giro.get_attribute("aria-valuenow"))
+                p.keyboard.press("ArrowRight")
+                self.assertEqual(int(giro.get_attribute("aria-valuenow")), antes + 1)
+                p.click(".girar")
+                expect(p.locator(".escena.girando")).to_have_count(0)
+                self.assertEqual(p.locator(".tam .este").count(), 1)
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_datos_maliciosos_no_se_ejecutan(self):
         for ruta, espera in (("/", ".product-card"), ("/producto?nuevo=7", "#product-name:not(:empty)")):
             with self.subTest(ruta):

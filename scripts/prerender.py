@@ -34,6 +34,7 @@ import urllib.request
 from datetime import date
 
 from ficha import ficha
+import usar
 from nombres import lindo, slug, tildes
 from textos_guias import GUIAS, RUBROS
 from textos_tipos import EXTRA, TIPOS
@@ -319,7 +320,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=2"))
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=1"))
 CHIP_EXTRA = ' class="extra"'
 
 
@@ -517,6 +518,14 @@ def main():
             gemelos.setdefault(k, []).append(p)
     mellizos = {p["id"] for ps in gemelos.values() if len(ps) > 1 for p in ps}
 
+    # las fotos que usan las guías, por su ruta en el catálogo: (grande, chica)
+    por_ruta = {}
+    for q in prods:
+        for n, u in enumerate(fuentes(q)):
+            if (q["id"], n, "g") in FOTOS and "/public/" in u:
+                por_ruta.setdefault(u.split("/public/")[1], (foto(q, n), FOTOS.get((q["id"], n, "c")) or foto(q, n)))
+    foto_de = lambda ruta: por_ruta.get(ruta)
+
     # ------------------------------------------------------------ productos
     active_ids = set()
     for p in prods:
@@ -553,7 +562,14 @@ def main():
         mismo_tipo = len(rel) >= 3
         if not mismo_tipo:
             rel += [q for q in prods if q["id"] != pid and q not in rel and cats_p & set(q.get("cats") or [])]
-        rel = rel[:8]
+        medidas_html, hermanos = usar.elegir(p, prods, lambda q: foto(q, 0, "c"))
+        titulo_va, van = usar.guias().con_que_va(p, prods)
+        van = [q for q in van if q["id"] != pid and q["id"] not in hermanos][:8]
+        ya = hermanos | {q["id"] for q in van}
+        mio = usar.guias().tipo(p)  # primero los que son lo mismo; después, los demás de la categoría
+        rel = sorted((q for q in rel if q["id"] not in ya), key=lambda q: usar.guias().tipo(q) != mio)[:8]
+        va_html = f'  <section class="section">\n    <h2>{e(titulo_va)}</h2>\n    <ul class="grid">{"".join(card(q) for q in van)}</ul>\n  </section>\n' if van else ""
+        usar_html = usar.seccion(p, prods, foto_de, name)
 
         pasos = [(cat_map[tipo["cat"]]["label"], f"/categoria/{tipo['cat']}"), (tipo["nombre"], tipo["url"])] if tipo else (
             [(primary["label"], f"/categoria/{primary['key']}")] if primary else [])
@@ -605,7 +621,7 @@ def main():
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, img, "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=1">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
+        page = head(title, meta, url, img, "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
     <div class="fotos">
       <div class="marco">
         <ul class="tira" id="tira" tabindex="0" aria-label="Fotos y videos">{tira}</ul>
@@ -636,7 +652,7 @@ def main():
       {guia_html}
     </div>
   </main>
-{detalle}{related_html}""" + foot(cats, FICHA_JS)
+{usar_html}{medidas_html}{detalle}{va_html}{related_html}""" + foot(cats, FICHA_JS)
         write(f"producto/{pid}.html", page)
 
     # borra páginas de productos que ya no están activos

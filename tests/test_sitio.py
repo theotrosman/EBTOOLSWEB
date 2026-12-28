@@ -7,7 +7,9 @@ import unittest
 from html.parser import HTMLParser
 
 from tests import RAIZ
+import animaciones
 import ficha
+import usar
 import nombres
 
 PRIVADAS = {"panel.html", "404.html"}
@@ -36,6 +38,35 @@ def existe(ruta):
 
 
 class Paginas(unittest.TestCase):
+
+    def test_como_se_usa(self):
+        """Los pasos de las fichas salen de los mismos archivos que la guía del QR, y cada dibujo que nombran existe."""
+        g = usar.guias()
+        self.assertGreater(len(g.generales), 50)
+        self.assertGreater(len(g.propias), 100)
+        titulos = {f"{x[0]}|{x[1]}" for pasos in [*g.generales.values(), *(p for p, _ in g.propias.values())] for x in pasos}
+        for clave, dibujo in animaciones.PASOS.items():
+            self.assertIn(clave.split("@")[0], titulos, "ese paso ya no existe")
+        dibujos = set(animaciones.HEROE.values()) | (set(animaciones.PASOS.values()) - {"*"})
+        for k in dibujos:
+            for f in (f"{k}.mp4", f"{k}.webp", f"{k}-mini.webp"):
+                self.assertTrue((RAIZ / "assets/3d" / f).exists(), f)
+        self.assertEqual(set(animaciones.HEROE.values()) - set(animaciones.TEXTO), set())
+
+    def test_fichas_con_dibujos(self):
+        """Todas las fichas traen los pasos escritos en la página, y lo que muestran está en el sitio."""
+        fichas = sorted((RAIZ / "producto").glob("*.html"))
+        self.assertGreater(len(fichas), 100)
+        for f in fichas:
+            h = f.read_text(encoding="utf-8")
+            with self.subTest(f.name):
+                self.assertEqual(h.count('id="como-se-usa"'), 1)
+                seccion = h.split('id="como-se-usa"')[1].split("</section>")[0]
+                self.assertGreaterEqual(seccion.count("<li class="), 3)
+                for ruta in set(re.findall(r'(?:src|data-[vp]|data-giro)="(/[^"]+)"', seccion)):
+                    self.assertTrue((RAIZ / ruta.lstrip("/")).exists(), ruta)
+                self.assertNotIn("supabase", seccion)
+
     def test_hay_paginas(self):
         self.assertGreater(len(PUBLICAS), 200)
 
