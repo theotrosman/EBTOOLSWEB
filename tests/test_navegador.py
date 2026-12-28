@@ -332,7 +332,8 @@ class Navegador(unittest.TestCase):
                                                ("search", {"query": MALO, "meta": {"results": 0}}), ("product_view", {"product_id": 7})] + ([("whatsapp_click", {"product_id": 7})] if q == "c" else [])):
                     filas.append({"id": len(filas) + 1, "created_at": (hoy - datetime.timedelta(days=dias) + datetime.timedelta(minutes=n * 9, seconds=i * 20)).isoformat(), "session_id": f"s{dias}{q}", "visitor_id": q,
                                   "type": tipo, "path": "inicio", "product_id": None, "query": None, "meta": {}, **x})
-        return filas
+        robot = {"session_id": "robot", "visitor_id": "robot", "type": "page_time", "path": "inicio", "product_id": None, "query": None, "meta": {"seconds": 6, "scroll": 0}}  # avisa que se va sin haber entrado: no cuenta
+        return filas + [{**robot, "id": len(filas) + 1, "created_at": (hoy - datetime.timedelta(days=1)).isoformat()}]
 
     def elegir_dia(self, p, hace):
         d = p.evaluate("n => Fechas.sumar(Fechas.dia(Date.now()), -n)", hace)
@@ -392,6 +393,16 @@ class Navegador(unittest.TestCase):
                 p.click("#stats-fecha")
                 expect(p.locator(".cal")).to_be_visible()
                 self.assertEqual(axe(), [], "calendario")
+
+    def test_una_visita_termina_a_los_30_minutos(self):
+        """Una pestaña que queda abierta no es una visita de horas, y cerrarla al otro día no es volver a entrar."""
+        r = self.panel().evaluate("""() => {
+            const e = (min, type, meta = {}) => ({ created_at: new Date(Date.UTC(2026, 0, 5, 12, min)).toISOString(), session_id: 's', visitor_id: 'v', type, meta });
+            const visitas = l => buildSessions(l).map(s => [s.events.length, (new Date(s.end) - new Date(s.start)) / 60000, s.meta.source, s.meta.new_visitor]);
+            const entra = [e(0, 'session_start', { source: 'Google', new_visitor: true }), e(0, 'pageview'), e(29, 'product_view')];
+            return [visitas([...entra, e(58, 'page_time', { seconds: 3480 })]), visitas([...entra, e(2000, 'page_time', { seconds: 120000 })]), visitas([...entra, e(60, 'pageview'), e(65, 'whatsapp_click')]), visitas([e(0, 'page_time')])];
+        }""")
+        self.assertEqual(r, [[[4, 58, "Google", True]], [[3, 29, "Google", True]], [[3, 29, "Google", True], [2, 5, "Google", False]], []])
 
     def test_estadisticas_sin_internet(self):
         p = self.con_sesion(self.JEFA, {"analytics_events": self.visitas()})

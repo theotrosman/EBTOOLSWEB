@@ -1817,13 +1817,17 @@ async function renderStats() {
     });
     if (_statsPeriodo.dias === null) await inicio;  // "Siempre" necesita saber desde cuándo
     const v = statsVentana();
-    const [todos] = await Promise.all([statsEventos(v.antes ?? v.desde, v.corte), inicio]);
+    const [bajados] = await Promise.all([statsEventos(v.antes ?? v.desde, v.corte), inicio]);
     if (turno !== _statsTurno) return;
+    // de los robots que la web reconoce llega solo el aviso de salida (page_time): sin nada más no es una visita ni una persona
+    const reales = new Set(bajados.filter(e => e.type !== 'page_time').map(e => e.session_id)), todos = bajados.filter(e => reales.has(e.session_id));
     v.compara = statsVentana().compara;  // recién ahora se sabe si había algo antes
     const cur = [], prev = [];
     todos.forEach(e => { const t = Date.parse(e.created_at); if (t >= v.desde) cur.push(e); else if (v.compara && t < v.antesCorte) prev.push(e); });
     pintarPeriodo();
-    computeAndRender(cur, prev, v);
+    // cada visita cuenta en el día en que empezó, aunque siga después de medianoche
+    const visitas = buildSessions(todos), empezo = s => Date.parse(s.start);
+    computeAndRender(cur, prev, visitas.filter(s => empezo(s) >= v.desde), v.compara ? visitas.filter(s => empezo(s) < v.antesCorte) : [], v);
     body.classList.remove('primera', 'cargando');
     if (primeraVez) { body.classList.add('llega'); setTimeout(() => body.classList.remove('llega'), 700); }
     body.removeAttribute('aria-busy');
@@ -1837,21 +1841,27 @@ async function renderStats() {
   }
 }
 
-/** Agrupa por visita, con el dispositivo, de dónde vino y desde qué lugar. */
+/** Agrupa por visita (los eventos vienen en orden), con el dispositivo, de dónde vino y desde qué lugar. Una visita termina con 30 minutos sin hacer
+    nada: si después sigue en la misma pestaña, es otra. Una pestaña olvidada que por fin se cierra solo avisa cuánto estuvo abierta: eso no es volver. */
+const VISITA_CORTE = 30 * 60000;
 function buildSessions(events) {
-  const map = new Map();
+  const ultima = new Map(), todas = [];
   for (const e of events) {
-    let s = map.get(e.session_id);
-    if (!s) { s = { id: e.session_id, visitor: e.visitor_id, events: [], start: e.created_at, end: e.created_at, meta: {} }; map.set(e.session_id, s); }
+    let s = ultima.get(e.session_id);
+    const pausa = !!s && Date.parse(e.created_at) - Date.parse(s.end) > VISITA_CORTE;
+    if ((pausa || !s) && e.type === 'page_time') continue;
+    if (pausa || !s) {
+      s = { id: e.session_id, visitor: e.visitor_id, events: [], start: e.created_at, end: e.created_at, meta: s ? { ...s.meta, new_visitor: false } : {} };
+      ultima.set(e.session_id, s); todas.push(s);
+    }
     s.events.push(e);
-    if (e.created_at < s.start) s.start = e.created_at;
-    if (e.created_at > s.end) s.end = e.created_at;
+    s.end = e.created_at;
     if (e.type === 'session_start') s.meta = Object.assign(s.meta, e.meta || {});
     if (e.type === 'geo') s.meta = Object.assign(s.meta, e.meta || {}); // país/provincia/ciudad/IP/ISP
     // fallback device desde pageview
     if (!s.meta.device && e.meta && e.meta.device) s.meta.device = e.meta.device;
   }
-  return [...map.values()];
+  return todas;
 }
 
 /* Los ocho números. `K` los saca todos juntos: para el período entero y para cada barra del gráfico. */
@@ -1891,10 +1901,7 @@ function statsCambio(k, v, antes) {
   return `<span class="es-cambio ${bien ? 'bien' : 'mal'}">${sube ? '▲' : '▼'}${antes ? ` ${Math.abs(d * 100).toFixed(0)}%` : ''}</span><span class="es-antes">antes ${k.fmt(antes)}</span>`;
 }
 
-function computeAndRender(cur, prev, v) {
-  let sessions = buildSessions(cur);
-  let prevSessions = buildSessions(prev);
-
+function computeAndRender(cur, prev, sessions, prevSessions, v) {
   // ---- Filtrar bots / tráfico de datacenters ----
   const botIds = new Set();
   sessions.concat(prevSessions).forEach(s => { if (isBotSession(s)) botIds.add(s.id); });
@@ -2042,7 +2049,7 @@ function computeAndRender(cur, prev, v) {
   renderRank('stats-pages', topN(pages, 8).map(([k, n]) => ({ label: k === 'inicio' ? 'Inicio' : k, value: n, valTxt: n + (n === 1 ? ' vista' : ' vistas') })), STC[9], 'Sin vistas.');
 
   // ---- Enganche ----
-  const pageTimes = cur.filter(e => e.type === 'page_time' && e.meta);
+  const pageTimes = cur.filter(e => e.type === 'page_time' && e.meta && !(e.meta.seconds * 1000 > VISITA_CORTE));  // sin las pestañas olvidadas
   const avgSecs = pageTimes.length ? pageTimes.reduce((a, e) => a + (Number(e.meta.seconds) || 0), 0) / pageTimes.length : 0;
   const scrolls = pageTimes.filter(e => e.meta.scroll != null);
   const avgScroll = scrolls.length ? scrolls.reduce((a, e) => a + Number(e.meta.scroll), 0) / scrolls.length : 0;
