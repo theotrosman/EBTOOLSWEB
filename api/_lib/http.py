@@ -1,4 +1,5 @@
 """Cliente HTTP mínimo (solo librería estándar: cero dependencias en Vercel)."""
+import gzip
 import http.client
 import ipaddress
 import json
@@ -36,6 +37,11 @@ def _error(url, e):
     return RuntimeError("No se pudo conectar con %s (%s)" % (urllib.parse.urlparse(url).netloc.rpartition("@")[2], getattr(e, "reason", e)))
 
 
+def _abrir(cab, body):
+    """Lo que vino comprimido (solo si se pidió, ver store.py) se entrega como si no lo hubiera estado."""
+    return gzip.decompress(body) if body and cab.get("content-encoding") == "gzip" else body
+
+
 def request(method, url, json_body=None, form=None, headers=None, timeout=30, verify=True, max_bytes=None):
     """Para los servicios que usamos nosotros (Supabase, Groq, Google…). Las páginas de terceros se leen con visitar()."""
     if not re.match(r"https?://", url or "", re.I):  # urllib también abriría file:// y ftp://
@@ -54,9 +60,11 @@ def request(method, url, json_body=None, form=None, headers=None, timeout=30, ve
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
             body = r.read(max_bytes) if max_bytes else r.read()
-            return Resp(r.status, {k.lower(): v for k, v in r.headers.items()}, body)
+            cab = {k.lower(): v for k, v in r.headers.items()}
+            return Resp(r.status, cab, _abrir(cab, body))
     except urllib.error.HTTPError as e:
-        return Resp(e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, e.read(max_bytes or 2_000_000) or b"")
+        cab = {k.lower(): v for k, v in (e.headers or {}).items()}
+        return Resp(e.code, cab, _abrir(cab, e.read(max_bytes or 2_000_000) or b""))
     except urllib.error.URLError as e:
         raise _error(url, e)
 

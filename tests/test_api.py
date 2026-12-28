@@ -1,5 +1,6 @@
 """La API de prospección: quién entra, qué se acepta y a dónde puede salir."""
 import contextlib
+import gzip
 import io
 import json
 import threading
@@ -7,10 +8,11 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from tests import RAIZ
-from _lib import ajeno, auth, cerebro, config, contactos, filtro, http, mail, mercadolibre, registro, ritmo, router, sources, store, tasks, telefono, usuarios
+from _lib import ajeno, auth, catalog, cerebro, config, contactos, filtro, http, mail, mercadolibre, registro, ritmo, router, sources, store, tasks, telefono, usuarios
 
 
 def pedir(a, body=None, token="", device="dispositivo-1", ip="8.8.8.8", metodo="POST", **cab):
@@ -437,6 +439,45 @@ class RedInterna(unittest.TestCase):
         self.assertTrue(http._publica("8.8.8.8"))
         for ip in ("100.64.0.1", "172.16.0.1", "224.0.0.1", "64:ff9b::7f00:1", "fe80::1%en0"):
             self.assertFalse(http._publica(ip), ip)
+
+
+class Comprimido(unittest.TestCase):
+    """Lo que el servidor baja de Supabase cuenta para la cuota: se pide comprimido y se lee igual que siempre."""
+
+    def test_la_base_se_lee_comprimida(self):
+        filas, pedidos = [{"id": n, "name": "Ferretería Ñandú"} for n in range(300)], []
+
+        class Base(BaseHTTPRequestHandler):
+            def do_GET(self):
+                pedidos.append(self.headers.get("Accept-Encoding"))
+                mal = "falla" in self.path
+                cuerpo = json.dumps({"message": "No existe la tabla"} if mal else filas).encode()
+                self.send_response(404 if mal else 200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Range", "0-299/300")
+                if self.headers.get("Accept-Encoding") == "gzip":
+                    cuerpo = gzip.compress(cuerpo)
+                    self.send_header("Content-Encoding", "gzip")
+                self.end_headers()
+                self.wfile.write(cuerpo)
+
+            def log_message(self, *a):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Base)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = "http://127.0.0.1:%s" % srv.server_port
+        with mock.patch.object(store, "SUPABASE_URL", url), mock.patch.object(store, "SUPABASE_SERVICE_KEY", "sb_prueba"), mock.patch.object(catalog, "SUPABASE_URL", url):
+            base = store._Rest()
+            self.assertEqual(base.select("pr_leads"), filas)
+            self.assertEqual(base.count("pr_leads"), 300)
+            self.assertEqual(catalog._get("products"), filas)
+            with self.assertRaisesRegex(RuntimeError, "No existe la tabla"):  # los errores también vienen comprimidos y se tienen que poder leer
+                base.select("falla")
+        self.assertEqual(set(pedidos), {"gzip"})
+        self.assertEqual(http.get(url).json(), filas)  # sin pedirlo comprimido, igual que antes
 
 
 class DatosAjenos(unittest.TestCase):

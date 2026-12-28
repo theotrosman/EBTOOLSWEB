@@ -159,6 +159,17 @@ class Paginas(unittest.TestCase):
         for pag, t in PAGINAS.items():
             self.assertNotRegex(t, r"supabase\.co[^\"'\s]*\.(?:mp4|webm|mov)", pag)
 
+    def test_la_foto_para_compartir_es_liviana(self):
+        """Con la foto original, cada pasada del robot de Facebook bajaba 72 MB de Supabase. Va la copia propia, y en JPG: es lo que WhatsApp muestra seguro."""
+        for pag, t in PAGINAS.items():
+            for u in re.findall(r"""<meta (?:property="og|name="twitter):image" content="([^"]+)""", t):
+                self.assertNotIn("supabase.co", u, pag)
+                if pag.startswith("producto/"):
+                    self.assertRegex(u, rf"^{SITIO}/fotos/[\w-]+\.jpg$", pag)
+                    f = RAIZ / u[len(SITIO) + 1:]
+                    self.assertTrue(f.exists(), u)
+                    self.assertLess(f.stat().st_size, 300_000, u)
+
     def test_el_panel_muestra_miniaturas(self):
         """Las fotos originales pesan hasta 1,8 MB: abrir Estadísticas bajaba 33 MB y se comía la cuota de Supabase. En el panel van con mini()."""
         for js in sorted((RAIZ / "js").glob("*.js")):

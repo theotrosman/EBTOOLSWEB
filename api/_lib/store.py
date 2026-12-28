@@ -77,7 +77,8 @@ class _Rest:
     def __init__(self):
         self.base = SUPABASE_URL + "/rest/v1/"
         # Claves nuevas (sb_secret_...) van solo en "apikey"; las viejas (JWT service_role) también como Bearer.
-        self.h = {"apikey": SUPABASE_SERVICE_KEY, "User-Agent": "ebtools-prospector-server/1.0"}
+        # Comprimido pesa de 3 a 5 veces menos, y lo que baja cuenta para la cuota de Supabase.
+        self.h = {"apikey": SUPABASE_SERVICE_KEY, "User-Agent": "ebtools-prospector-server/1.0", "Accept-Encoding": "gzip"}
         if not SUPABASE_SERVICE_KEY.startswith("sb_"):
             self.h["Authorization"] = "Bearer " + SUPABASE_SERVICE_KEY
 
