@@ -75,7 +75,7 @@ Panel de administración con login, pensado para que cualquier persona del equip
 - Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas, y entran solo las ventas hechas desde ese momento. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran. Mientras la cuenta no está conectada no se anotan: al escanear la salida se toca Es de Mercado Libre y se pone el número de la etiqueta del envío
 
 **Etiquetas y QR**
-- Stickers en blanco y negro para impresoras térmicas, con un dibujo por tipo de producto y el QR adentro (`js/escenas.js`, `assets/stickers`), o con fondo de color para imprenta. Uno por producto o uno para toda una familia (todos los clips)
+- Stickers en blanco y negro para impresoras térmicas, con un dibujo por tipo de producto y el QR adentro (`js/escenas.js`, `assets/stickers`), o con fondo de color para imprenta (arranca siempre apagado). Los de clips preguntan siempre "¿Es tu última caja de clips?". Uno por producto o uno para toda una familia (todos los clips)
 - El cliente escanea y ve la guía de su máquina (`q.html`; las propias de cada una en `js/guias.js`, las generales en `js/usos.js`), con pedacitos de su video (`assets/guias`), o pide insumos: el pedido queda en **Pedidos** y se abre WhatsApp con el mensaje escrito
 - Los insumos en 3D que se apilan al pedir están en `js/pila.js`
 

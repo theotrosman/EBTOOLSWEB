@@ -34,17 +34,19 @@ const Etiquetas = (() => {
     }
   }
   let textos = [];
-  const letras = (t, x, y, peso, color, ancla = 'start') => { t.ren.forEach((r, i) => textos.push({ r, x, y: y + t.fs * (.86 + i * 1.14), fs: t.fs, peso, color, ancla })); return ''; };
   const enSvg = l => l.map(a => `<text x="${a.x.toFixed(2)}" y="${a.y.toFixed(2)}" font-size="${a.fs.toFixed(2)}" font-weight="${a.peso}" fill="${a.color}" text-anchor="${a.ancla}">${esc(a.r)}</text>`).join('');
-  const alto = t => t.ren.length * t.fs * 1.14;
+  // para alinear de verdad se mide desde arriba de la mayúscula hasta el renglón, no la caja invisible de la letra
+  const MAY = .727, altura = t => (t.ren.length - 1) * t.fs * 1.14 + t.fs * MAY;
+  const poner = (t, x, y, peso, color, ancla = 'start') => t.ren.forEach((r, i) => textos.push({ r, x, y: y + t.fs * (MAY + i * 1.14), fs: t.fs, peso, color, ancla }));
+  /** En un solo renglón, lo más grande que entre. */
+  const uno = (r, an, max, peso) => ({ fs: Math.min(max, an / ancho(r, 1, peso)), ren: [r] });
 
   /** El nombre sin los detalles del final: "Cortadora de Fiambre Eléctrica 300 mm con Afilador" → "Cortadora de Fiambre Eléctrica 300 mm". */
   function enCorto(n) { let r = n; for (const c of [/,.*$/, / con .*$/i, / x [\d.]+ u$/i, / para .*$/i]) if (r.length > (c.source.startsWith(' para') ? 48 : 34)) r = r.replace(c, ''); return r; }
   function datos() {
-    const e = elegido, f = e.familia && Usos.FAMILIAS[e.familia], p = e.p, codigo = e.familia || p.id, propio = p && Usos.esInsumo(p), clip = p ? Usos.tipo(p) === 'clips' : e.familia === 'clips';
-    const sigla = p ? (/\b(C50\d|HR23|A-?\d{2}|N° \d+)\b/i.exec(p.name + ' ' + (p.short || '')) || [])[1] || '' : '';
-    const k = p && Usos.corto(p);
-    return { nombre: f ? f.nombre : enCorto(p.name), sigla, clip, corto: k, escena: Escenas.de(p, e.familia), url: Usos.link(codigo, tipo === 'insumos' && !propio && !f),
+    const e = elegido, f = e.familia && Usos.FAMILIAS[e.familia], p = e.p, codigo = e.familia || p.id, propio = p && Usos.esInsumo(p);
+    const c = propio && Usos.corto(p), k = c && (c.sigla || c.trae) ? { grande: c.sigla || c.trae.replace('Caja de ', ''), trae: c.trae && c.trae.replace('Caja de ', '') + ' unidades', sigla: c.sigla, para: c.para } : null;
+    return { nombre: f ? '' : enCorto(p.name), corto: k, escena: Escenas.de(p, e.familia), url: Usos.link(codigo, tipo === 'insumos' && !propio && !f),
       titulo: tipo === 'insumos' ? FALTA[p ? Usos.tipo(p) : e.familia] || TIPOS.insumos[0] : TIPOS[tipo][0], pie: tipo === 'insumos' ? 'Escaneá y pedí más' : 'Escaneá y mirá cómo' };
   }
   /** El logo, con las letras en el color que haga falta. Mide `al` de alto; devuelve también el ancho. */
@@ -77,26 +79,36 @@ const Etiquetas = (() => {
     if (!q || q.u < .4) { const m = lado * .06; return placa(d, x + m, y + m, lado - m * 2); }
     return { u: q.u, s: `<image x="${x.toFixed(3)}" y="${y.toFixed(3)}" width="${lado.toFixed(3)}" height="${lado.toFixed(3)}" href="${img}"/>` + q.s };
   }
+  /** El dibujo con aire alrededor; si así los cuadraditos del código salen más chicos, un poco más grande y con menos aire. */
+  const comoda = (d, cx, cy, chico, grande) => { const e = escena(d, cx - chico / 2, cy - chico / 2, chico), f = escena(d, cx - grande / 2, cy - grande / 2, grande); return f.u > e.u * 1.08 ? f : e; };
   function componer(d) {
-    const negro = estilo === 'negro', fondo = negro ? '#fff' : tipo === 'insumos' ? NARANJA : AMARILLO, sigue = '#fff';
-    if (w < h * 1.25) {  // cuadrada o parada: la pregunta, el producto y qué hacer
-      const m = Math.min(w, h) * .055, B = Math.min(h * .125, w * .15), T = Math.min(h * .15, w * .17), lado = Math.min(w - m, h - B - T - m), libre = h - B - T - m - lado, nom = libre > h * .07 ? entra(d.nombre, w - m * 2, Math.min(libre * .8, h * .09), 700, h * .042) : null, an = nom ? alto(nom) : 0, y = m + (libre - an) / 2;
-      const t = entra(d.titulo, w - m * 2, T, 900, T * .76), e = escena(d, (w - lado) / 2, y + T + an, lado), conLogo = w >= 55, la = B * .36, p = entra(d.pie, w - m * (conLogo ? 3 : 2) - (conLogo ? la * LARGO_LOGO : 0), B * .8, 800, B * .4, 1.2, false);
-      return { u: e.u, s: redondo(0, 0, w, h, 0, fondo) + letras(t, w / 2, y + (T - alto(t)) / 2, 900, TINTA, 'middle') + (nom ? letras(nom, w / 2, y + T, 700, TINTA, 'middle') : '') + e.s + redondo(0, h - B, w, B + .1, 0, TINTA)
-        + letras(p, conLogo ? m : w / 2, h - B + (B - alto(p)) / 2, 800, sigue, conLogo ? 'start' : 'middle') + (conLogo ? logo(w - m - la * LARGO_LOGO, h - B + (B - la) / 2, la, '#fff') : '') };
+    const negro = estilo === 'negro', fondo = negro ? '#fff' : tipo === 'insumos' ? NARANJA : AMARILLO, k = d.corto;
+    if (w < h * 1.25) {  // cuadrada o parada: la pregunta, cuál es, el dibujo y qué hacer
+      const m = Math.min(w, h) * .055, B = Math.min(h * .125, w * .15), util = w - m * 2, t = h < w * 1.25 ? uno(d.titulo, util, h * .1, 900) : entra(d.titulo, util, w * .24, 900, w * .13);
+      const cual = k ? [k.sigla, k.trae || k.para].filter(Boolean).join(' · ') : h > w * 1.2 ? d.nombre : '', c = cual && uno(cual, util, t.fs * .74, 700), sep = t.fs * .55, cab = altura(t) + (c ? sep + altura(c) : 0);
+      const lado = Math.min(w - m, h - B - cab - m * 2.3), aire = (h - B - cab - lado) / 3, y = aire * 1.15, e = comoda(d, w / 2, y + cab + aire * .95 + lado / 2, lado, Math.min(w - m, lado + aire * .8));
+      const la = B * .36, conLogo = w >= 55, pie = uno(d.pie, util - (conLogo ? la * LARGO_LOGO + m : 0), B * .42, 800);
+      poner(t, w / 2, y, 900, TINTA, 'middle'); if (c) poner(c, w / 2, y + altura(t) + sep, 700, TINTA, 'middle');
+      poner(pie, conLogo ? m : w / 2, h - B / 2 - altura(pie) / 2, 800, '#fff', conLogo ? 'start' : 'middle');
+      return { u: e.u, s: redondo(0, 0, w, h, 0, fondo) + e.s + redondo(0, h - B, w, B + .1, 0, TINTA) + (conLogo ? logo(w - m - la * LARGO_LOGO, h - B / 2 - la / 2, la, '#fff') : '') };
     }
-    // apaisada: a la izquierda qué es, como en la caja; a la derecha, el producto en 3D
-    const pw = Math.min(h, w * .56), an = w - pw, m = Math.min(h * .08, an * .07), util = an - m * 2, la = Math.min(h * .14, util / LARGO_LOGO), B = h * .2, e = escena(d, an + pw * .01, (h - pw * .98) / 2, pw * .98), p = entra(d.pie, util, B * .84, 800, B * .42, 1.2, false);
-    const y1 = m + la + h * .055, y2 = h - B - h * .045, k = d.corto; let s = redondo(0, 0, w, h, 0, '#fff') + redondo(an, 0, pw, h, 0, fondo) + e.s + logo(m, m, la, TINTA) + redondo(0, h - B, an, B + .1, 0, TINTA) + letras(p, m, h - B + (B - alto(p)) / 2, 800, sigue);
-    if (k && (k.sigla || k.trae) && y2 - y1 > 14) {  // una caja: para qué es, el código grande y cuántos trae
-      const F = (y2 - y1) * .3, z = y1 + F + h * .03, al = y2 - z, t = entra(d.clip ? 'Clips ' + k.para.toLowerCase() : k.para, util, F * .86, 800, F * .46, 1.1), cu = k.trae.replace('Caja de ', ''), sig = k.sigla ? entra(k.sigla, util * (cu ? .6 : 1), al, 900, al * .8) : null;
-      s += redondo(0, y1, an, F, 0, negro ? TINTA : fondo) + letras(t, m, y1 + (F - alto(t)) / 2, 800, negro ? '#fff' : TINTA);
-      if (sig) s += letras(sig, m, z + (al - alto(sig)) / 2, 900, TINTA);
-      if (cu) { const wc = util * (sig ? .36 : 1), c1 = entra(cu, wc, al * .5, 900, al * (sig ? .36 : .5)), c2 = entra('unidades', wc, al * .3, 600, al * .2), x = sig ? an - m : m, an_ = sig ? 'end' : 'start', yc = z + (al - alto(c1) - alto(c2)) / 2; s += letras(c1, x, yc, 900, TINTA, an_) + letras(c2, x, yc + alto(c1), 600, '#444', an_); }
-    } else {
-      const al = y2 - y1, nom = al > 9 ? entra(d.nombre, util, al * .4, 600, h * .07, 1.5) : null, an_ = nom ? alto(nom) : 0, t = entra(d.titulo, util, al - an_ - (nom ? h * .02 : 0), 900, h * .19), y0 = y1 + (al - an_ - alto(t) - (nom ? h * .02 : 0)) / 2;
-      s += letras(t, m, y0, 900, TINTA) + (nom ? letras(nom, m, y0 + alto(t) + h * .02, 600, '#444') : '');
+    // apaisada: a la izquierda el logo, la pregunta, cuál es y qué hacer, todo desde el mismo margen; a la derecha, el dibujo
+    const pw = Math.min(h, w * .56), an = w - pw, m = Math.min(h * .08, an * .075), util = an - m * 2, la = Math.min(h * .13, util / LARGO_LOGO), B = h * .17, y1 = m + la, y2 = h - B, e = comoda(d, an + pw / 2, h / 2, pw * .95, pw * .98);
+    const g = k && uno(k.grande, util * (k.sigla && k.trae ? .52 : .6), h * .15, 900), chico = Math.max(1.6, h * .042);
+    let c = g && k.trae && uno(k.sigla ? k.trae : 'unidades', util - ancho(k.grande, g.fs, 900) - m * .7, g.fs * .52, 700), abajo = null; if (c && c.fs < chico) { abajo = uno(c.ren[0], util, Math.max(1.7, h * .056), 700); c = null; }  // al lado del código no se leería: va abajo
+    let q = k ? k.para : d.nombre, n = q && !(abajo && h < 28) && uno(q, util, Math.max(chico, h * .056), 600); if (n && n.fs < chico) n = entra(q, util, Math.max(4, h * .13), 600, Math.max(chico, h * .05), 1.7, !k); if (n && !n.ren.length) n = null;
+    const raya = Math.max(.25, h * .007), sep = h * .034, dato = (g ? altura(g) : 0) + (abajo ? sep + altura(abajo) : 0) + (g && n ? sep : 0) + (n ? altura(n) : 0), t = entra(d.titulo, util, y2 - y1 - dato - h * (dato ? .14 : .1), 900, h * .15), partes = altura(t) + (dato ? raya + dato : 0), aire = (y2 - y1 - partes) / (dato ? 4 : 2), pie = uno(d.pie, util, B * .46, 800);
+    let y = y1 + aire, s = redondo(0, 0, w, h, 0, '#fff') + redondo(an, 0, pw, h, 0, fondo) + e.s + logo(m, m, la, TINTA) + redondo(0, y2, an, B + .1, 0, TINTA);
+    poner(t, m, y, 900, TINTA); y += altura(t) + aire;
+    if (dato) { s += redondo(m, y, util, raya, 0, TINTA); y += raya + aire; }
+    if (g) {  // el código y cuántos trae, apoyados en el mismo renglón
+      poner(g, m, y, 900, TINTA); y += altura(g);
+      if (c) poner(c, k.sigla ? an - m : m + ancho(k.grande, g.fs, 900) + m * .4, y - altura(c), 700, TINTA, k.sigla ? 'end' : 'start');
+      y += sep;
+      if (abajo) { poner(abajo, m, y, 700, TINTA); y += altura(abajo) + sep; }
     }
+    if (n) poner(n, m, y, 600, TINTA);
+    poner(pie, m, y2 + (B - altura(pie)) / 2, 800, '#fff');
     return { u: e.u, s };
   }
   function dibujar() {
@@ -175,12 +187,12 @@ const Etiquetas = (() => {
     a.href = URL.createObjectURL(blob); a.download = `sticker-${slugify(datos().nombre).slice(0, 50)}-${w}x${h}mm.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   async function elegir(e) {
-    elegido = e; copias = 1; pintar(); window.scrollTo(0, 0);
+    elegido = e; copias = 1; estilo = 'negro'; pintar(); window.scrollTo(0, 0);  // el color arranca siempre apagado: la impresora de etiquetas hace solo negro
     await Promise.all([document.fonts?.load('900 20px Inter').catch(() => {}), cargarLogo().catch(() => {}), cargarEscena(e)]);
     if (elegido === e) pintar();
   }
   function abrir(id) {
-    estilo = localStorage.getItem('et_estilo') === 'color' ? 'color' : 'negro';
+    estilo = 'negro';
     const p = typeof id === 'number' && state.products.find(x => x.id === id);
     if (p) return elegir({ p });
     pintar();
@@ -190,7 +202,7 @@ const Etiquetas = (() => {
     $('et-elegir').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c) { cuales = b.dataset.c; pintar(); } if (b.dataset.f) { tipo = b.dataset.f === 'clips' ? 'insumos' : 'uso'; elegir({ familia: b.dataset.f }); } if (b.dataset.p) elegir({ p: state.products.find(p => p.id === Number(b.dataset.p)) }); });
     $('et-otro').addEventListener('click', () => { elegido = null; pintar(); window.scrollTo(0, 0); });
     $('et-tipos').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { tipo = b.dataset.t; pintar(); } });
-    $('et-color').addEventListener('change', e => { estilo = e.target.checked ? 'color' : 'negro'; localStorage.setItem('et_estilo', estilo); pintar(); });
+    $('et-color').addEventListener('change', e => { estilo = e.target.checked ? 'color' : 'negro'; pintar(); });
     $('et-tam').addEventListener('change', e => {
       if (e.target.value !== 'otra') [w, h] = e.target.value.split('x').map(Number);
       else { const m = /(\d+)\D+(\d+)/.exec(prompt('Ancho y alto en milímetros. Por ejemplo: 57 x 32') || ''); if (m && [m[1], m[2]].every(n => n >= 15 && n <= 300)) [w, h] = [Number(m[1]), Number(m[2])]; else if (m) toast('Entre 15 y 300 milímetros', true); }
