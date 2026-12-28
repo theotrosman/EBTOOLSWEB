@@ -21,6 +21,7 @@ También lo corre la GitHub Action .github/workflows/prerender.yml todos los
 días y cuando se dispara a mano, así no hace falta acordarse.
 """
 
+import collections
 import concurrent.futures
 import difflib
 import html
@@ -35,6 +36,7 @@ from datetime import date
 
 from ficha import ficha
 import usar
+import titulos
 from nombres import lindo, slug, tildes
 from textos_guias import GUIAS, RUBROS
 from textos_tipos import EXTRA, TIPOS
@@ -141,6 +143,15 @@ def cut(s, n):
         return s
     s = s[: n - 1].rsplit(" ", 1)[0]
     return s.rstrip(" ,.;:-") + "…"
+
+
+def gancho(p):
+    """Lo que distingue a un producto, en una o dos frases: es lo primero que se lee en Google abajo del título."""
+    short, descr = clean(p.get("short")), str(p.get("descr") or p.get("short") or "").strip()
+    t = re.sub(r"¡[^!]{0,160}!+", " ", short if len(short) >= 40 else clean(descr))
+    t = clean(re.sub(r"\s*[•●▪*]\s*|\s[-–]\s", ", ", t)).strip(" ,.-:!")
+    t = t.capitalize() if sum(ch.isupper() for ch in t) > len(t) / 2 else t
+    return cut(titulos.texto(p["id"], lindo(p["name"]), t), 120)
 
 
 def wa_link(text):
@@ -347,6 +358,7 @@ CHIP_EXTRA = ' class="extra"'
 
 
 def head(title, desc, url, image, og_type, ld_obj, extra=""):
+    title = titulos.con_marca(title)
     return f"""<!DOCTYPE html>
 <html lang="es-AR">
 <head>
@@ -552,6 +564,7 @@ def main():
 
     # ------------------------------------------------------------ productos
     active_ids = set()
+    ganchos = collections.Counter(gancho(p) for p in prods)
     for p in prods:
         pid = p["id"]
         active_ids.add(pid)
@@ -568,16 +581,11 @@ def main():
         images = [absoluta(u) for u in fotos_p]
         grandes_p = [render_img(u, 1600) for u in fuentes(p)] or [img]  # para verlas a pantalla completa (js/visor.js)
 
-        cierre = " Envíos a todo el país. Consultá precio."
-        lead = re.sub(r"¡[^!]{0,160}!+", " ", short if len(short) >= 50 else clean(descr))
-        lead = clean(re.sub(r"\s*[•●▪*]\s*|\s[-–]\s", ", ", lead)).strip(" ,.-:!")
-        if sum(ch.isupper() for ch in lead) > len(lead) / 2:
-            lead = lead.capitalize()
-        # empieza con el nombre: así no hay dos iguales entre modelos parecidos
-        meta = cut(f"{name}. {lead}" if lead else name, 156 - len(cierre)).rstrip(".")
-        meta += ("" if meta.endswith("…") else ".") + cierre
+        # el nombre ya está en el título: va adelante solo si otro producto tiene el mismo texto
+        lead, garantia = gancho(p), not titulos.SIN_GARANTIA.match(name)
+        meta = titulos.con_motivos(lead if lead and ganchos[lead] == 1 else cut(f"{name}. {lead}", 120), garantia)
         cola = f" (EBT-{pid})" if pid in mellizos else ""
-        title = f"{name}{cola} | EBTOOLS" if len(name + cola) <= 58 else cut(name, 68 - len(cola)) + cola
+        title = titulos.de_producto(pid, name) or cut(name, 68 - len(cola)) + cola
         kind = tipo["nombre"] if tipo else psubs[0]["label"] if psubs else (primary["label"] if primary else "Herramientas")
 
         # relacionados: los del mismo tipo; si son pocos, se suman de la categoría y el título lo dice
@@ -669,8 +677,9 @@ def main():
       <ul class="facts">
         <li>{e(avail_txt)}</li>
         <li>Importador directo</li>
-        <li>Con garantía (condiciones según el producto)</li>
-        <li>Envíos a toda Argentina &middot; venta a particulares y comercios</li>
+        <li>Envío a todo el país: llega en 24 a 72 h, según la zona</li>
+        <li>{"Con garantía (condiciones según el producto) y factura" if garantia else "Factura"} A o B</li>
+        <li>Venta a particulares y comercios</li>
         <li>Precio y stock por WhatsApp {WA_PRETTY}</li>
       </ul>
       {guia_html}
@@ -710,7 +719,7 @@ def main():
         rel = x["url"].strip("/")
         h1 = txt.get("h1") or x["label"]
         title = txt.get("title") or cut(f"{x['label']} en Argentina | EBTOOLS", 68)
-        meta = txt.get("meta") or cut(f"{h1}: {len(items)} modelos para comparar. Importador directo, envíos a todo el país. Consultá precio por WhatsApp.", 158)
+        meta = titulos.con_motivos(txt.get("meta") or f"{h1}: {len(items)} modelos para comparar.")
         intro = txt.get("intro") or [f"{h1} en EBTOOLS, importador directo. Tenemos {len(items)} modelos y enviamos a todo el país. Consultá precio y stock por WhatsApp."]
         maq = [p for p in items if not ACCESORIO.match(p["name"].strip())]
         acc = [p for p in items if ACCESORIO.match(p["name"].strip())]
@@ -753,7 +762,8 @@ def main():
                         f'    <ul class="grid">{"".join(card(p) for p in muestra)}</ul>\n    <ul class="chips">{chips}</ul>\n  </section>\n')
         gs = [guias[g] for g in r["guias"] if g in guias]
         miga, miga_ld = migas(("Equipamiento por rubro", "/equipamiento"), (r["label"], "/" + rel))
-        pagina(rel, r["title"], r["meta"], foto(vistos[0]), "website", [coleccion(rel, r["title"], r["meta"], r["h1"], vistos), miga_ld],
+        meta = titulos.con_motivos(r["meta"])
+        pagina(rel, r["title"], meta, foto(vistos[0]), "website", [coleccion(rel, r["title"], meta, r["h1"], vistos), miga_ld],
                miga + f"""  <header class="intro">
     <div class="cat"><a href="/equipamiento">Equipamiento por rubro</a></div>
     <h1>{e(r['h1'])}</h1>
@@ -836,8 +846,8 @@ def main():
         intro2 = (f"En EBTOOLS somos importadores y distribuidores directos. "
                   f"Tenemos {len(items)} productos de {lower} y enviamos a toda Argentina. "
                   f"Consultá precio y stock por WhatsApp; también nos encontrás como El Bahiense en MercadoLibre.")
-        title = cut(f"{label} en Argentina — Importador directo | EBTOOLS", 70)
-        meta = cut(f"{copy} {len(items)} productos. Envíos a todo el país. Precio por WhatsApp.", 158)
+        title, meta = titulos.CATEGORIAS.get(key) or (cut(f"{label} en Argentina", 60), cut(copy, 100))
+        meta = titulos.con_motivos(meta.format(n=len(items)), key != "clips")
 
         faqs = [
             (f"¿Dónde comprar {lower} en Argentina?",
