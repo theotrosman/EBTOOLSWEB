@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><style>body{margin:0}</style><script type="module">
 window.SOLO = true;
-const { abrir, montar, tomar } = await import('./taller.js'), { C } = await import('./cine.js'); for (const f of ['g','h','n','x','c','y']) try { await import('./cine_'+f+'.js') } catch(e) { if (!/Failed to fetch/.test(e)) console.error(f, String(e), e.stack) }
+const { abrir, montar, tomar } = await import('./taller.js'), { C } = await import('./cine.js'); for (const f of ['g','h','n','x','c','y','d']) try { await import('./cine_'+f+'.js') } catch(e) { if (!/Failed to fetch/.test(e)) console.error(f, String(e), e.stack) }
 window.LISTAS = Object.keys(C); window.C = C;
 window.abrirCine = (w, h) => abrir(w, h); window.montar = k => { montar(C[k]); return C[k].dur || 3; };
 window.tomar = (t, n, paso, tipo = 'image/jpeg', q = .94) => tomar(t, n, paso).toDataURL(tipo, q).split(',')[1];

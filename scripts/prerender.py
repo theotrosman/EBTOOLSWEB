@@ -320,7 +320,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=1"))
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=2", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=2"))
 CHIP_EXTRA = ' class="extra"'
 
 
@@ -455,6 +455,8 @@ def main():
     cats = fetch("categories?select=key,label,sort&order=sort,key")
     subs = fetch("subcategories?select=key,cat,label,sort&order=sort,key")
     prods = fetch("products?select=id,name,cats,subcats,img,short,descr,images,videos,availability,sort,cat_order,subcat_order,featured,featured_sort&active=eq.true&order=sort,id")
+    for p in prods:  # la marca de las cuchillas no se nombra
+        p["descr"] = re.sub(r"(autoafilables) Salvador\b", r"\1", p.get("descr") or "")
     if not prods or not cats:
         sys.exit("Supabase devolvió el catálogo vacío; no se toca nada.")
     # corre sola: si de golpe falta más de la mitad del catálogo, es más probable un error que una decisión

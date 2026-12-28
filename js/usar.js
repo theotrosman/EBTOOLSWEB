@@ -20,14 +20,15 @@
     } else {
       var im = document.createElement('img'); im.src = d.p; im.alt = ''; c.appendChild(im);
     }
-    var vieja = capa; capa = c; vid = v; clearTimeout(reloj);
+    capa = c; vid = v; clearTimeout(reloj);
     esc.insertBefore(c, esc.firstChild);
     function entrar() {
       if (listo || capa !== c) return;
       listo = true;
       s.style.setProperty('--f', d.f);
       c.classList.add('on');
-      if (vieja) { vieja.classList.remove('on'); setTimeout(function () { vieja.remove(); }, 420); }
+      // se van todas las de antes, también las que no llegaron a cargar: si no, la primera foto queda tapando
+      [].slice.call(esc.querySelectorAll('.capa')).forEach(function (o) { if (o !== c) { o.classList.remove('on'); setTimeout(function () { o.remove(); }, 420); } });
       barra(p, v ? v.duration || 3.4 : 4.4);
       if (v) { if (visto) andar(v); } else if (solo && visto) reloj = setTimeout(sigue, 4400);
     }
@@ -78,7 +79,7 @@
   /* ---------- solo anda mientras se ve ---------- */
   new IntersectionObserver(function (es) {
     visto = es[es.length - 1].isIntersecting;
-    if (visto && !empezo) { empezo = true; mostrar(0); return; }
+    if (visto && !empezo) { empezo = true; mostrar(i); return; }
     if (vid) { if (visto) { andar(vid); ps[i].classList.add('corre'); } else { vid.pause(); ps[i].classList.remove('corre'); } }
     else if (empezo) { clearTimeout(reloj); if (visto && solo) reloj = setTimeout(sigue, 4400); }
   }, { threshold: .25 }).observe(esc);
