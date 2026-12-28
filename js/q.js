@@ -129,9 +129,12 @@
   function verProducto(p, aPedir) {
     const ins = Usos.insumos(p, todos), propio = Usos.esInsumo(p), c = corto(p), clip = Usos.tipo(p) === 'clips';
     listos = false; const cabeza = `<div class="q-prod">${foto(p, 240)}<div><h1>${esc(p.name)}</h1></div></div>`;
-    if (propio) return mostrar(`${clip ? volver('No es este, ver todos los clips', '/q/clips') : ''}<h1>${clip ? 'Pedí más clips' : 'Pedí más'}</h1><p class="q-sub">${esc([c.sigla, c.para].filter(Boolean).join(' · '))}</p>${pedir([p])}<h2>Cómo se usa</h2>${guia(p).replace('<h2>Paso a paso</h2>', '')}`, p.name);
+    // pedir y la guía son dos pantallas: una abajo de la otra, parecía que el pedido seguía en la guía
+    const solapas = (l, cual) => `<div class="q-modos" role="group" aria-label="Qué querés hacer">${l.map(([k, t]) => `<button type="button" data-ver="${k}" aria-pressed="${k === cual}">${t}</button>`).join('')}</div>`;
+    if (propio) return mostrar(`${clip ? volver('No es este, ver todos los clips', '/q/clips') : ''}${clip && c.sigla ? `<h1>Clips ${esc(c.sigla)}</h1><p class="q-sub">${esc(c.para)}</p>` : cabeza}${solapas([['pedir', 'Pedir más'], ['guia', 'Cómo se usa']], 'pedir')}
+      <div id="q-pedir">${pedir([p])}</div><div id="q-guia" hidden>${guia(p)}</div>`, p.name);
     const sinDato = `<p class="q-sub" style="margin:18px 0 0">Decinos qué te falta y te respondemos con lo que lleva tu máquina.</p><a class="q-wa" href="${esc(wa(`¡Hola, EBTOOLS! Tengo esta máquina: ${p.name}. Necesito pedir insumos o repuestos.`))}">${dibujo('wa')}Preguntar por WhatsApp</a>`;
-    mostrar(`${cabeza}<div class="q-modos" role="group" aria-label="Qué querés ver"><button type="button" data-ver="guia" aria-pressed="${!aPedir}">Cómo se usa</button><button type="button" data-ver="pedir" aria-pressed="${!!aPedir}">Pedir insumos</button></div>
+    mostrar(`${cabeza}${solapas([['guia', 'Cómo se usa'], ['pedir', 'Pedir insumos']], aPedir ? 'pedir' : 'guia')}
       <div id="q-guia"${aPedir ? ' hidden' : ''}>${guia(p)}</div><div id="q-pedir"${aPedir ? '' : ' hidden'}>${ins.length ? pedir(ins) : sinDato}</div>`, p.name);
   }
 
@@ -144,23 +147,23 @@
     const cuantos = p => `<div class="q-cuantos"><button type="button" data-menos="${p.id}" aria-label="Una menos">−</button><input data-n="${p.id}" inputmode="numeric" maxlength="4" value="${cant.get(p.id)}" aria-label="Cantidad de ${esc(p.name)}"><button type="button" class="mas" data-mas="${p.id}" aria-label="Una más">+</button></div>`;
     const sirve = p => (/ideal para ([^.]+)/i.exec(p.short || '') || [])[1] || '';
     setTimeout(pintar);
-    return `<div class="q-pedido"><div class="q-mesa"><div class="pila" id="q-pila"></div><p class="q-total" id="q-total" aria-live="polite"></p></div>
+    return `<div class="q-pedido"><div id="q-elegir"><div class="q-mesa"><div class="pila" id="q-pila"></div><p class="q-total" id="q-total" aria-live="polite"></p></div>
       ${uno ? `${cuantos(ps[0])}<div class="q-rapido" role="group" aria-label="Cantidades rápidas">${[1, 3, 5, 10, 20].map(n => `<button type="button" data-cuantas="${n}">${n}</button>`).join('')}</div>`
-        : `<div class="q-items">${ps.map(p => { const c = corto(p); return `<div class="q-item" data-item="${p.id}"><div class="q-mini">${Pila.uno(p)}</div><b>${c.orden ? `<strong>${esc(c.sigla)}</strong>${esc(sirve(p) ? sirve(p)[0].toUpperCase() + sirve(p).slice(1) : c.para)}` : esc(p.name)}</b>${cuantos(p)}</div>`; }).join('')}</div>`}
+        : `<div class="q-items">${ps.map(p => { const c = corto(p); return `<div class="q-item" data-item="${p.id}"><div class="q-mini">${Pila.uno(p)}</div><b>${c.orden ? `<strong>${esc(c.sigla)}</strong>${esc(sirve(p) ? sirve(p)[0].toUpperCase() + sirve(p).slice(1) : c.para)}` : esc(p.name)}</b>${cuantos(p)}</div>`; }).join('')}</div>`}</div>
       <form class="q-form" id="q-form" novalidate>
         <div class="q-quien" id="q-quien"${listos ? '' : ' hidden'}><div><small>Te lo mandamos a</small><b>${esc(d.nombre)}</b><span>${esc(d.direccion)}<br>${esc(d.contacto)}</span></div><button type="button" data-h="cambiar">Cambiar</button></div>
-        <div id="q-campos" hidden><h2>¿A dónde te lo mandamos?</h2>
+        <div id="q-campos" hidden><button type="button" class="q-volver" data-h="cantidad">‹ Cambiar la cantidad</button><h1 tabindex="-1">¿A dónde te lo mandamos?</h1><div class="q-resumen" id="q-resumen"></div>
           <label>Nombre<input name="nombre" autocomplete="name" maxlength="80" value="${esc(d.nombre)}"></label>
           <label>WhatsApp o teléfono<input name="contacto" type="tel" autocomplete="tel" maxlength="80" value="${esc(d.contacto)}"></label>
           <label>Dirección<input name="direccion" autocomplete="street-address" maxlength="160" value="${esc(d.direccion)}" placeholder="Calle, número y localidad"></label>
           <small>Usamos tus datos para preparar el pedido y quedan guardados en este celular para la próxima. <a href="/privacidad">Privacidad</a></small></div>
         <p class="q-error" id="q-error" role="alert"></p>
-        <div class="q-barra">${listos ? `<button class="q-wa">${dibujo('wa')}Pedir por WhatsApp</button>` : '<button type="button" class="q-wa seguir" data-h="seguir">Seguir</button>'}</div>
+        <div class="q-barra" id="q-barra"></div><p class="q-despues" id="q-despues" hidden>Se abre WhatsApp con el pedido ya escrito: solo tenés que tocar enviar.</p>
       </form></div>`;
   }
   function pintar(id) {
-    const el = document.getElementById('q-pila'); if (!el || !el.clientWidth) return;  // todavía no está a la vista
-    poner ||= Pila.escena(el, lista); poner(lista.map(p => cant.get(p.id)));
+    const el = document.getElementById('q-pila'); if (!el || !enDatos && !el.clientWidth) return;  // todavía no está a la vista
+    if (!enDatos) { poner ||= Pila.escena(el, lista); poner(lista.map(p => cant.get(p.id))); }
     const hay = lista.filter(p => cant.get(p.id) > 0), uno = lista.length === 1;
     // "de clips C506", "de 6 mm", "de rollos y clips": corto, para que entre en un renglón
     const que = (p, n) => { const s = corto(p).sigla, b = p.name.split(/ para |,/)[0].replace(/^(kit|juego|\d+) (de )?/i, '').toLowerCase(), u = plural(p, 1); return b.startsWith(u) ? b.slice(u.length) : 'de ' + (corto(p).orden ? s : [b, s].filter(Boolean).join(' ')); };
@@ -168,21 +171,38 @@
     document.getElementById('q-total').innerHTML = hay.length ? hay.map(p => `<span class="q-suma">${renglon(p)}</span>`).join('') : '<span class="q-suma"><strong>Tocá + en lo que necesitás</strong></span>';
     lista.forEach(p => { const i = caja.querySelector(`input[data-n="${p.id}"]`), n = cant.get(p.id); if (document.activeElement !== i) i.value = n; caja.querySelector(`[data-item="${p.id}"]`)?.classList.toggle('si', n > 0); });
     caja.querySelectorAll('[data-cuantas]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.cuantas) === cant.get(lista[0].id))));
+    // el botón dice qué se está pidiendo, no "Seguir": así se entiende qué pasa al tocarlo
+    const cuanto = hay.length === 1 ? `${miles(cant.get(hay[0].id))} ${plural(hay[0], cant.get(hay[0].id))}` : hay.length ? `${hay.length} productos` : '';
+    if (!enDatos) document.getElementById('q-barra').innerHTML = listos ? `<button class="q-wa">${dibujo('wa')}${cuanto ? `Pedir ${esc(cuanto)}` : 'Elegí qué necesitás'}</button>` : `<button type="button" class="q-wa seguir${cuanto ? '' : ' nada'}" data-h="seguir">${cuanto ? `Pedir ${esc(cuanto)}` : 'Elegí qué necesitás'}</button>`;
+    document.getElementById('q-despues').hidden = !enDatos && !listos;
+    if (enDatos) document.getElementById('q-resumen').innerHTML = hay.slice(0, 3).map(p => `<div>${hay.length === 1 ? '<div class="pila"></div>' : `<span class="q-mini">${Pila.uno(p)}</span>`}<p>${renglon(p)}</p></div>`).join('') + (hay.length > 3 ? `<small>y ${hay.length - 3} más</small>` : '');
+    const chica = enDatos && document.querySelector('#q-resumen .pila'); if (chica) Pila.escena(chica, hay)([cant.get(hay[0].id)]);  // la misma pila que armó, en chico
     if (id) { document.getElementById('q-error').textContent = ''; navigator.vibrate?.(8); }
   }
   const FALTA = 'Elegí cuántas querés, con el botón +.';
-  function seguir() {
+  /** Los datos son otra pantalla: queda el resumen de lo que se pide y nada más. Se vuelve con el botón de arriba o con el del celular. */
+  let enDatos = false;
+  function pantallaDatos(si) {
+    enDatos = si;
+    const f = document.getElementById('q-form'); if (!f) return;
+    document.getElementById('q-elegir').classList.toggle('q-fuera', si);
+    for (let n = f.closest('.q-pedido'); n !== caja; n = n.parentNode) [...n.parentNode.children].forEach(x => x !== n && x.classList.toggle('q-fuera', si));
+    document.getElementById('q-campos').hidden = !si; if (si) document.getElementById('q-quien').hidden = true;
+    document.getElementById('q-error').textContent = '';
+    if (si) document.getElementById('q-barra').innerHTML = `<button class="q-wa">${dibujo('wa')}Pedir por WhatsApp</button>`;
+    pintar(); scrollTo(0, 0);
+  }
+  function seguir(campo) {
     if (!lista.some(p => cant.get(p.id) > 0)) { document.getElementById('q-error').textContent = FALTA; return; }
-    const c = document.getElementById('q-campos'); c.hidden = false; listos = true;
-    caja.querySelector('.q-barra').innerHTML = `<button class="q-wa">${dibujo('wa')}Pedir por WhatsApp</button>`;
-    c.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' }); c.querySelector('input').focus({ preventScroll: true });
+    history.pushState(null, '', location.pathname + location.search + '#datos'); pantallaDatos(true);
+    (campo ? caja.querySelector(`[name=${campo}]`) : caja.querySelector('#q-campos h1')).focus({ preventScroll: true });
   }
   async function mandar(f) {
     const v = k => f.elements[k].value.trim(), items = lista.filter(p => cant.get(p.id) > 0), err = document.getElementById('q-error'), b = f.querySelector('.q-wa');
-    if (!listos) return seguir();
+    if (!listos && !enDatos) return seguir();
     const falta = !items.length ? FALTA : v('nombre').length < 2 ? ['nombre', 'Falta tu nombre.'] : v('contacto').replace(/\D/g, '').length < 6 && !/^\S+@\S+\.\S+$/.test(v('contacto')) ? ['contacto', 'Falta un teléfono para responderte.'] : v('direccion').length < 4 ? ['direccion', 'Falta la dirección de entrega.'] : '';
     err.textContent = Array.isArray(falta) ? falta[1] : falta;
-    if (falta) { if (Array.isArray(falta)) { document.getElementById('q-quien').hidden = true; document.getElementById('q-campos').hidden = false; f.elements[falta[0]].focus(); } return; }
+    if (falta) { if (Array.isArray(falta)) { if (!enDatos) seguir(falta[0]); err.textContent = falta[1]; f.elements[falta[0]].focus(); } return; }
     b.disabled = true; guardar('q_datos', { nombre: v('nombre'), contacto: v('contacto'), direccion: v('direccion') });
     pedidoId ||= crypto.randomUUID();
     let llego = false;
@@ -193,7 +213,7 @@
     const link = wa(`¡Hola, EBTOOLS! Quiero pedir:\n${items.map(p => `• ${cant.get(p.id)} ${plural(p, cant.get(p.id))}${/^(unidad|resorte|manguera)/.test(plural(p, 2)) && !/^unidad/.test(plural(p, 2)) ? ':' : ' de'} ${p.name}`).join('\n')}\n\nNombre: ${v('nombre')}\nContacto: ${v('contacto')}\nDirección: ${v('direccion')}`);
     const pila = items.length === lista.length || items.length < 4 ? items : items.slice(0, 3), n = pila.map(p => cant.get(p.id));
     mostrar(`<div class="q-listo"><div class="pila" id="q-pila"></div><h1>${llego ? `¡Listo, ${esc(v('nombre').split(' ')[0])}!` : 'Falta un toque'}</h1><p class="q-sub">${llego ? 'Ya tenemos tu pedido.' : ''} Se abre WhatsApp con todo escrito: tocá enviar y te confirmamos.</p><a class="q-wa" href="${esc(link)}">${dibujo('wa')}Abrir WhatsApp</a></div>`, 'Pedido');
-    Pila.escena(document.getElementById('q-pila'), pila)(n);
+    Pila.escena(document.getElementById('q-pila'), pila)(n); enDatos = false;
     scrollTo(0, 0); location.href = link;
   }
 
@@ -204,12 +224,13 @@
     if (x.junto) { junto = x.junto === 'si'; guardar('q_junto', { si: junto }); document.getElementById('q-tuto').innerHTML = tutorial(); prender(); return; }
     if (x.modo) { modo = x.modo; verFamilia('clips'); }
     if (x.n && b.closest('.q-nums')) { history.pushState(null, '', '?n=' + x.n); rutear(); }
-    if (x.ver) { caja.querySelectorAll('[data-ver]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); document.getElementById('q-guia').hidden = x.ver !== 'guia'; document.getElementById('q-pedir').hidden = x.ver !== 'pedir'; pintar(); }
+    if (x.ver) { caja.querySelectorAll('[data-ver]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); document.getElementById('q-guia').hidden = x.ver !== 'guia'; document.getElementById('q-pedir').hidden = x.ver !== 'pedir'; if (x.ver === 'pedir') pintar(); prender(); }
     if (x.yt) { const d = document.createElement('div'); d.className = 'q-video'; d.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${x.yt}?autoplay=1&playsinline=1&rel=0" title="Video" allow="autoplay; fullscreen" allowfullscreen></iframe>`; b.replaceWith(d); }
     const id = Number(x.mas || x.menos); if (id) { cant.set(id, Math.min(9999, Math.max(lista.length === 1 ? 1 : 0, cant.get(id) + (x.mas ? 1 : -1)))); pintar(id); }
     if (x.cuantas) { cant.set(lista[0].id, Number(x.cuantas)); pintar(lista[0].id); }
     if (x.h === 'seguir') seguir();
-    if (x.h === 'cambiar') { document.getElementById('q-quien').hidden = true; document.getElementById('q-campos').hidden = false; caja.querySelector('[name=nombre]').focus(); }
+    if (x.h === 'cambiar') seguir('nombre');
+    if (x.h === 'cantidad') history.back();
   });
   // también se pasa deslizando el dedo
   let x0 = null;
@@ -222,7 +243,8 @@
   async function rutear() {
     const r = Usos.leer(location.pathname);
     codigo = location.pathname.replace(/^\/q\/?/, '').toLowerCase();
-    scrollTo(0, 0);
+    scrollTo(0, 0); enDatos = false;
+    if (location.hash === '#datos') history.replaceState(null, '', location.pathname + location.search);  // recargó en los datos: se empieza por la cantidad
     if (!r) return verInicio(!!codigo);
     if (r.familia) return verFamilia(r.familia);
     const p = de(r.id); if (!p) return verInicio(true);
@@ -238,6 +260,9 @@
     }
     await rutear();
   }
-  window.addEventListener('popstate', rutear);
+  window.addEventListener('popstate', () => {
+    if (!enDatos || location.hash === '#datos') return rutear();
+    const d = leer('q_datos'); pantallaDatos(false); document.getElementById('q-quien').hidden = !(listos && d.nombre);
+  });
   empezar();
 })();

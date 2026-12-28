@@ -3,6 +3,7 @@
     pip install -r tests/requisitos.txt && playwright install chromium
     python3 -m unittest tests.test_navegador"""
 import base64
+import datetime
 import json
 import os
 import re
@@ -358,6 +359,8 @@ class Navegador(unittest.TestCase):
             b = r.request.post_data_json
             responder(r, {**{k: b[k] for k in ("usuario", "nombre", "es_admin", "permisos", "activo")}, "id": b.get("id") or "nueva"})
         p.route("**/api/prospector?a=usuario_guardar", api)
+        ui = RAIZ / "api/_lib/ui"
+        p.route("**/api/prospector?a=respaldo_ui", lambda r: responder(r, {k: (ui / ("respaldo." + k)).read_text(encoding="utf-8") for k in ("js", "css")} if self.yo.get("admin") or self.yo.get("reanuda") else {"error": "x"}, 200 if self.yo.get("admin") or self.yo.get("reanuda") else 404))
         return p
 
     def entrar(self, p, usuario="Nico", pin="482913"):
@@ -521,11 +524,12 @@ class Navegador(unittest.TestCase):
     # ---------- stock, etiquetas y pedidos ----------
     CORS = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*"}
 
-    def deposito(self, permisos, stock=(), base=None, ancho=390, pestana="stock"):
+    def deposito(self, permisos, stock=(), base=None, ancho=390, pestana="stock", contesta=None, fondo=None):
         """Entra al panel con esos permisos. Lo que se le pide a la base queda en self.llamadas; `self.cortes` = cuántas veces se corta internet."""
         yo = self.JEFA if permisos == "todo" else {**self.NICO, "permisos": permisos}
         p = self.con_sesion(yo, base, ancho=ancho)
-        self.llamadas, self.cortes, self.contesta = [], 0, {}
+        self.llamadas, self.cortes, self.contesta, self.buscado, self.movs = [], 0, {**(contesta or {})}, [], {"vivos": [], "borrados": []}
+        self.fondo = {"control_avisos": {"rojos": 0, "que": None, "toca": False, "terminado": None}, "en_pausa": False, "sorpresa_mia": None, **(fondo or {})}
 
         def rpc(r):
             nombre = r.request.url.split("/rpc/")[1]
@@ -533,13 +537,23 @@ class Navegador(unittest.TestCase):
                 return r.fulfill(status=200, headers=self.CORS)
             if nombre == "stock_lista":
                 return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(list(stock)))
+            if nombre == "movimientos_buscar":
+                b = r.request.post_data_json
+                self.buscado.append(b)
+                l = self.movs["borrados" if b["f"]["borrados"] else "vivos"]
+                gente = {m["quien"]: m["quien_nombre"] for m in l}
+                return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps({
+                    "total": len(l), "entro": sum(m["cantidad"] for m in l if m["tipo"] == "entro"), "salio": -sum(m["cantidad"] for m in l if m["tipo"] == "salio"), "conteos": sum(m["tipo"] == "conteo" for m in l),
+                    "personas": [{"id": k, "nombre": n, "n": sum(m["quien"] == k for m in l)} for k, n in gente.items()], "productos": len({m["product_id"] for m in l}), "filas": l[:b["cuantos"]]}))
+            if nombre in ("control_avisos", "en_pausa", "sorpresa_mia"):  # las pide solo, de fondo
+                return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(self.fondo.get(nombre)))
             self.llamadas.append((nombre, r.request.post_data_json))
             if self.cortes:
                 self.cortes -= 1
                 return r.abort()
             st, cuerpo = self.contesta.get(nombre, (200, None))
             r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
-        p.route(re.compile(r"/rpc/(stock_|pedido_|venta)"), rpc)
+        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa)"), rpc)
         self.entrar(p)
         expect(p.locator("#admin-view")).to_be_visible()
         p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
@@ -565,6 +579,14 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#st-error")).to_contain_text("Contá qué pasó")
         self.assertEqual(self.llamadas, [])
         p.fill("#st-nota", "se cayó")
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_have_text("Falta la foto de lo que se rompió.")
+        subidas = []
+        p.route("**/storage/v1/object/roturas/**", lambda r: subidas.append((r.request.method, r.request.url.split("/roturas/")[1], r.request.headers.get("content-type"))) or r.fulfill(
+            status=200, content_type="application/json", headers=self.CORS, body='{"Key":"roturas/x.jpg"}'))
+        p.set_input_files("#st-foto", str(RAIZ / "assets/icon.png"))
+        expect(p.locator(".st-rota")).to_contain_text("Foto lista")
+        self.assertEqual(p.input_value("#st-nota"), "se cayó", "sacar la foto no borra lo que ya puso")
         self.cortes = 1
         p.click("#st-dale")
         expect(p.locator("#st-error")).to_contain_text("no se anota dos veces")
@@ -574,6 +596,8 @@ class Navegador(unittest.TestCase):
         (_, a), (_, b) = self.llamadas
         self.assertEqual(a, b, "al reintentar va el mismo pedido, para que se anote una sola vez")
         self.assertEqual({k: a[k] for k in ("producto", "cantidad", "motivo", "nota")}, {"producto": 7, "cantidad": 50, "motivo": "rotura", "nota": "se cayó"})
+        self.assertEqual(a["foto"], a["pedido"] + ".jpg")
+        self.assertEqual([x[:2] for x in subidas if x[0] == "POST"], [("POST", a["foto"])], "la foto se sube una sola vez, aunque haya que reintentar")
         self.contesta["stock_deshacer"] = (200, {"numero": 8})
         p.click("[data-h=deshacer]")
         expect(p.locator("#toast")).to_contain_text("N.º 8")
@@ -698,10 +722,164 @@ class Navegador(unittest.TestCase):
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
+    DIA = {"dia": "2026-01-12", "visto_at": None, "raro": [], "datos": {"entro": [{"producto": MALO, "cantidad": 40, "unidad": "caja", "motivo": "compra"}], "salio": [{"producto": "Clips", "cantidad": 3, "unidad": "unidad", "motivo": "rotura"}],
+           "conteos": {"hechos": 1, "mal": 0}, "personas": [{"id": NICO["id"], "nombre": MALO, "movio": 2, "conto": 1}], "ventas": {"anotadas": 2, "salieron": 1}, "pedidos": 0, "poco": []}}
+    NADA = {"dia": "2026-01-10", "visto_at": "2026-01-11T10:00:00Z", "raro": [], "datos": {"entro": [], "salio": [], "conteos": {"hechos": 0, "mal": 0}, "personas": [], "ventas": {"anotadas": 0, "salieron": 0}, "pedidos": 0, "poco": []}}
+    ROJO = {**DIA, "dia": "2026-01-11", "raro": [{"nivel": "rojo", "tipo": "conteo", "que": "Faltan 7 unidades de " + MALO, "detalle": MALO, "producto": 7}, {"nivel": "ojo", "tipo": "pedidos", "que": "Hay un pedido sin responder", "detalle": "x"}]}
+
+    def test_resumenes(self):
+        r = {"hoy": self.DIA, "dias": [self.ROJO, self.NADA], "hay": 2, "control": {"abre": "07:00:00", "cierra": "20:00:00", "domingos": False, "cada": 15}}
+        p = self.deposito("todo", self.HAY, contesta={"resumenes_ver": (200, r)}, fondo={"control_avisos": {"rojos": 1, "que": MALO, "toca": True, "terminado": None}})
+        expect(p.locator("#franja")).to_contain_text("Algo no cuadra")
+        self.assertEqual(p.locator("#barra [data-ir]").evaluate_all("l => l.map(b => b.dataset.ir).includes('resumenes') && !l.some(b => b.dataset.ir === 'productos')"), True)
+        p.click("#franja [data-f=ver]")
+        expect(p.locator(".re-dia")).to_have_count(3)
+        expect(p.locator("#franja")).to_be_hidden()
+        expect(p.locator(".re-dia.mal")).to_have_count(1)
+        expect(p.locator(".re-dia.mal")).to_contain_text("Algo no cuadra")
+        expect(p.locator(".re-dia.mal")).to_contain_text("Faltan 7 unidades")
+        expect(p.locator(".re-dia").first).to_contain_text("Todo cuadra")
+        expect(p.locator(".re-dia").last).to_contain_text("Sin movimiento")
+        self.assertIn(("resumenes_vistos", {}), self.llamadas)
+        p.click("#re-filtro [data-solo='1']")
+        expect(p.locator(".re-dia")).to_have_count(1)
+        p.click("#re-hora")
+        p.fill("#re-horario [name=cierra]", "18:30")
+        p.click("#re-horario button")
+        expect(p.locator("#toast")).to_contain_text("Guardado")
+        self.assertIn(("control_guardar", {"abre_": "07:00", "cierra_": "18:30", "domingos_": False, "cada_": 15}), self.llamadas)
+        p.click(".re-dia.mal details summary")
+        self.buscado.clear()
+        p.click(".re-dia.mal [data-movs]")
+        expect(p.locator("#mo-puestos")).to_contain_text("11/01")
+        expect(p.locator("#st-movs")).not_to_be_empty()
+        self.assertEqual((self.buscado[-1]["f"]["desde"], self.buscado[-1]["f"]["hasta"]), ("2026-01-11", "2026-01-11"))
+        self.sin_fallas()
+
+    def test_sorpresa_armar_y_mandar(self):
+        nada = {"toca": "2026-01-10", "hoy": "2026-01-12", "cada": 15, "rondas": []}
+        idea = {"productos": [{"id": 7, "producto": MALO, "movs": 9, "sin_venta": 3, "dias": 20, "mas": "Nico"}, {"id": 8, "producto": "Clips", "movs": 0, "sin_venta": 0, "dias": 0, "mas": None}],
+                "personas": [{"id": self.NICO["id"], "nombre": "Nico", "movio": 0}, {"id": self.JEFA["id"], "nombre": "Otra", "movio": 4}]}
+        p = self.deposito("todo", self.HAY, pestana="sorpresa", contesta={"sorpresa_ver": (200, nada), "sorpresa_proponer": (200, idea), "sorpresa_mandar": (200, 1)})
+        expect(p.locator("#so-cuerpo")).to_contain_text("Hoy toca conteo sorpresa")
+        p.click("[data-so=armar]")
+        expect(p.locator(".so-items li")).to_have_count(2)
+        expect(p.locator("[data-quien][aria-pressed=true]")).to_contain_text("Nico")
+        p.click("[data-sacar='8']")
+        ronda = {"id": 1, "creado": "2026-01-12T12:00:00Z", "cerrado": None, "persona": "Nico", "persona_id": self.NICO["id"], "items": [{"id": 7, "producto": MALO, "listo": False, "unidad": None, "habia": None, "dif": None}]}
+        self.contesta["sorpresa_ver"] = (200, {**nada, "rondas": [ronda]})
+        p.click("[data-so=mandar]")
+        expect(p.locator("#so-cuerpo")).to_contain_text("Nico está contando")
+        self.assertIn(("sorpresa_mandar", {"productos": [7], "persona": self.NICO["id"]}), self.llamadas)
+        self.contesta["sorpresa_ver"] = (200, {**nada, "toca": "2026-01-27", "rondas": [{**ronda, "cerrado": "2026-01-12T13:00:00Z", "items": [{**ronda["items"][0], "listo": True, "unidad": "caja", "habia": 5, "dif": -2}]}]})
+        p.evaluate("Control.abrirSorpresa()")
+        expect(p.locator(".so-ronda.mal")).to_contain_text("1 no dio")
+        p.click(".so-ronda summary")
+        expect(p.locator(".so-ronda .so-mal")).to_have_text("Faltan 2 cajas")
+        expect(p.locator("#so-cuerpo")).to_contain_text("Faltan 15 días")
+        self.sin_fallas()
+
+    def test_sorpresa_de_quien_cuenta(self):
+        p = self.deposito(["conteo"], self.ciega, fondo={"sorpresa_mia": [{"id": 7, "listo": False}]})
+        expect(p.locator("#st-sorpresa")).to_contain_text("Te toca contar este producto")
+        self.assertEqual(p.locator("#franja").is_visible(), False)
+        p.click("#st-sorpresa [data-contar]")
+        expect(p.locator("#st-hoja")).to_be_visible()
+        p.click("#st-hoja [data-k='5']")
+        self.contesta["stock_contar"] = (200, {"numero": 4, "coincide": True, "primero": False, "contado": 5, "unidad": "caja", "hora": "2026-01-01T10:00:00Z"})
+        self.fondo["sorpresa_mia"] = [{"id": 7, "listo": True}]
+        p.click("#st-dale")
+        expect(p.locator("#st-sorpresa .si")).to_have_count(1)
+        self.sin_fallas()
+
+    def test_respaldo(self):
+        datos = {"products": [{"id": 7, "name": MALO}], "stock": [{"product_id": 7, "cantidad": n} for n in range(2003)]}
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        pines, pasos, faltan = [], [], []
+        def nuevo(r):
+            pines.append(r.request.post_data_json["pin"])
+            bien = pines[-1] == "482913"
+            if bien:
+                pasos.append("pausa")
+                self.yo = {**self.JEFA, "admin": False, "pausa": True, "reanuda": True}
+            r.fulfill(status=200 if bien else 401, content_type="application/json", body=json.dumps(
+                {"clave": "k%d" % len(pines), "cuando": "2026-01-12T12:00:00Z", "quien": "Jefa", "tablas": [{"tabla": k, "filas": len(v)} for k, v in datos.items()]} if bien else {"error": "Ese no es tu PIN."}))
+        def leer(r):
+            if r.request.method == "OPTIONS":
+                return r.fulfill(status=200, headers=self.CORS)
+            b = r.request.post_data_json
+            pasos.append((b["clave"], b["tabla"], b["salto"]))
+            filas = datos[b["tabla"]][b["salto"]:b["salto"] + 2000]
+            r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(filas[:-1] if faltan and b["tabla"] == "stock" else filas))
+        p.route("**/api/prospector?a=respaldo_nuevo", nuevo)
+        p.route("**/rpc/respaldo_datos", leer)
+        self.assertNotIn("Apagar todo", urllib.request.urlopen(WEB + "/panel").read().decode(), "no está en los archivos públicos")
+        p.click(".admin-tabs [data-tab=respaldo]")
+        p.click("#rp-boton")
+        self.assertTrue(p.is_disabled("[data-rp=apagar]"))
+        p.fill("#rp-pin", "111222")
+        p.click("[data-rp=apagar]")
+        expect(p.locator("#rp-error")).to_have_text("Ese no es tu PIN.")
+        self.assertEqual(pasos, [])
+        # si falta un renglón lo dice, y se puede bajar de nuevo con el PIN
+        faltan.append(1)
+        p.fill("#rp-pin", "482913")
+        p.click("[data-rp=apagar]")
+        expect(p.locator("#rp-bajada")).to_contain_text("no se terminó de bajar")
+        self.assertEqual(pasos[0], "pausa", "primero se apaga, después se baja")
+        expect(p.locator("#admin-view")).to_be_hidden()
+        faltan.clear()
+        p.click("#rp-otra")
+        p.fill("#rp-pin", "482913")
+        with p.expect_download() as d:
+            p.click("[data-rp=apagar]")
+        expect(p.locator("#rp-bajada")).to_contain_text("Completo: 2.004 datos")
+        self.assertEqual(pasos[-3:], [("k3", "products", 0), ("k3", "stock", 0), ("k3", "stock", 2000)])
+        self.assertRegex(d.value.suggested_filename, r"^EBTOOLS copia del panel 2026-01-12 .*\.html$")
+        with open(d.value.path(), encoding="utf-8") as f:
+            texto = f.read()
+        # el archivo se puede leer sin internet
+        q, fallas = p.context.new_page(), []
+        q.on("pageerror", lambda e: fallas.append(str(e)))
+        q.set_content(texto)
+        q.click("summary >> text=Stock")
+        expect(q.locator("tbody tr")).to_have_count(2003)
+        expect(q.locator("td").first).to_have_text(MALO)
+        self.assertEqual(fallas, [])
+        q.close()
+        # y sirve para volver, desde cero
+        p.reload()
+        p.set_input_files("#rp-copia", str(RAIZ / "robots.txt"))
+        expect(p.locator("#rp-mal")).to_contain_text("no es una copia")
+        p.set_input_files("#rp-copia", {"name": "copia.html", "mimeType": "text/html", "buffer": texto.encode()})
+        self.yo = {**self.JEFA, "solo": True}
+        p.click("[data-rp=prender][data-todos='']")
+        expect(p.locator("#login-user")).to_be_visible()
+        self.assertIn(("respaldo_reanudar", {"clave": "k3", "para_todos": False}), self.llamadas)
+        self.entrar(p)
+        expect(p.locator("#rp-solo")).to_contain_text("solo para vos")
+        p.on("dialog", lambda d: d.accept())
+        p.click("#rp-solo button")
+        expect(p.locator("#rp-solo")).to_have_count(0)
+        self.assertIn("respaldo_abrir", [x[0] for x in self.llamadas])
+        self.sin_fallas()
+
+    def test_en_pausa_para_los_demas(self):
+        p = self.deposito(["escaneo"], self.HAY)
+        expect(p.locator(".admin-tabs [data-tab=respaldo]")).to_have_count(0)
+        self.yo, self.fondo["en_pausa"] = {**self.NICO, "permisos": [], "pausa": True, "reanuda": False}, True
+        p.evaluate("mirarPausa()")
+        expect(p.locator("#login-error")).to_contain_text("sin conexión")
+        expect(p.locator("#admin-view")).to_be_hidden()
+        expect(p.locator("#login-user")).to_be_hidden()
+        self.assertNotRegex(p.content(), "(?i)apagado|archivo de la copia", "no se cuenta quién ni por qué")
+        self.sin_fallas()
+
     def test_borrar_y_restablecer_movimientos(self):
         m = lambda i, tipo, **k: {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": MALO, "tipo": tipo, "motivo": "rotura", "cantidad": -5, "antes": 100, "despues": 95, "unidad": "caja", "nota": MALO, "corrige": None,
                                   "quien": "x", "quien_nombre": MALO, "situacion": "activo", "diferencia": None, **k}
-        p = self.deposito("todo", self.HAY, {"stock_movimientos": [m(4, "salio", situacion="deshecho"), m(3, "salio")]}, ancho=1280)
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        self.movs["vivos"] = [m(4, "salio", situacion="deshecho"), m(3, "salio")]
         p.click("[data-v=movimientos]")
         expect(p.locator("[data-borrar]")).to_have_count(1)
         expect(p.locator("[data-reponer='4']")).to_have_text("Restablecer")
@@ -714,7 +892,7 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#toast")).to_have_text("Borrado. Ahora quedan 100 cajas")
         (_, a), (_, b) = self.llamadas
         self.assertEqual((a, a["movimiento"], a["reponer"]), (b, 3, False))
-        self.tabla(p, "stock_movimientos", [m(9, "borro", corrige=3), m(3, "salio")])
+        self.movs["borrados"] = [m(9, "borro", corrige=3, de={"producto": MALO, "quien_nombre": MALO, "tipo": "salio", "cantidad": -5, "despues": 95, "unidad": "caja", "created_at": "2026-01-01T10:00:00Z"})]
         p.click("#st-borrados")
         expect(p.locator("#st-movs li").first).to_contain_text("borró el N.º 3")
         p.click("[data-reponer='3']")
@@ -724,12 +902,86 @@ class Navegador(unittest.TestCase):
         self.sin_fallas()
 
     def test_un_empleado_no_borra(self):
-        p = self.deposito(["escaneo"], self.HAY, {"stock_movimientos": [{"id": 3, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": "Clips", "tipo": "salio", "motivo": "rotura", "cantidad": -5, "antes": 100, "despues": 95, "unidad": "caja",
-                                                                                 "nota": "", "corrige": None, "quien": "x", "quien_nombre": "Nico", "situacion": "activo"}]})
+        p = self.deposito(["escaneo"], self.HAY)
+        self.movs["vivos"] = [self.mov(3, "salio", motivo="rotura")]
         p.click("[data-v=movimientos]")
         expect(p.locator("#st-movs li")).to_have_count(1)
         self.assertEqual(p.locator("[data-borrar]").count(), 0)
         self.assertFalse(p.is_visible("#st-borrados"))
+        p.click("#mo-filtros")
+        self.assertEqual(p.locator("#mo-panel legend").all_inner_texts(), ["Qué hizo", "Por qué", "Entre qué fechas", "Cantidad", "Ver primero"], "sin quién, sin revisar y sin conteos")
+        self.assertEqual(p.locator("#mo-panel [data-v=conteo]").count(), 0)
+        self.assertFalse(p.is_visible("#mo-exportar"))
+
+    @staticmethod
+    def mov(i, tipo="salio", **k):
+        return {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": "Clips E 510", "tipo": tipo, "motivo": "venta", "cantidad": -5 if tipo == "salio" else 5, "antes": 100, "despues": 95, "unidad": "caja", "nota": "", "corrige": None,
+                "quien": "00000000-0000-4000-8000-000000000001", "quien_nombre": "Nico Peréz", "situacion": "activo", "diferencia": None, "venta": None, "de": None, **k}
+
+    def test_baches_buscar_movimientos(self):
+        hoy = datetime.date.today()
+        venta = {"id": 41, "cliente": "Carnicería Lópéz " + MALO, "canal": "directo", "referencia": ""}
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        self.movs["vivos"] = [self.mov(9, venta=venta, nota="Venta N.º 41 · %s · =HYPERLINK(1)" % venta["cliente"], created_at=hoy.isoformat() + "T15:00:00Z"), self.mov(8, "entro", motivo="compra", nota="=2+2", quien="00000000-0000-4000-8000-000000000002", quien_nombre="Lucas")]
+        p.click("[data-v=movimientos]")
+        expect(p.locator("#st-movs h4").first).to_have_text("Hoy")
+        expect(p.locator("#mo-cuenta")).to_contain_text("2 movimientos")
+        expect(p.locator(".mo-venta")).to_contain_text("Carnicería Lópéz")
+        expect(p.locator("#st-movs li small").first).to_have_text("venta · =HYPERLINK(1) · 100 → 95")  # el cliente no se repite
+        ultimo = lambda: self.buscado[-1]["f"]
+
+        def espera(cond):
+            for _ in range(60):
+                if cond():
+                    return
+                p.wait_for_timeout(50)
+            self.fail("no se pidió: %s" % ultimo())
+
+        # se escribe como se habla: lo que es fecha se separa
+        p.fill("#mo-texto", "lopez nico hoy")
+        espera(lambda: ultimo()["texto"] == "lopez nico")
+        self.assertEqual(ultimo(), {"texto": "lopez nico", "borrados": False, "desde": hoy.isoformat(), "hasta": hoy.isoformat()})
+        expect(p.locator("mark", has_text="Lópéz")).to_have_count(1)
+        expect(p.locator("mark", has_text="Nico").first).to_be_visible()
+        expect(p.locator("#mo-rangos .on")).to_have_text("Hoy")
+        p.click("#mo-rangos [data-rango=ayer]")
+        expect(p.locator("#mo-texto")).to_have_value("lopez nico")
+        espera(lambda: ultimo()["desde"] == (hoy - datetime.timedelta(days=1)).isoformat())
+        p.click("#mo-rangos [data-rango='']")
+        p.fill("#mo-texto", "rotura 5/1/2026")
+        espera(lambda: ultimo()["texto"] == "rotura")
+        self.assertEqual((ultimo()["desde"], ultimo()["hasta"]), ("2026-01-05", "2026-01-05"))
+        p.fill("#mo-texto", "")
+        espera(lambda: "desde" not in ultimo())
+        # filtros: se suman, se ven y se sacan de a uno
+        p.click("#mo-filtros")
+        p.click("#mo-panel [data-v=salio]")
+        p.click("#mo-panel [data-v=sinventa]")
+        p.fill("#mo-min", "3")
+        p.press("#mo-min", "Tab")
+        espera(lambda: "min" in ultimo())
+        self.assertEqual(ultimo(), {"texto": "", "borrados": False, "acciones": ["salio"], "solo": ["sinventa"], "min": 3})
+        expect(p.locator("#mo-puestos [data-quitar]")).to_have_count(4)
+        p.click("[data-quitar='acciones:salio']")
+        espera(lambda: "acciones" not in ultimo())
+        p.click("[data-quitar=todo]")
+        espera(lambda: ultimo() == {"texto": "", "borrados": False})
+        expect(p.locator("#mo-puestos [data-quitar]")).to_have_count(0)
+        # tocar un nombre, un producto o una venta en la lista filtra por eso
+        for que, sale in (("venta:41", {"venta": 41}), ("producto:7", {"producto": 7}), ("persona:00000000-0000-4000-8000-000000000002", {"quienes": ["00000000-0000-4000-8000-000000000002"]})):
+            p.locator(f"#st-movs [data-ir-a='{que}']").first.click()
+            espera(lambda: set(sale) <= set(ultimo()))
+            self.assertEqual({k: ultimo()[k] for k in sale}, sale)
+        # la planilla: lo que parece una fórmula va como texto
+        with p.expect_download() as d:
+            p.click("#mo-exportar")
+        with open(d.value.path(), encoding="utf-8-sig") as f:
+            filas = f.read().splitlines()
+        self.assertEqual(len(filas), 3)
+        self.assertIn("=HYPERLINK(1)", filas[1])
+        self.assertIn(";'=2+2;", filas[2])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
 
     def tabla(self, p, nombre, filas):
         p.route(f"**/rest/v1/{nombre}*", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(filas)))
@@ -753,6 +1005,7 @@ class Navegador(unittest.TestCase):
         m = lambda i, tipo, c, a, d, quien="Nico": {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": MALO, "tipo": tipo, "motivo": {"conteo": "falta"}.get(tipo, "venta"), "cantidad": c, "antes": a, "despues": d,
                                                     "unidad": "caja", "nota": MALO, "corrige": None, "quien": "x", "quien_nombre": quien, "situacion": "activo", "diferencia": c if tipo == "conteo" else None}
         p = self.deposito("todo", self.HAY, {"stock_movimientos": [m(6, "conteo", -5, 190, 185)]})
+        self.movs["vivos"] = [m(6, "conteo", -5, 190, 185)]
         p.click("[data-v=baches]")
         expect(p.locator(".st-bache strong")).to_have_text("Faltan 5 cajas")
         p.route("**/rest/v1/stock_movimientos*", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps([m(5, "salio", -10, 200, 190), m(4, "salio", -40, 240, 200, "Lucas"), m(3, "salio", -10, 250, 240), m(2, "conteo", -1, 251, 250), m(1, "salio", -1, 252, 251)])))
@@ -809,6 +1062,7 @@ class Navegador(unittest.TestCase):
         p = self.deposito("todo", ancho=1280, pestana="etiquetas")
         p.fill("#et-buscar", "picadora")
         p.click("#et-res button")
+        self.assertFalse(p.is_checked("#et-color"), "de fábrica, para la impresora de etiquetas: blanco y negro")
         p.select_option("#et-tam", "60x40")
         p.fill("#et-copias", "3")
         expect(p.locator("#et-imprimir")).to_have_text("Imprimir 3 stickers")
@@ -838,7 +1092,7 @@ class Navegador(unittest.TestCase):
               x.drawImage(im, 530 - im.width * k / 2, 530 - im.height * k / 2, im.width * k, im.height * k); out.push(jsQR(x.getImageData(0, 0, 1060, 1060).data, 1060, 1060)?.data || ''); }
             return out; }"""
         for caso, dice in (((7, None, "60x60", "uso", "color"), "7"), ((7, None, "100x50", "insumos", "color"), "7/insumos"), ((None, "clips", "60x80", "insumos", "color"), "clips"), ((None, "picadoras", "80x80", "uso", "color"), "picadoras"),
-                           ((7, None, "50x25", "uso", "negro"), "7"), ((7, None, "50x30", "insumos", "negro"), "7/insumos")):
+                           ((7, None, "60x60", "uso", "negro"), "7"), ((7, None, "100x50", "insumos", "negro"), "7/insumos"), ((None, "picadoras", "60x80", "uso", "negro"), "picadoras"), ((7, None, "50x25", "uso", "negro"), "7"), ((7, None, "50x30", "insumos", "negro"), "7/insumos")):
             with self.subTest(caso):
                 self.assertEqual(p.evaluate(leer, list(caso)), ["https://www.ebtools.com.ar/q/" + dice] * 3)
 
@@ -885,7 +1139,19 @@ class Navegador(unittest.TestCase):
         p.click("[data-cuantas='3']")
         expect(p.locator("#q-pila .p-cosas > g")).to_have_count(3)
         self.assertFalse(p.is_visible("[name=nombre]"), "primero cuántas, después los datos")
+        self.assertFalse(p.is_visible("#q-tuto"), "la guía no va abajo del pedido: tiene su botón")
         origen = p.url.split("/q/")[0]
+        expect(p.locator("[data-h=seguir]")).to_have_text("Pedir 3 cajas")
+        p.click("[data-h=seguir]")
+        expect(p.locator("#q-resumen p")).to_have_text("3 cajas13.200 clips C506")
+        expect(p.locator("#q-resumen .p-cosas > g")).to_have_count(3)
+        self.assertEqual([p.is_visible(x) for x in ("#q-pila", ".q-prod", "[data-ver=guia]", "[name=nombre]")], [False, False, False, True], "los datos son otra pantalla")
+        p.go_back()
+        expect(p.locator("#q-total")).to_have_text("3 cajas13.200 clips C506")
+        self.assertFalse(p.is_visible("[name=nombre]"))
+        p.click("[data-h=seguir]")
+        p.click("[data-h=cantidad]")
+        expect(p.locator("#q-pila")).to_be_visible()
         p.click("[data-h=seguir]")
         p.click(".q-barra .q-wa")
         expect(p.locator("#q-error")).to_have_text("Falta tu nombre.")
@@ -905,6 +1171,15 @@ class Navegador(unittest.TestCase):
         p.goto(origen + "/q/57/insumos")
         expect(p.locator("#q-quien")).to_contain_text("San Martín 1234")
         self.assertFalse(p.is_visible("[name=nombre]"))
+        expect(p.locator("h1").first).to_have_text("Clips C506")
+        p.click("[data-ver=guia]")
+        expect(p.locator("#q-tuto")).to_be_visible()
+        self.assertFalse(p.is_visible(".q-barra"))
+        p.click("[data-ver=pedir]")
+        p.click("[data-h=cambiar]")
+        self.assertEqual(p.input_value("[name=direccion]"), "San Martín 1234")
+        p.click("[data-h=cantidad]")
+        expect(p.locator("#q-quien")).to_be_visible()
         p.click(".q-barra .q-wa")
         p.wait_for_url("https://wa.me/**")
         self.assertIn("• 1 caja de Clips C506", wa[1])

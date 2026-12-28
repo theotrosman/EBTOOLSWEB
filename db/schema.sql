@@ -283,31 +283,48 @@ create table if not exists admins (
   email      text primary key,
   created_at timestamptz not null default now()
 );
--- La cuenta que usaban todos se dio de baja: deja de administrar, no puede entrar más y se cierran sus sesiones. No se borra la fila de
--- auth.users porque es la dueña de las fotos ya subidas. Solo si ya hay una persona que administre: si no, no quedaría nadie.
-do $$ begin
-  if exists (select 1 from panel_usuarios where activo and es_admin) then
-    delete from admins where email = 'usuarioebtools@ebtools.com.ar';
-    update auth.users set encrypted_password = '', banned_until = '2999-01-01' where email = 'usuarioebtools@ebtools.com.ar';
-    delete from auth.sessions where user_id in (select u.id from auth.users u where u.email = 'usuarioebtools@ebtools.com.ar');
-  end if;
-end $$;
 
-create or replace function is_admin()
+-- Pausa del panel: is_admin, puede y es_del_panel contestan que no, para todos. Los datos no se tocan.
+-- Se reanuda con la clave que va en el último respaldo; acá queda solo su huella. A mano, desde Supabase:   update pausa set desde = null;
+create table if not exists pausa (
+  id           int primary key default 1 check (id = 1),
+  sello        text not null,                  -- la huella de la clave del último respaldo
+  desde        timestamptz,                    -- null = el panel anda
+  corte        timestamptz not null,           -- las sesiones de antes de esta hora no valen más, tampoco después de reanudar
+  solo         boolean not null default false, -- reanudado, pero solo para quien administra
+  quien_nombre text not null default ''
+);
+
+-- ¿Entró después de la última pausa? La hora de entrada viene en la sesión, firmada por Supabase.
+create or replace function sesion_vale()
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from pausa where coalesce(to_timestamp((auth.jwt() ->> 'iat')::numeric) < corte, true))
+$$;
+
+-- Quién administra, aunque esté en pausa. Solo sirve para el respaldo y para reanudar: para todo lo demás va is_admin.
+create or replace function es_jefe()
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from admins where email = lower(coalesce(auth.jwt() ->> 'email', '')))
       or exists (select 1 from panel_usuarios where id = auth.uid() and activo and es_admin)
+$$;
+create or replace function en_pausa()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from pausa where desde is not null and not (solo and sesion_vale() and es_jefe()))
+$$;
+create or replace function is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select not en_pausa() and sesion_vale() and es_jefe()
 $$;
 
 -- ¿Tiene este permiso? Se mira en cada pedido: al sacarlo o desactivar a alguien, vale en el acto aunque tenga la sesión abierta.
 create or replace function puede(p text)
 returns boolean language sql stable security definer set search_path = public as $$
-  select is_admin() or exists (select 1 from panel_usuarios where id = auth.uid() and activo and p = any (permisos))
+  select not en_pausa() and sesion_vale() and (es_jefe() or exists (select 1 from panel_usuarios where id = auth.uid() and activo and p = any (permisos)))
 $$;
 
 create or replace function es_del_panel()
 returns boolean language sql stable security definer set search_path = public as $$
-  select is_admin() or exists (select 1 from panel_usuarios where id = auth.uid() and activo)
+  select not en_pausa() and sesion_vale() and (es_jefe() or exists (select 1 from panel_usuarios where id = auth.uid() and activo))
 $$;
 
 -- Lo que el panel pregunta al abrirse: quién soy y qué puedo. null = esa cuenta no es del panel.
@@ -316,14 +333,19 @@ returns jsonb language plpgsql volatile security definer set search_path = publi
 declare u panel_usuarios;
 begin
   if auth.uid() is null then return null; end if;
+  if en_pausa() and not (es_jefe() and exists (select 1 from pausa where solo)) and (es_jefe() or exists (select 1 from panel_usuarios p where p.id = auth.uid() and p.activo)) then
+    return jsonb_build_object('id', auth.uid(), 'activo', true, 'pausa', true, 'nombre', quien_soy(), 'admin', false, 'permisos', '[]'::jsonb, 'reanuda', es_jefe());
+  end if;
+  if not sesion_vale() then return jsonb_build_object('id', auth.uid(), 'activo', false, 'vencida', true); end if;
   select * into u from panel_usuarios where id = auth.uid();
   if not found then
     if not is_admin() then return null; end if;
-    return jsonb_build_object('id', auth.uid(), 'usuario', '', 'nombre', 'Llave de repuesto', 'admin', true, 'permisos', '[]'::jsonb, 'activo', true);
+    return jsonb_build_object('id', auth.uid(), 'usuario', '', 'nombre', 'Llave de repuesto', 'admin', true, 'permisos', '[]'::jsonb, 'activo', true, 'solo', exists (select 1 from pausa where solo));
   end if;
   if not u.activo then return jsonb_build_object('id', u.id, 'activo', false); end if;
   update panel_usuarios set visto_at = now() where id = u.id and (visto_at is null or visto_at < now() - interval '5 minutes');
-  return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'admin', u.es_admin, 'permisos', to_jsonb(u.permisos), 'activo', true);
+  return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'admin', u.es_admin, 'permisos', to_jsonb(u.permisos), 'activo', true)
+      || case when u.es_admin and exists (select 1 from pausa where solo) then '{"solo": true}'::jsonb else '{}'::jsonb end;
 end $$;
 
 -- Recorre todo el historial y avisa el primer número que falta o que fue tocado. `visto`: el último número de la revisión anterior,
@@ -347,7 +369,9 @@ begin
   return jsonb_build_object('ok', true, 'total', n, 'huella', antes, 'huella_vista', huella_vista);
 end $$;
 
-revoke all on function is_admin(), puede(text), es_del_panel(), panel_yo(), historial_revisar(bigint) from public, anon;
+revoke all on function es_jefe(), sesion_vale() from public, anon, authenticated;
+revoke all on function is_admin(), puede(text), es_del_panel(), panel_yo(), en_pausa(), historial_revisar(bigint) from public, anon;
+grant execute on function en_pausa() to authenticated;
 grant execute on function is_admin(), puede(text), es_del_panel() to anon, authenticated, service_role;  -- las reglas de lectura pública también las miran
 grant execute on function panel_yo(), historial_revisar(bigint) to authenticated;
 
@@ -603,7 +627,6 @@ create table if not exists stock (
   contado_at timestamptz,
   desde      bigint not null default 0         -- los movimientos hasta este son de cuando se contaba en otra unidad: no entran en la cuenta
 );
-alter table stock add column if not exists desde bigint not null default 0;
 
 create table if not exists stock_movimientos (
   id           bigint primary key,             -- el número de movimiento
@@ -619,17 +642,14 @@ create table if not exists stock_movimientos (
   nota         text not null default '',
   corrige      bigint references stock_movimientos(id),
   venta_id     bigint references ventas(id),
+  foto         text,                           -- la de una rotura: el archivo en el bucket roturas
   quien        uuid not null,
   quien_nombre text not null,
   pedido       uuid not null unique,           -- lo inventa el celular: si se corta internet y manda dos veces, se anota una
   huella       text not null
 );
-alter table stock_movimientos add column if not exists venta_id bigint references ventas(id);
-alter table stock_movimientos alter column despues drop not null;
-alter table stock_movimientos drop constraint if exists stock_movimientos_tipo_check;
-alter table stock_movimientos add constraint stock_movimientos_tipo_check check (tipo in ('entro', 'salio', 'conteo', 'correccion', 'borro', 'repuso'));
+alter table stock_movimientos add column if not exists foto text;
 create index if not exists stock_movimientos_venta on stock_movimientos (venta_id) where venta_id is not null;
-drop index if exists stock_movimientos_corrige;  -- era único: ahora uno se puede borrar, restablecer y volver a borrar
 create index if not exists stock_movimientos_sobre on stock_movimientos (corrige, id desc) where corrige is not null;
 create index if not exists stock_movimientos_producto on stock_movimientos (product_id, id desc);
 create index if not exists stock_movimientos_quien on stock_movimientos (quien, id desc);
@@ -637,7 +657,7 @@ create index if not exists stock_movimientos_quien on stock_movimientos (quien, 
 create or replace function stock_huella(m stock_movimientos, anterior text)
 returns text language sql stable set search_path = '' as $$
   select encode(sha256(convert_to(jsonb_build_array(anterior, m.id, extract(epoch from m.created_at), m.product_id, m.producto, m.tipo, m.motivo, m.cantidad, m.antes, m.despues,
-    m.unidad, m.nota, m.corrige, m.quien, m.quien_nombre, m.pedido)::text || coalesce('|venta ' || m.venta_id, ''), 'UTF8')), 'hex')  -- así los movimientos de antes de Ventas conservan su huella
+    m.unidad, m.nota, m.corrige, m.quien, m.quien_nombre, m.pedido)::text || coalesce('|venta ' || m.venta_id, '') || coalesce('|foto ' || m.foto, ''), 'UTF8')), 'hex')  -- así los movimientos de antes de Ventas conservan su huella
 $$;
 
 create or replace function stock_numerar()
@@ -691,8 +711,8 @@ $$;
 
 -- La única que escribe. No se puede llamar desde afuera: se entra por stock_mover, stock_contar y stock_deshacer, que miran el permiso.
 -- `cambio` es lo que se suma o resta; `contado`, lo que se encontró en un conteo.
-drop function if exists stock_anotar(bigint, text, text, int, int, text, bigint, uuid);  -- la de antes de Ventas
-create or replace function stock_anotar(producto_ bigint, tipo_ text, motivo_ text, cambio int, contado int, nota_ text, corrige_ bigint, pedido_ uuid, venta_ bigint)
+drop function if exists stock_anotar(bigint, text, text, int, int, text, bigint, uuid, bigint);  -- la de antes de la foto
+create or replace function stock_anotar(producto_ bigint, tipo_ text, motivo_ text, cambio int, contado int, nota_ text, corrige_ bigint, pedido_ uuid, venta_ bigint, foto_ text default null)
 returns stock_movimientos language plpgsql security definer set search_path = public as $$
 declare
   s stock;
@@ -719,8 +739,8 @@ begin
     queda := s.cantidad + cambio;
     if queda < 0 then raise exception 'No alcanza: según el sistema quedan %', s.cantidad; end if;
   end if;
-  insert into stock_movimientos (product_id, producto, tipo, motivo, cantidad, antes, despues, unidad, nota, corrige, venta_id, quien, quien_nombre, pedido)
-  values (producto_, como, tipo_, motivo_, cambio, s.cantidad, queda, s.unidad, left(trim(coalesce(nota_, '')), 200), corrige_, venta_, auth.uid(), quien_soy(), pedido_)
+  insert into stock_movimientos (product_id, producto, tipo, motivo, cantidad, antes, despues, unidad, nota, corrige, venta_id, foto, quien, quien_nombre, pedido)
+  values (producto_, como, tipo_, motivo_, cambio, s.cantidad, queda, s.unidad, left(trim(coalesce(nota_, '')), 200), corrige_, venta_, foto_, auth.uid(), quien_soy(), pedido_)
   returning * into m;
   update stock set cantidad = queda, contado_at = case when tipo_ = 'conteo' then m.created_at else contado_at end where product_id = producto_;
   return m;
@@ -728,8 +748,8 @@ end $$;
 
 -- Sumar o restar. cantidad siempre positiva: el sentido lo da el motivo. Lo que sale por una venta tiene que decir por cuál;
 -- una devolución también puede decirlo.
-drop function if exists stock_mover(bigint, int, text, text, uuid);  -- la de antes de Ventas
-create or replace function stock_mover(producto bigint, cantidad int, motivo text, nota text, pedido uuid, venta bigint default null)
+drop function if exists stock_mover(bigint, int, text, text, uuid, bigint);  -- la de antes de la foto
+create or replace function stock_mover(producto bigint, cantidad int, motivo text, nota text, pedido uuid, venta bigint default null, foto text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   m stock_movimientos;
@@ -741,6 +761,9 @@ begin
   if motivo not in ('compra', 'devolucion', 'venta', 'rotura', 'muestra', 'interno') then raise exception 'Falta el motivo'; end if;
   if cantidad is null or cantidad not between 1 and 1000000 then raise exception 'Poné la cantidad'; end if;
   if motivo in ('rotura', 'muestra', 'interno') and length(trim(coalesce(nota, ''))) < 3 then raise exception 'Contá qué pasó: para quién es o cómo se rompió'; end if;
+  -- La foto se sube antes, con el número de este pedido como nombre: así no se puede usar la de otra rotura.
+  if motivo <> 'rotura' then foto := null;
+  elsif foto is distinct from pedido || '.jpg' or not exists (select 1 from storage.objects o where o.bucket_id = 'roturas' and o.name = stock_mover.foto) then raise exception 'Falta la foto de lo que se rompió'; end if;
   if motivo = 'venta' and venta is null then  -- solo las de Mercado Libre, y mientras la cuenta no está conectada: con el número de la etiqueta del envío
     if length(trim(coalesce(nota, ''))) < 3 or exists (select 1 from ml_cuenta) then raise exception 'Elegí de qué venta es'; end if;
     nota := 'Mercado Libre · ' || trim(nota);
@@ -760,7 +783,7 @@ begin
   end if;
   if venta is not null then nota := 'Venta N.º ' || v.id || ' · ' || v.cliente || case when trim(coalesce(nota, '')) = '' then '' else ' · ' || trim(nota) end; end if;
   if motivo in ('compra', 'devolucion') then m := stock_anotar(producto, 'entro', motivo, cantidad, null, nota, null, pedido, venta);
-  else m := stock_anotar(producto, 'salio', motivo, -cantidad, null, nota, null, pedido, venta); end if;
+  else m := stock_anotar(producto, 'salio', motivo, -cantidad, null, nota, null, pedido, venta, foto); end if;
   if venta is not null and not ya then
     if motivo = 'venta' then update venta_items x set despachado = x.despachado + stock_mover.cantidad where x.id = i.id;
     else
@@ -945,7 +968,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Lo que ve cada uno en la pantalla Stock. Quien solo cuenta no recibe las cantidades.
-drop function if exists stock_lista();
 create or replace function stock_lista()
 returns table (product_id bigint, cantidad int, unidad text, minimo int, contado boolean, contado_at timestamptz, vendido int)
 language sql stable security definer set search_path = public as $$
@@ -955,7 +977,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Como historial_revisar, y además controla la cuenta: lo que había antes de cada movimiento tiene que ser lo que quedó en el anterior.
-create or replace function stock_revisar(visto bigint default 0)
+create or replace function stock_sano(visto bigint)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
   r record;
@@ -965,7 +987,6 @@ declare
   n bigint := 0;
   mal text;
 begin
-  if not is_admin() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
   for r in select x as fila, lag(x.despues) over (partition by x.product_id order by x.id) as previo from stock_movimientos x order by x.id loop
     m := r.fila;
     n := n + 1;
@@ -980,10 +1001,17 @@ begin
   if found then return jsonb_build_object('ok', false, 'que', 'cantidad', 'producto', mal); end if;
   return jsonb_build_object('ok', true, 'total', n, 'huella', huella_ant, 'huella_vista', huella_vista);
 end $$;
+create or replace function stock_revisar(visto bigint default 0)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
+  return stock_sano(visto);
+end $$;
+revoke all on function stock_sano(bigint) from public, anon, authenticated;
 
-revoke all on function stock_anotar(bigint, text, text, int, int, text, bigint, uuid, bigint), stock_da(bigint, text, bigint, bigint, bigint), stock_corregir(bigint, text, uuid), venta_ajustar(stock_movimientos, int) from public, anon, authenticated, service_role;
-revoke all on function quien_soy(), venta_crear(text, text, text, text, text, text, jsonb, bigint, uuid), venta_cambiar(bigint, text), ventas_para(bigint, boolean), stock_mover(bigint, int, text, text, uuid, bigint), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_borrar(bigint, boolean, uuid), situacion(stock_movimientos), diferencia(stock_movimientos), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) from public, anon;
-grant execute on function venta_crear(text, text, text, text, text, text, jsonb, bigint, uuid), venta_cambiar(bigint, text), ventas_para(bigint, boolean), stock_mover(bigint, int, text, text, uuid, bigint), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_borrar(bigint, boolean, uuid), situacion(stock_movimientos), diferencia(stock_movimientos), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) to authenticated;
+revoke all on function stock_anotar(bigint, text, text, int, int, text, bigint, uuid, bigint, text), stock_da(bigint, text, bigint, bigint, bigint), stock_corregir(bigint, text, uuid), venta_ajustar(stock_movimientos, int) from public, anon, authenticated, service_role;
+revoke all on function quien_soy(), venta_crear(text, text, text, text, text, text, jsonb, bigint, uuid), venta_cambiar(bigint, text), ventas_para(bigint, boolean), stock_mover(bigint, int, text, text, uuid, bigint, text), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_borrar(bigint, boolean, uuid), situacion(stock_movimientos), diferencia(stock_movimientos), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) from public, anon;
+grant execute on function venta_crear(text, text, text, text, text, text, jsonb, bigint, uuid), venta_cambiar(bigint, text), ventas_para(bigint, boolean), stock_mover(bigint, int, text, text, uuid, bigint, text), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_borrar(bigint, boolean, uuid), situacion(stock_movimientos), diferencia(stock_movimientos), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) to authenticated;
 
 -- ---------- PEDIDOS ----------
 -- Lo que un cliente pide desde el QR de una caja o de una máquina (q.html). Se guarda antes de abrir WhatsApp: si no llega a mandar
@@ -1050,40 +1078,550 @@ revoke all on function pedido_crear(text, jsonb, text, text, text, uuid), pedido
 grant execute on function pedido_crear(text, jsonb, text, text, text, uuid) to anon, authenticated;
 grant execute on function pedido_atender(bigint, text) to authenticated;
 
+-- ---------- CONTROL ----------
+-- Lo que solo ve quien administra: el resumen de cada día, que se arma solo y avisa qué no cuadra, y el conteo sorpresa.
+create table if not exists control (
+  id       int primary key default 1 check (id = 1),
+  abre     time not null default '07:00',      -- fuera de este horario, mover stock es raro
+  cierra   time not null default '20:00',
+  domingos boolean not null default false,     -- ¿se trabaja los domingos?
+  cada     int  not null default 15 check (cada between 3 and 90)  -- cada cuántos días toca el conteo sorpresa
+);
+insert into control (id) values (1) on conflict (id) do nothing;
+
+create table if not exists resumenes (
+  dia      date primary key,
+  hecho_at timestamptz not null default now(),
+  datos    jsonb not null,
+  raro     jsonb not null default '[]'::jsonb, -- [{ nivel: rojo u ojo, tipo, que, detalle, producto }]
+  visto_at timestamptz
+);
+
+create table if not exists conteos_sorpresa (
+  id           bigint generated by default as identity primary key,
+  created_at   timestamptz not null default now(),
+  quien        uuid not null,                  -- a quién le tocó contar
+  quien_nombre text not null,
+  mando        text not null,
+  cerrado_at   timestamptz,                    -- cuando se contó el último
+  cancelado    boolean not null default false,
+  visto_at     timestamptz
+);
+create table if not exists conteo_items (
+  conteo_id  bigint not null references conteos_sorpresa(id),
+  product_id bigint not null references products(id),
+  producto   text   not null,
+  movimiento bigint references stock_movimientos(id),  -- el conteo que hizo; null = le falta
+  primary key (conteo_id, product_id)
+);
+create unique index if not exists conteos_sorpresa_abierto on conteos_sorpresa ((true)) where cerrado_at is null and not cancelado;  -- de a uno
+
+create or replace function dia_ar(t timestamptz)
+returns date language sql stable set search_path = '' as $$ select (t at time zone 'America/Argentina/Buenos_Aires')::date $$;
+create or replace function desde_ar(d date)
+returns timestamptz language sql stable set search_path = '' as $$ select d::timestamp at time zone 'America/Argentina/Buenos_Aires' $$;
+create or replace function hora_ar(t timestamptz)
+returns text language sql stable set search_path = '' as $$ select to_char(t at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI') $$;
+create or replace function cosas(n bigint, unidad text)
+returns text language sql immutable set search_path = '' as $$
+  select n || case when unidad = 'caja' then case n when 1 then ' caja' else ' cajas' end else case n when 1 then ' unidad' else ' unidades' end end
+$$;
+-- Lo que faltó o sobró en un conteo. Es diferencia() sin mirar quién pregunta: el resumen lo arma el servidor.
+create or replace function dio_de_mas(m stock_movimientos)
+returns int language sql stable security definer set search_path = public as $$
+  select case when m.tipo <> 'conteo' or m.motivo = 'primero' then 0 else m.despues - coalesce(stock_da(m.product_id, m.unidad, 0, m.id, null), m.despues) end
+$$;
+
+-- Qué no cuadra en un día. Rojo: hay que averiguar. Ojo: para tener en cuenta, no pone el día en rojo.
+create or replace function que_no_cuadra(d date)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  a timestamptz := desde_ar(d);
+  z timestamptz := desde_ar(d + 1);
+  reciente boolean := d >= dia_ar(now()) - 1;  -- lo que se mira como está hoy no se le carga a un día viejo
+  c control;
+  r record;
+  x jsonb;
+  t text;
+  l jsonb := '[]'::jsonb;
+begin
+  select * into c from control where id = 1;
+
+  -- Alguien cambió el historial por afuera del panel
+  x := stock_sano(0);
+  if reciente and not (x ->> 'ok')::boolean then
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'historial', 'que', 'Alguien tocó el historial de stock',
+      'detalle', case when x ? 'numero' then 'El movimiento N.º ' || (x ->> 'numero') || ' falta o fue cambiado desde la base de datos.' else 'La cantidad de ' || (x ->> 'producto') || ' fue cambiada desde la base de datos.' end);
+  end if;
+
+  -- Conteos que no dieron. Si lo contaron más de una vez en el día, vale cómo terminó
+  for r in
+    select m.product_id, m.producto, m.unidad, sum(dio_de_mas(m))::int as dif, min(m.id) filter (where dio_de_mas(m) <> 0) as primero, (array_agg(m.quien_nombre order by m.id desc))[1] as conto, max(m.created_at) as hora
+      from stock_movimientos m where m.tipo = 'conteo' and m.created_at >= a and m.created_at < z and situacion(m) = 'activo'
+     group by 1, 2, 3 having sum(dio_de_mas(m)) <> 0 order by 4
+  loop
+    select string_agg(q.quien_nombre || ' (' || q.n || case q.n when 1 then ' vez)' else ' veces)' end, ', ' order by q.n desc) into t
+      from (select y.quien_nombre, count(*) as n from stock_movimientos y
+             where y.product_id = r.product_id and y.tipo in ('entro', 'salio') and y.id < r.primero
+               and y.id > coalesce((select max(w.id) from stock_movimientos w where w.product_id = r.product_id and w.tipo = 'conteo' and w.id < r.primero), 0)
+             group by 1) q;
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'conteo', 'producto', r.product_id,
+      'que', case when r.dif < 0 then 'Faltan ' else 'Sobran ' end || cosas(abs(r.dif), r.unidad) || ' de ' || r.producto,
+      'detalle', 'Contó ' || r.conto || ' a las ' || hora_ar(r.hora) || '. ' || coalesce('Desde el conteo anterior lo movió: ' || t || '.', 'Nadie anotó movimientos desde el conteo anterior: salió o entró sin registrarse.'));
+  end loop;
+
+  -- La misma foto para dos roturas
+  for r in
+    select m.id, m.product_id, m.producto, m.quien_nombre, v.id as otra from stock_movimientos m join storage.objects o on o.bucket_id = 'roturas' and o.name = m.foto
+      join lateral (select y.id from stock_movimientos y join storage.objects p on p.bucket_id = 'roturas' and p.name = y.foto
+                     where y.id < m.id and p.metadata ->> 'eTag' = o.metadata ->> 'eTag' order by y.id limit 1) v on true
+     where m.created_at >= a and m.created_at < z order by m.id
+  loop
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'foto', 'producto', r.product_id, 'que', r.quien_nombre || ' usó dos veces la misma foto de rotura',
+      'detalle', 'La foto del movimiento N.º ' || r.id || ' (' || r.producto || ') es la misma que la del N.º ' || r.otra || '.');
+  end loop;
+
+  -- El mismo número de Mercado Libre, dos veces
+  for r in
+    select m.id, m.product_id, m.producto, m.quien_nombre, m.nota, v.id as otra, v.created_at as cuando from stock_movimientos m
+      join lateral (select y.id, y.created_at from stock_movimientos y where y.product_id = m.product_id and y.tipo = 'salio' and y.motivo = 'venta' and y.venta_id is null
+                       and lower(y.nota) = lower(m.nota) and y.id < m.id and situacion(y) = 'activo' order by y.id limit 1) v on true
+     where m.created_at >= a and m.created_at < z and m.tipo = 'salio' and m.motivo = 'venta' and m.venta_id is null and situacion(m) = 'activo' order by m.id
+  loop
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'repetida', 'producto', r.product_id, 'que', 'Una venta de Mercado Libre salió dos veces',
+      'detalle', r.quien_nombre || ' sacó ' || r.producto || ' con «' || r.nota || '», que ya había salido el ' || to_char(dia_ar(r.cuando), 'DD/MM') || ' (N.º ' || r.otra || ').');
+  end loop;
+
+  -- Mucho sin venta: rotura, muestra o uso interno
+  for r in
+    select m.quien_nombre, count(*) as n, sum(-m.cantidad) as total, string_agg(cosas(-m.cantidad, m.unidad) || ' de ' || m.producto || ' por ' || case m.motivo when 'interno' then 'uso interno' else m.motivo end || ' («' || m.nota || '»)', '; ' order by m.id) as cuales
+      from stock_movimientos m where m.created_at >= a and m.created_at < z and m.tipo = 'salio' and m.motivo in ('rotura', 'muestra', 'interno') and situacion(m) = 'activo'
+     group by m.quien, m.quien_nombre having count(*) >= 3 or max(-m.cantidad) >= 5 order by 3 desc
+  loop
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'sinventa', 'que', r.quien_nombre || ' sacó mucho sin venta', 'detalle', left(r.cuales, 600) || '.');
+  end loop;
+
+  -- Fuera de hora. A quien administra no se le controla
+  for r in
+    select m.quien_nombre, count(*) as n, string_agg(hora_ar(m.created_at) || ' ' || case m.tipo when 'entro' then 'sumó ' when 'salio' then 'restó ' else 'contó ' end || cosas(case m.tipo when 'conteo' then m.despues else abs(m.cantidad) end, m.unidad) || ' de ' || m.producto, '; ' order by m.id) as cuales
+      from stock_movimientos m where m.created_at >= a and m.created_at < z and m.tipo in ('entro', 'salio', 'conteo')
+       and not exists (select 1 from panel_usuarios u where u.id = m.quien and u.es_admin)
+       and ((m.created_at at time zone 'America/Argentina/Buenos_Aires')::time < c.abre or (m.created_at at time zone 'America/Argentina/Buenos_Aires')::time >= c.cierra or (extract(isodow from d) = 7 and not c.domingos))
+     group by m.quien, m.quien_nombre order by 2 desc
+  loop
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'hora', 'que', r.quien_nombre || case when extract(isodow from d) = 7 and not c.domingos then ' movió stock un domingo' else ' movió stock fuera de hora' end, 'detalle', left(r.cuales, 600) || '.');
+  end loop;
+
+  -- Muchos arrepentimientos
+  for r in select m.quien_nombre, count(*) as n from stock_movimientos m where m.created_at >= a and m.created_at < z and m.tipo = 'correccion' group by m.quien, m.quien_nombre having count(*) >= 3 loop
+    l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'deshizo', 'que', r.quien_nombre || ' deshizo ' || r.n || ' movimientos', 'detalle', 'Equivocarse una vez es normal; tantas en un día, conviene preguntar.');
+  end loop;
+
+  if reciente then
+    for r in select v.id, v.cliente, v.aviso from ventas v where v.aviso is not null and v.created_at < z order by v.id loop
+      l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'venta', 'que', 'Se canceló una venta que ya había salido', 'detalle', 'N.º ' || r.id || ', de ' || r.cliente || '. ' || r.aviso);
+    end loop;
+    for r in select s.quien_nombre, s.created_at, (select count(*) from conteo_items i where i.conteo_id = s.id and i.movimiento is null) as faltan from conteos_sorpresa s where s.cerrado_at is null and not s.cancelado and s.created_at < z - interval '2 days' loop
+      l := l || jsonb_build_object('nivel', 'ojo', 'tipo', 'sorpresa', 'que', r.quien_nombre || ' no terminó el conteo sorpresa', 'detalle', 'Se lo mandaste el ' || to_char(dia_ar(r.created_at), 'DD/MM') || ' y le faltan ' || r.faltan || '.');
+    end loop;
+    select count(*) as n, min(v.created_at) as desde into r from ventas v where v.estado = 'pendiente' and v.created_at < z - interval '3 days';
+    if r.n > 0 then l := l || jsonb_build_object('nivel', 'ojo', 'tipo', 'pendientes', 'que', case r.n when 1 then 'Hay una venta que no sale' else 'Hay ' || r.n || ' ventas que no salen' end, 'detalle', 'Llevan más de tres días por despachar. La más vieja es del ' || to_char(dia_ar(r.desde), 'DD/MM') || '.'); end if;
+    select count(*) as n into r from pedidos p where p.estado = 'nuevo' and p.created_at < z - interval '1 day';
+    if r.n > 0 then l := l || jsonb_build_object('nivel', 'ojo', 'tipo', 'pedidos', 'que', case r.n when 1 then 'Hay un pedido sin responder' else 'Hay ' || r.n || ' pedidos sin responder' end, 'detalle', 'Hace más de un día que el cliente espera.'); end if;
+  end if;
+  return l;
+end $$;
+
+-- El resumen de un día: qué se movió, quién, y qué no cuadra.
+create or replace function resumen_armar(d date)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  a timestamptz := desde_ar(d);
+  z timestamptz := desde_ar(d + 1);
+  raro jsonb := que_no_cuadra(d);
+  o jsonb;
+begin
+  with m as (select x.* from stock_movimientos x where x.created_at >= a and x.created_at < z and x.tipo in ('entro', 'salio', 'conteo') and situacion(x) = 'activo'),
+  g as (select m.tipo, m.motivo, m.producto, m.unidad, sum(abs(m.cantidad))::int as n from m where m.tipo <> 'conteo' group by 1, 2, 3, 4)
+  select jsonb_build_object(
+    'entro', coalesce((select jsonb_agg(jsonb_build_object('producto', g.producto, 'cantidad', g.n, 'unidad', g.unidad, 'motivo', g.motivo) order by g.n desc, g.producto) from g where g.tipo = 'entro'), '[]'::jsonb),
+    'salio', coalesce((select jsonb_agg(jsonb_build_object('producto', g.producto, 'cantidad', g.n, 'unidad', g.unidad, 'motivo', g.motivo) order by g.n desc, g.producto) from g where g.tipo = 'salio'), '[]'::jsonb),
+    'conteos', (select jsonb_build_object('hechos', count(distinct m.product_id), 'mal', (select count(*) from jsonb_array_elements(raro) e where e ->> 'tipo' = 'conteo')) from m where m.tipo = 'conteo'),
+    'personas', coalesce((select jsonb_agg(jsonb_build_object('id', q.quien, 'nombre', q.quien_nombre, 'movio', q.movio, 'conto', q.conto) order by q.movio + q.conto desc)
+                            from (select m.quien, max(m.quien_nombre) as quien_nombre, count(*) filter (where m.tipo <> 'conteo') as movio, count(*) filter (where m.tipo = 'conteo') as conto from m group by 1) q), '[]'::jsonb),
+    'ventas', jsonb_build_object('anotadas', (select count(*) from ventas v where v.created_at >= a and v.created_at < z and v.estado <> 'cancelada'), 'salieron', (select count(*) from ventas v where v.despachada_at >= a and v.despachada_at < z)),
+    'pedidos', (select count(*) from pedidos p where p.created_at >= a and p.created_at < z),
+    'poco', coalesce((select jsonb_agg(jsonb_build_object('producto', p.name, 'cantidad', s.cantidad, 'unidad', s.unidad) order by s.cantidad, p.name) from stock s join products p on p.id = s.product_id where s.minimo is not null and s.cantidad <= s.minimo), '[]'::jsonb)
+  ) into o;
+  return jsonb_build_object('datos', o, 'raro', raro);
+end $$;
+
+-- Deja hechos los resúmenes de todos los días que ya terminaron. Lo llama el reloj del servidor y, por las dudas, también el panel al abrirse.
+create or replace function resumenes_al_dia()
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  hoy date := dia_ar(now());
+  d date;
+  x jsonb;
+  n int := 0;
+begin
+  perform pg_advisory_xact_lock(hashtext('resumenes'));
+  d := greatest(coalesce((select max(r.dia) + 1 from resumenes r), (select dia_ar(min(m.created_at)) from stock_movimientos m), hoy), hoy - 45);
+  while d < hoy loop
+    x := resumen_armar(d);
+    insert into resumenes (dia, datos, raro) values (d, x -> 'datos', x -> 'raro') on conflict (dia) do nothing;
+    n := n + 1; d := d + 1;
+  end loop;
+  return n;
+end $$;
+
+create or replace function solo_admin()
+returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
+end $$;
+
+-- Lo que muestra la sección Resúmenes. El de hoy se arma en el momento y no se guarda.
+create or replace function resumenes_ver(cuantos int default 30)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  perform resumenes_al_dia();
+  return jsonb_build_object('hoy', resumen_armar(dia_ar(now())) || jsonb_build_object('dia', dia_ar(now())),
+    'dias', coalesce((select jsonb_agg(to_jsonb(q) order by q.dia desc) from (select r.dia, r.datos, r.raro, r.visto_at from resumenes r order by r.dia desc limit least(greatest(cuantos, 1), 400)) q), '[]'::jsonb),
+    'hay', (select count(*) from resumenes), 'control', (select to_jsonb(c) - 'id' from control c));
+end $$;
+create or replace function resumenes_vistos()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  update resumenes set visto_at = now() where visto_at is null;
+end $$;
+
+create or replace function control_guardar(abre_ time, cierra_ time, domingos_ boolean, cada_ int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  if abre_ >= cierra_ then raise exception 'La hora de cierre tiene que ser después de la de apertura'; end if;
+  if cada_ not between 3 and 90 then raise exception 'Poné entre 3 y 90 días'; end if;
+  update control set abre = abre_, cierra = cierra_, domingos = domingos_, cada = cada_ where id = 1 and (abre, cierra, domingos, cada) is distinct from (abre_, cierra_, domingos_, cada_);
+  if found then
+    insert into panel_historial (quien, quien_nombre, accion, cosa, nombre)
+    values (auth.uid(), quien_soy(), 'cambió', 'control', to_char(abre_, 'HH24:MI') || ' a ' || to_char(cierra_, 'HH24:MI') || case when domingos_ then ', con domingos' else '' end || ', conteo cada ' || cada_ || ' días');
+  end if;
+end $$;
+
+-- ¿Cuándo toca el próximo? null = todavía no se contó nada.
+create or replace function sorpresa_toca()
+returns date language sql stable security definer set search_path = public as $$
+  select dia_ar(coalesce((select max(s.created_at) from conteos_sorpresa s where not s.cancelado), (select min(m.created_at) from stock_movimientos m where m.tipo = 'conteo'))) + (select c.cada from control c)
+$$;
+
+-- Qué contar: lo que más se movió, lo que salió sin venta y lo que hace mucho que no se cuenta, con algo de azar para que nadie lo adivine.
+-- Quién: alguien que pueda contar y que haya movido lo menos posible de eso.
+create or replace function sorpresa_proponer(semilla int default 0)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  ids bigint[];
+  l jsonb;
+begin
+  perform solo_admin();
+  with p as (
+    select s.product_id, pr.name, s.cantidad, s.unidad, u.id as ultimo, u.created_at as contado,
+           (select count(*) from stock_movimientos m where m.product_id = s.product_id and m.id > u.id and m.tipo in ('entro', 'salio')) as movs,
+           (select count(*) from stock_movimientos m where m.product_id = s.product_id and m.id > u.id and m.tipo = 'salio' and (m.motivo <> 'venta' or m.venta_id is null)) as sin_venta
+      from stock s join products pr on pr.id = s.product_id
+      join lateral (select m.id, m.created_at from stock_movimientos m where m.product_id = s.product_id and m.tipo = 'conteo' order by m.id desc limit 1) u on true
+     where s.cantidad is not null
+  ), e as (
+    select p.*, 3 * least(p.movs, 10) + 6 * least(p.sin_venta, 5) + least(extract(epoch from now() - p.contado) / 86400, 60) / 4 + (('x' || substr(md5(p.product_id || '|' || semilla || '|' || dia_ar(now())), 1, 6))::bit(24)::int % 100) / 8.0 as puntos from p order by puntos desc limit 6
+  )
+  select array_agg(e.product_id order by e.puntos desc), coalesce(jsonb_agg(jsonb_build_object('id', e.product_id, 'producto', e.name, 'movs', e.movs, 'sin_venta', e.sin_venta, 'dias', dia_ar(now()) - dia_ar(e.contado),
+           'mas', (select m.quien_nombre from stock_movimientos m where m.product_id = e.product_id and m.id > e.ultimo and m.tipo in ('entro', 'salio') group by 1 order by count(*) desc limit 1)) order by e.puntos desc), '[]'::jsonb)
+    into ids, l from e;
+  return jsonb_build_object('productos', l, 'personas', coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'nombre', q.nombre, 'movio', q.movio) order by q.movio, q.nombre)
+    from (select u.id, u.nombre, (select count(*) from stock_movimientos m where m.quien = u.id and m.product_id = any (ids) and m.tipo in ('entro', 'salio') and m.created_at > now() - interval '60 days') as movio
+            from panel_usuarios u where u.activo and not u.es_admin and 'conteo' = any (u.permisos)) q), '[]'::jsonb));
+end $$;
+
+create or replace function sorpresa_mandar(productos bigint[], persona uuid)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare
+  u panel_usuarios;
+  n bigint;
+begin
+  perform solo_admin();
+  select * into u from panel_usuarios where id = persona and activo and (es_admin or 'conteo' = any (permisos));
+  if not found then raise exception 'Elegí a alguien que pueda contar'; end if;
+  if exists (select 1 from conteos_sorpresa s where s.cerrado_at is null and not s.cancelado) then raise exception 'Ya hay un conteo sorpresa en marcha'; end if;
+  if coalesce(cardinality(productos), 0) not between 1 and 20 then raise exception 'Elegí entre 1 y 20 productos'; end if;
+  if exists (select 1 from unnest(productos) q where not exists (select 1 from stock s where s.product_id = q and s.cantidad is not null)) then raise exception 'Uno de esos productos todavía no se contó nunca'; end if;
+  insert into conteos_sorpresa (quien, quien_nombre, mando) values (u.id, u.nombre, quien_soy()) returning id into n;
+  insert into conteo_items (conteo_id, product_id, producto) select n, p.id, p.name from products p where p.id = any (productos);
+  insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre) values (auth.uid(), quien_soy(), 'creó', 'conteos_sorpresa', n, u.nombre);
+  return n;
+end $$;
+create or replace function sorpresa_cancelar()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  update conteos_sorpresa set cancelado = true where cerrado_at is null and not cancelado;
+end $$;
+
+-- Al contar uno de los que le tocaron, se marca solo. Si lo cuenta de nuevo, vale el último; hasta una hora después de terminar.
+create or replace function sorpresa_marcar()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update conteo_items i set movimiento = new.id from conteos_sorpresa s
+   where s.id = i.conteo_id and i.product_id = new.product_id and s.quien = new.quien and not s.cancelado and (s.cerrado_at is null or s.cerrado_at > now() - interval '1 hour');
+  if found then
+    update conteos_sorpresa s set cerrado_at = now() where s.cerrado_at is null and not s.cancelado and not exists (select 1 from conteo_items i where i.conteo_id = s.id and i.movimiento is null);
+  end if;
+  return null;
+end $$;
+drop trigger if exists trg_sorpresa_marcar on stock_movimientos;
+create trigger trg_sorpresa_marcar after insert on stock_movimientos for each row when (new.tipo = 'conteo') execute function sorpresa_marcar();
+
+create or replace function sorpresa_ver()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  return jsonb_build_object('toca', sorpresa_toca(), 'hoy', dia_ar(now()), 'cada', (select c.cada from control c), 'rondas', coalesce((
+    select jsonb_agg(jsonb_build_object('id', s.id, 'creado', s.created_at, 'cerrado', s.cerrado_at, 'persona', s.quien_nombre, 'persona_id', s.quien, 'items', (
+        select jsonb_agg(jsonb_build_object('id', i.product_id, 'producto', i.producto, 'listo', i.movimiento is not null, 'unidad', f.unidad, 'habia', f.despues,
+                 'dif', (select sum(dio_de_mas(m)) from stock_movimientos m where m.product_id = i.product_id and m.quien = s.quien and m.tipo = 'conteo' and m.created_at >= s.created_at and m.id <= i.movimiento and situacion(m) = 'activo')) order by i.producto)
+          from conteo_items i left join stock_movimientos f on f.id = i.movimiento where i.conteo_id = s.id)) order by s.id desc)
+      from (select * from conteos_sorpresa where not cancelado order by id desc limit 12) s), '[]'::jsonb));
+end $$;
+create or replace function sorpresa_vista()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  update conteos_sorpresa set visto_at = now() where cerrado_at is not null and visto_at is null;
+end $$;
+
+-- Lo que le toca contar a quien pregunta. No dice cuánto tendría que haber.
+create or replace function sorpresa_mia()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_agg(jsonb_build_object('id', i.product_id, 'listo', i.movimiento is not null) order by i.producto)
+    from conteos_sorpresa s join conteo_items i on i.conteo_id = s.id where s.quien = auth.uid() and s.cerrado_at is null and not s.cancelado and es_del_panel()
+$$;
+
+-- Lo que hay para avisar al entrar al panel.
+create or replace function control_avisos()
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  perform resumenes_al_dia();
+  return jsonb_build_object(
+    'rojos', (select count(*) from resumenes r where r.visto_at is null and exists (select 1 from jsonb_array_elements(r.raro) e where e ->> 'nivel' = 'rojo')),
+    'que', (select e ->> 'que' from resumenes r, jsonb_array_elements(r.raro) e where r.visto_at is null and e ->> 'nivel' = 'rojo' order by r.dia desc limit 1),
+    'toca', coalesce(sorpresa_toca() <= dia_ar(now()), false) and not exists (select 1 from conteos_sorpresa s where s.cerrado_at is null and not s.cancelado),
+    'terminado', (select s.quien_nombre from conteos_sorpresa s where s.cerrado_at is not null and s.visto_at is null order by s.id desc limit 1));
+end $$;
+
+revoke all on function dio_de_mas(stock_movimientos), que_no_cuadra(date), resumen_armar(date), resumenes_al_dia(), solo_admin(), sorpresa_toca(), sorpresa_marcar() from public, anon, authenticated;
+revoke all on function resumenes_ver(int), resumenes_vistos(), control_guardar(time, time, boolean, int), sorpresa_proponer(int), sorpresa_mandar(bigint[], uuid), sorpresa_cancelar(), sorpresa_ver(), sorpresa_vista(), sorpresa_mia(), control_avisos() from public, anon;
+grant execute on function resumenes_al_dia() to service_role;
+grant execute on function resumenes_ver(int), resumenes_vistos(), control_guardar(time, time, boolean, int), sorpresa_proponer(int), sorpresa_mandar(bigint[], uuid), sorpresa_cancelar(), sorpresa_ver(), sorpresa_vista(), sorpresa_mia(), control_avisos() to authenticated;
+
+-- ---------- BUSCAR MOVIMIENTOS ----------
+-- Sin tildes ni mayúsculas, para comparar.
+create or replace function plano(t text)
+returns text language sql immutable set search_path = '' as $$
+  select translate(lower(coalesce(t, '')), 'áéíóúüñ', 'aeiouun')
+$$;
+
+-- Busca en todo a la vez: producto, persona, qué hizo, por qué, la nota, el cliente y la venta, y el número. Cada palabra tiene que estar en algún lado.
+-- f: { texto, desde, hasta, quienes[], acciones[], motivos[], canales[], producto, venta, min, max, solo[]: sinventa, nodio, foto, hora, orden: viejo o cantidad, borrados }
+-- Quien administra ve todo; los demás, solo lo suyo y sin los conteos (ahí figura cuánto esperaba el sistema).
+create or replace function movimientos_buscar(f jsonb default '{}'::jsonb, cuantos int default 40)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  jefe boolean := is_admin();
+  palabras text[] := array(select ltrim(w, '#') from regexp_split_to_table(plano(left(f ->> 'texto', 200)), '[[:space:],;]+') as w
+                         where ltrim(w, '#') <> all (array['', 'a', 'de', 'del', 'el', 'la', 'los', 'las', 'en', 'por', 'con', 'y', 'n', 'nº', 'n.º', 'n°', 'nro', 'nro.']));
+  quienes uuid[] := array(select jsonb_array_elements_text(f -> 'quienes')::uuid);
+  acciones text[] := array(select jsonb_array_elements_text(f -> 'acciones'));
+  motivos text[] := array(select jsonb_array_elements_text(f -> 'motivos'));
+  canales text[] := array(select jsonb_array_elements_text(f -> 'canales'));
+  solo text[] := array(select jsonb_array_elements_text(f -> 'solo'));
+  borrados boolean := coalesce((f ->> 'borrados')::boolean, false) and jefe;
+  c control;
+  r jsonb;
+begin
+  if not es_del_panel() then raise exception 'No tenés permiso' using errcode = '42501'; end if;
+  select * into c from control where id = 1;
+  with x as (
+    select m as fila, m.id, m.tipo, m.cantidad, m.quien, m.quien_nombre, m.product_id, situacion(m) as situacion, case when jefe then diferencia(m) end as diferencia,
+           v.id as v_id, v.cliente, v.canal, v.referencia, v.contacto, de.producto as de_producto, de.quien_nombre as de_quien, de.tipo as de_tipo, de.cantidad as de_cantidad, de.despues as de_despues, de.unidad as de_unidad, de.created_at as de_fecha
+      from stock_movimientos m left join ventas v on v.id = m.venta_id left join stock_movimientos de on de.id = m.corrige
+     where (jefe or (m.quien = auth.uid() and m.tipo <> 'conteo'))
+       and m.tipo = any (case when borrados then array['borro', 'repuso'] else array['entro', 'salio', 'conteo', 'correccion'] end)
+       and (f ->> 'desde' is null or m.created_at >= desde_ar((f ->> 'desde')::date)) and (f ->> 'hasta' is null or m.created_at < desde_ar((f ->> 'hasta')::date + 1))
+       and (f ->> 'producto' is null or m.product_id = (f ->> 'producto')::bigint) and (f ->> 'venta' is null or m.venta_id = (f ->> 'venta')::bigint)
+       and (cardinality(quienes) = 0 or m.quien = any (quienes)) and (cardinality(acciones) = 0 or m.tipo = any (acciones)) and (cardinality(motivos) = 0 or m.motivo = any (motivos))
+       and (cardinality(canales) = 0 or v.canal = any (canales))
+       and (f ->> 'min' is null or abs(m.cantidad) >= (f ->> 'min')::int) and (f ->> 'max' is null or abs(m.cantidad) <= (f ->> 'max')::int)
+       and (not 'sinventa' = any (solo) or (m.tipo = 'salio' and (m.motivo <> 'venta' or m.venta_id is null)))
+       and (not 'foto' = any (solo) or m.foto is not null)
+       and (not 'hora' = any (solo) or (m.created_at at time zone 'America/Argentina/Buenos_Aires')::time < c.abre or (m.created_at at time zone 'America/Argentina/Buenos_Aires')::time >= c.cierra
+            or (extract(isodow from dia_ar(m.created_at)) = 7 and not c.domingos))
+  ), y as (
+    select x.*, ' ' || plano(concat_ws(' ', (x.fila).producto, x.quien_nombre, (x.fila).nota, (x.fila).unidad, x.cliente, x.contacto, x.referencia, x.de_producto, x.de_quien, x.id, x.v_id, (x.fila).corrige, abs(x.cantidad),
+             case x.tipo when 'entro' then 'sumó entró entrada' when 'salio' then 'restó sacó salió salida' when 'conteo' then 'contó conteo' when 'correccion' then 'deshizo deshecho' when 'borro' then 'borró borrado' else 'restableció' end,
+             case (x.fila).motivo when 'compra' then 'llegó mercadería compra' when 'devolucion' then 'devolución devolvió' when 'venta' then 'venta vendió vendido' when 'rotura' then 'rotura rompió roto' when 'muestra' then 'muestra' when 'interno' then 'uso interno' else '' end,
+             case x.canal when 'mercadolibre' then 'mercado libre mercadolibre ml' when 'directo' then 'particular directa' when 'qr' then 'pedido qr' else '' end)) || ' ' as todo
+      from x where borrados or x.situacion <> 'borrado'
+  ), z as (
+    select y.* from y
+     -- un número corto tiene que ser ese número: buscar 31 no trae el 4310
+     where (not 'nodio' = any (solo) or (y.tipo = 'conteo' and coalesce(y.diferencia, 0) <> 0))
+       and not exists (select 1 from unnest(palabras) p where case when p ~ '^[0-9]{1,4}$' then position(' ' || p || ' ' in y.todo) = 0 else position(p in y.todo) = 0 end)
+  )
+  select jsonb_build_object(
+    'total', (select count(*) from z), 'entro', (select coalesce(sum(z.cantidad), 0) from z where z.tipo = 'entro'), 'salio', (select coalesce(-sum(z.cantidad), 0) from z where z.tipo = 'salio'), 'conteos', (select count(*) from z where z.tipo = 'conteo'),
+    'personas', coalesce((select jsonb_agg(jsonb_build_object('id', q.quien, 'nombre', q.nombre, 'n', q.n) order by q.n desc) from (select z.quien, max(z.quien_nombre) as nombre, count(*) as n from z group by 1) q), '[]'::jsonb),
+    'productos', (select count(distinct z.product_id) from z),
+    'filas', coalesce((select jsonb_agg(to_jsonb(q.fila) - 'huella' - 'pedido' || jsonb_build_object('situacion', q.situacion, 'diferencia', q.diferencia,
+         'venta', case when q.v_id is not null then jsonb_build_object('id', q.v_id, 'cliente', q.cliente, 'canal', q.canal, 'referencia', q.referencia) end,
+         'de', case when q.de_tipo is not null then jsonb_build_object('producto', q.de_producto, 'quien_nombre', q.de_quien, 'tipo', q.de_tipo, 'cantidad', q.de_cantidad, 'despues', q.de_despues, 'unidad', q.de_unidad, 'created_at', q.de_fecha) end) order by q.n)
+       from (select z.*, row_number() over (order by case when f ->> 'orden' = 'viejo' then z.id end, case when f ->> 'orden' = 'cantidad' then abs(z.cantidad) end desc nulls last, z.id desc) as n from z order by n limit least(greatest(cuantos, 1), 5000)) q), '[]'::jsonb))
+    into r;
+  return r;
+end $$;
+revoke all on function plano(text) from public, anon, authenticated;
+revoke all on function movimientos_buscar(jsonb, int) from public, anon;
+grant execute on function movimientos_buscar(jsonb, int) to authenticated;
+
+-- ---------- RESPALDO ----------
+-- Qué va en el respaldo. Afuera quedan los intentos de entrar y el permiso de Mercado Libre: no hacen falta para leerlo y serían un riesgo en un archivo.
+create or replace function respaldo_tablas()
+returns text[] language sql immutable set search_path = '' as $$
+  select array['products', 'categories', 'subcategories', 'banner', 'stock', 'stock_movimientos', 'ventas', 'venta_items', 'pedidos', 'ml_publicaciones', 'ml_lineas', 'resumenes', 'conteos_sorpresa', 'conteo_items',
+               'control', 'panel_usuarios', 'admins', 'panel_historial', 'pr_leads', 'pr_emails', 'pr_searches', 'pr_tasks', 'pr_reports', 'pr_settings', 'pr_log', 'analytics_events']
+$$;
+
+-- Pone el panel en pausa y empieza el respaldo, en ese orden: se corta en el acto y se cierran todas las sesiones, y recién ahí se baja, con los datos quietos.
+-- Si ya estaba en pausa, da una clave nueva para bajarlo otra vez. Solo la llama el servidor, después de controlar el PIN (api/_lib/usuarios.py).
+create or replace function respaldo_nuevo(quien_ uuid)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  u panel_usuarios;
+  clave text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  empieza boolean;
+  t text;
+  n bigint;
+  l jsonb := '[]'::jsonb;
+begin
+  select * into u from panel_usuarios where id = quien_ and activo and es_admin;
+  if not found then raise exception 'Solo quien administra' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('pausa'));
+  empieza := not exists (select 1 from pausa where desde is not null and not solo);
+  if empieza then
+    insert into pausa (id, sello, desde, corte, quien_nombre) values (1, '', now(), now(), u.nombre)
+      on conflict (id) do update set desde = now(), corte = now(), solo = false, quien_nombre = excluded.quien_nombre;
+    delete from auth.sessions where id is not null;  -- Supabase no deja borrar sin una condición
+    insert into panel_historial (quien, quien_nombre, accion, cosa) values (u.id, u.nombre, 'pausó', 'panel');
+  end if;
+  update pausa set sello = encode(sha256(convert_to(clave, 'UTF8')), 'hex') where id = 1;
+  foreach t in array respaldo_tablas() loop
+    execute format('select count(*) from %I %s', t, respaldo_menos(t)) into n;
+    l := l || jsonb_build_object('tabla', t, 'filas', n);
+  end loop;
+  return jsonb_build_object('clave', clave, 'cuando', now(), 'quien', u.nombre, 'tablas', l);
+end $$;
+
+-- Lo que se saltea de una tabla: el secreto con el que se arman las claves de los usuarios no sale de la base.
+create or replace function respaldo_menos(tabla text)
+returns text language sql immutable set search_path = '' as $$
+  select case tabla when 'pr_settings' then 'where key not like ''secreto%''' else '' end
+$$;
+
+create or replace function respaldo_clave(clave text)
+returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if not es_jefe() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
+  if not exists (select 1 from pausa where desde is not null and sello = encode(sha256(convert_to(coalesce(clave, ''), 'UTF8')), 'hex')) then
+    raise exception 'Ese archivo no es el último respaldo';
+  end if;
+end $$;
+
+-- Los datos de una tabla, de a 2000 renglones. Con la clave: en pausa no los lee ni una sesión de quien administra.
+create or replace function respaldo_datos(clave text, tabla text, salto int default 0)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  orden text;
+  r jsonb;
+begin
+  perform respaldo_clave(clave);
+  if tabla is null or tabla <> all (respaldo_tablas()) then raise exception 'Eso no va en el respaldo'; end if;
+  select string_agg(quote_ident(a.attname), ', ' order by array_position(i.indkey::int2[], a.attnum)) into orden
+    from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey) where i.indrelid = ('public.' || quote_ident(tabla))::regclass and i.indisprimary;
+  execute format('select coalesce(jsonb_agg(to_jsonb(q) - ''conexion''::text), ''[]''::jsonb) from (select * from %I %s order by %s limit 2000 offset %s) q',
+                 tabla, respaldo_menos(tabla), orden, greatest(coalesce(salto, 0), 0)) into r;
+  return r;
+end $$;
+
+-- Con el archivo se reanuda: para todos, o primero solo para quien administra, así cambia los PIN antes de que vuelva a entrar alguien.
+create or replace function respaldo_reanudar(clave text, para_todos boolean)
+returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform respaldo_clave(clave);
+  update pausa set solo = not para_todos, desde = case when para_todos then null else desde end, corte = now() where id = 1;
+  delete from auth.sessions where id is not null;
+  insert into panel_historial (quien, quien_nombre, accion, cosa) values (auth.uid(), quien_soy(), 'reanudó', 'panel');
+end $$;
+create or replace function respaldo_abrir()
+returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform solo_admin();
+  update pausa set desde = null, solo = false where id = 1 and solo;
+end $$;
+
+-- Para el servidor, que no entra con la sesión de nadie: Prospección tiene su propio PIN y se frena allá (api/_lib/auth.py).
+create or replace function respaldo_estado()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce((select jsonb_build_object('pausa', desde is not null, 'corte', extract(epoch from corte)) from pausa), '{"pausa": false, "corte": 0}'::jsonb)
+$$;
+revoke all on function respaldo_tablas(), respaldo_menos(text), respaldo_clave(text), respaldo_nuevo(uuid), respaldo_estado() from public, anon, authenticated;
+revoke all on function respaldo_datos(text, text, int), respaldo_reanudar(text, boolean), respaldo_abrir() from public, anon;
+grant execute on function respaldo_nuevo(uuid), respaldo_estado() to service_role;
+grant execute on function respaldo_datos(text, text, int), respaldo_reanudar(text, boolean), respaldo_abrir() to authenticated;
+
 -- ---------- PERMISOS ----------
--- Primero se cierra todo; después se abre lo justo.
+-- Primero se cierra todo, también las reglas que hayan quedado de antes; después se abre lo justo.
 do $$
 declare
   t text;
   p text;
 begin
-  foreach t in array array['categories', 'subcategories', 'products', 'banner', 'analytics_events', 'admins', 'panel_usuarios', 'panel_historial', 'panel_intentos', 'stock', 'stock_movimientos', 'pedidos', 'ventas', 'venta_items', 'ml_cuenta', 'ml_publicaciones', 'ml_lineas',
+  foreach t in array array['categories', 'subcategories', 'products', 'banner', 'analytics_events', 'admins', 'panel_usuarios', 'panel_historial', 'panel_intentos', 'stock', 'stock_movimientos', 'pedidos', 'ventas', 'venta_items', 'ml_cuenta', 'ml_publicaciones', 'ml_lineas', 'control', 'resumenes', 'conteos_sorpresa', 'conteo_items', 'pausa',
                            'pr_searches', 'pr_leads', 'pr_emails', 'pr_tasks', 'pr_settings', 'pr_reports', 'pr_pin_attempts', 'pr_log'] loop
     execute format('alter table %I enable row level security', t);
+    for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
+      execute format('drop policy %I on %I', p, t);
+    end loop;
   end loop;
 
   -- Catálogo y banner: los lee cualquiera, los escribe quien tiene el permiso.
   foreach t in array array['categories', 'subcategories', 'banner'] loop
     p := case t when 'banner' then 'web' else 'catalogo' end;
-    execute format('drop policy if exists "public read %s" on %I', t, t);
     execute format('create policy "public read %s" on %I for select using (true)', t, t);
-    execute format('drop policy if exists "admin write %s" on %I', t, t);
     execute format('create policy "admin write %s" on %I for all to authenticated using ((select puede(%L))) with check ((select puede(%L)))', t, t, p, p);
   end loop;
 end $$;
 
 -- Productos: los ocultos solo los ve la gente del panel.
-drop policy if exists "public read products" on products;
 create policy "public read products" on products for select using (active or (select es_del_panel()));
-drop policy if exists "admin insert products" on products;
 create policy "admin insert products" on products for insert to authenticated with check ((select puede('catalogo')));
-drop policy if exists "admin update products" on products;
 create policy "admin update products" on products for update to authenticated
   using ((select puede('catalogo') or puede('web'))) with check ((select puede('catalogo') or puede('web')));
-drop policy if exists "admin delete products" on products;
 create policy "admin delete products" on products for delete to authenticated using ((select puede('catalogo')));
 
-drop policy if exists "admins self read" on admins;
+-- Prospección y las llaves de repuesto: las reglas de arriba ya no dejan ver nada; esto además les saca el permiso de preguntar.
+revoke all on admins, pr_searches, pr_leads, pr_emails, pr_tasks, pr_settings, pr_reports, pr_pin_attempts, pr_log from anon, authenticated;
+grant select on admins to authenticated;
 create policy "admins self read" on admins for select to authenticated using (email = lower(auth.jwt() ->> 'email'));
 
 -- Usuarios e historial: cada uno se ve a sí mismo; todo, solo quien administra. Desde el navegador no los escribe nadie.
@@ -1092,26 +1630,20 @@ grant select on panel_usuarios, panel_historial to authenticated;
 grant select, insert, update on panel_usuarios to service_role;
 grant select, insert on panel_historial to service_role;
 grant select, insert, update, delete on panel_intentos to service_role;
-drop policy if exists "panel usuarios read" on panel_usuarios;
 create policy "panel usuarios read" on panel_usuarios for select to authenticated using (id = auth.uid() or (select is_admin()));
-drop policy if exists "panel historial read" on panel_historial;
 create policy "panel historial read" on panel_historial for select to authenticated using ((select is_admin()));
 
 -- Stock: las cantidades, solo quien administra (los demás las piden con stock_lista). Los movimientos, cada uno los suyos;
 -- de los conteos no, porque ahí figura cuánto esperaba el sistema. Escribir, nadie: pasa por las funciones.
 revoke all on stock, stock_movimientos from anon, authenticated;
 grant select on stock, stock_movimientos to authenticated;
-drop policy if exists "stock read" on stock;
 create policy "stock read" on stock for select to authenticated using ((select is_admin()));
-drop policy if exists "stock movimientos read" on stock_movimientos;
-create policy "stock movimientos read" on stock_movimientos for select to authenticated using ((select is_admin()) or (quien = auth.uid() and tipo <> 'conteo'));
+create policy "stock movimientos read" on stock_movimientos for select to authenticated using ((select is_admin()) or (quien = auth.uid() and tipo <> 'conteo' and (select es_del_panel())));
 
 -- Ventas: las ve quien puede anotarlas. Quien solo escanea recibe lo justo, con ventas_para.
 revoke all on ventas, venta_items from anon, authenticated;
 grant select on ventas, venta_items to authenticated;
-drop policy if exists "ventas read" on ventas;
 create policy "ventas read" on ventas for select to authenticated using ((select puede('ventas')));
-drop policy if exists "venta items read" on venta_items;
 create policy "venta items read" on venta_items for select to authenticated using ((select puede('ventas')));
 
 -- Mercado Libre: el permiso de la cuenta no lo ve nadie; las publicaciones y lo vendido, quien maneja ventas. Escribe solo el servidor.
@@ -1120,22 +1652,21 @@ grant select, insert, update, delete on ml_cuenta to service_role;
 grant select, insert, update on ml_publicaciones to service_role;
 grant select on ml_lineas, products to service_role;
 grant select on ml_publicaciones, ml_lineas to authenticated;
-drop policy if exists "ml publicaciones read" on ml_publicaciones;
 create policy "ml publicaciones read" on ml_publicaciones for select to authenticated using ((select puede('ventas')));
-drop policy if exists "ml lineas read" on ml_lineas;
 create policy "ml lineas read" on ml_lineas for select to authenticated using ((select puede('ventas')));
 revoke all on function ml_debe(bigint), ml_armar(bigint), ml_orden(jsonb), ml_unir(jsonb, text), ml_vincular(jsonb) from public, anon, authenticated;
 grant execute on function ml_orden(jsonb), ml_unir(jsonb, text) to service_role;
 grant execute on function ml_vincular(jsonb) to authenticated;
 
+-- Control: no se lee ni se escribe directo; pasa todo por las funciones, que miran si administra.
+revoke all on control, resumenes, conteos_sorpresa, conteo_items, pausa from anon, authenticated;
+
 -- Pedidos: datos de clientes, solo para quien los atiende. La conexión no la lee nadie.
 revoke all on pedidos from anon, authenticated;
 grant select (id, created_at, codigo, items, nombre, contacto, direccion, estado, atendio, atendido_at) on pedidos to authenticated;
-drop policy if exists "pedidos read" on pedidos;
 create policy "pedidos read" on pedidos for select to authenticated using ((select puede('pedidos')));
 
 -- Estadísticas: cualquier visitante anota, pero solo eventos conocidos, chicos y con fecha de ahora. Las lee quien tiene el permiso; las borra quien administra.
-drop policy if exists "analytics public insert" on analytics_events;
 create policy "analytics public insert" on analytics_events for insert to anon, authenticated with check (
   type in ('session_start', 'pageview', 'page_time', 'product_view', 'product_impression',
            'search', 'filter_category', 'filter_subcategory', 'load_more',
@@ -1148,9 +1679,7 @@ create policy "analytics public insert" on analytics_events for insert to anon, 
   and pg_column_size(meta)       <= 4096
   and created_at between now() - interval '10 minutes' and now() + interval '10 minutes'
 );
-drop policy if exists "analytics admin read" on analytics_events;
 create policy "analytics admin read" on analytics_events for select to authenticated using ((select puede('estadisticas')));
-drop policy if exists "analytics admin delete" on analytics_events;
 create policy "analytics admin delete" on analytics_events for delete to authenticated using (is_admin());
 
 -- ---------- FOTOS Y VIDEOS ----------
@@ -1168,3 +1697,11 @@ drop policy if exists "product images auth update" on storage.objects;
 create policy "product images auth update" on storage.objects for update to authenticated using (bucket_id = 'product-images' and (select puede('catalogo')));
 drop policy if exists "product images auth delete" on storage.objects;
 create policy "product images auth delete" on storage.objects for delete to authenticated using (bucket_id = 'product-images' and (select puede('catalogo')));
+
+-- Las fotos de las roturas son prueba: las sube quien mueve stock, las ve quien administra, y nadie las cambia ni las borra desde el panel.
+insert into storage.buckets (id, name, public) values ('roturas', 'roturas', false) on conflict (id) do nothing;
+update storage.buckets set public = false, file_size_limit = 3145728, allowed_mime_types = array['image/jpeg'] where id = 'roturas';
+drop policy if exists "roturas insert" on storage.objects;
+create policy "roturas insert" on storage.objects for insert to authenticated with check (bucket_id = 'roturas' and (select puede('escaneo')));
+drop policy if exists "roturas read" on storage.objects;
+create policy "roturas read" on storage.objects for select to authenticated using (bucket_id = 'roturas' and (select is_admin()));
