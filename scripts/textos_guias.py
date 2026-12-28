@@ -192,9 +192,9 @@ GUIAS = [
     },
     {
         "slug": "compresor-pierde-aire-por-el-presostato",
-        "h1": "El compresor pierde aire por el presostato: qué revisar",
-        "title": "Compresor que pierde aire por el presostato: causas | EBTOOLS",
-        "meta": "Si el compresor pierde aire por el presostato con el motor parado, casi siempre es la válvula antirretorno. Cómo comprobarlo y qué cambiar.",
+        "h1": "El compresor pierde aire por el presostato: causa y solución",
+        "title": "Compresor pierde aire por el presostato: causa y solución",
+        "meta": "¿Es la válvula o el presostato? Hacé esta prueba con el compresor desenchufado y sabelo antes de comprar un repuesto. Cómo cambiarla en 5 pasos.",
         "corto": "Casi siempre es la válvula antirretorno. Cómo comprobarlo.",
         "fecha": "2026-12-24", "tipos": ["valvulas", "presostatos"],
         "cuerpo": """
@@ -839,7 +839,7 @@ RUBROS = [
     {
         "slug": "carnicerias", "label": "Carnicerías",
         "h1": "Equipamiento para carnicerías",
-        "title": "Equipamiento y máquinas para carnicerías | EBTOOLS",
+        "title": "Máquinas para carnicería: picadoras, embutidoras y más",
         "meta": "Máquinas para carnicerías: picadoras, embutidoras, tiernizadores, cortadoras de fiambre, formadoras y delantales. Importador directo, envíos a todo el país.",
         "intro": "Las máquinas que usa una carnicería de todos los días, desde la picada de mostrador hasta los elaborados que dejan más margen: milanesas, hamburguesas y chorizos propios. Vendemos por unidad y armamos presupuestos por equipamiento completo.",
         "bloques": [
@@ -853,7 +853,7 @@ RUBROS = [
     {
         "slug": "fabricas-de-chacinados", "label": "Fábricas de chacinados",
         "h1": "Máquinas para fábricas de chacinados y embutidos",
-        "title": "Máquinas para chacinados y embutidos | EBTOOLS",
+        "title": "Máquinas para hacer embutidos, chorizos y salchichas",
         "meta": "Mezcladoras, embutidoras eléctricas, atadoras, clipeadoras y clips para fábricas de chacinados y embutidos. Importador directo, envíos a todo el país.",
         "intro": "Equipos para cada paso de la producción de chorizos, salames, morcillas y salchichas: picar, mezclar, embutir, atar y cerrar. También los insumos que se reponen todo el tiempo, como clips, discos y cuchillas.",
         "bloques": [
@@ -866,7 +866,7 @@ RUBROS = [
     {
         "slug": "hamburgueserias", "label": "Hamburgueserías",
         "h1": "Equipamiento para hamburgueserías",
-        "title": "Equipamiento para hamburgueserías | EBTOOLS",
+        "title": "Máquinas para hamburguesería: formadoras y picadoras",
         "meta": "Formadoras de hamburguesas, picadoras, mezcladoras, peladoras de papas y cortadoras de bastón para hamburgueserías y food trucks. Envíos a todo el país.",
         "intro": "Lo que necesita una hamburguesería para hacer su propio medallón y sus papas: picar, mezclar, formar, pelar y cortar. Hacerlo en el local baja el costo y permite tener una receta propia.",
         "bloques": [
@@ -879,7 +879,7 @@ RUBROS = [
     {
         "slug": "restaurantes-y-rotiserias", "label": "Restaurantes y rotiserías",
         "h1": "Equipamiento para restaurantes y rotiserías",
-        "title": "Equipamiento para restaurantes y rotiserías | EBTOOLS",
+        "title": "Máquinas para restaurantes, rotiserías y comedores",
         "meta": "Peladoras de papas, multiprocesadoras, picadoras, ralladores, tiernizadores y exprimidores para restaurantes, rotiserías y comedores. Envíos a todo el país.",
         "intro": "Máquinas que sacan horas de preparación en la cocina: pelar, cortar, rallar, picar y tiernizar. Sirven para restaurantes, rotiserías, viandas, comedores y catering.",
         "bloques": [
@@ -892,7 +892,7 @@ RUBROS = [
     {
         "slug": "fiambrerias-y-almacenes", "label": "Fiambrerías y almacenes",
         "h1": "Equipamiento para fiambrerías y almacenes",
-        "title": "Equipamiento para fiambrerías y almacenes | EBTOOLS",
+        "title": "Cortadoras y máquinas para fiambrerías y almacenes",
         "meta": "Cortadoras de fiambre de 220, 250 y 300 mm, ralladores de queso y clipeadoras para fiambrerías, almacenes y supermercados. Envíos a todo el país.",
         "intro": "Equipos de mostrador para fiambrerías, almacenes, dietéticas y supermercados: cortar fiambre y queso, rallar en el momento y cerrar bolsas.",
         "bloques": [
@@ -904,7 +904,7 @@ RUBROS = [
     {
         "slug": "churrerias-y-panaderias", "label": "Churrerías y panaderías",
         "h1": "Máquinas para churrerías y panaderías",
-        "title": "Churreras y máquinas para churrerías | EBTOOLS",
+        "title": "Churreras y máquinas para churrerías y panaderías",
         "meta": "Churreras manuales de 3 a 15 litros con boquillas, ralladores de pan y exprimidores para churrerías, panaderías y puestos. Envíos a todo el país.",
         "intro": "Churreras de acero inoxidable para vender en local, feria o temporada, y máquinas para sumar otros productos, como pan rallado y jugo exprimido.",
         "bloques": [

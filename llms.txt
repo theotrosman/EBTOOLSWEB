@@ -9,7 +9,7 @@
 - Pagos: por MercadoLibre con todos sus medios (tarjeta, débito, cuotas) o coordinando por WhatsApp.
 - Cobertura: envíos a toda Argentina.
 - Clientes: particulares, talleres, comercios, carnicerías, gastronómicos, productores agropecuarios e industrias.
-- Catálogo: 184 productos en 6 categorías (actualizado 2026-12-25).
+- Catálogo: 184 productos en 6 categorías (actualizado 2026-12-28).
 - WhatsApp (precios y pedidos): +54 9 11 7134-9389 — https://wa.me/5491171349389
 - MercadoLibre: https://www.mercadolibre.com.ar/pagina/elbahiense
 - Instagram: https://www.instagram.com/Ebtools
@@ -86,7 +86,7 @@
 - [Qué embutidora comprar: litros, manual o eléctrica](https://www.ebtools.com.ar/guias/que-embutidora-comprar): Calculá un kilo de mezcla por litro. Si hacés hasta 10 kilos por vez, una manual de 3 a 7 litros alcanza. Entre 10 y 30 kilos, una manual de 10 o 15. Si embutís todos los días, una eléctrica de 10 a 25 litros con pedal.
 - [Qué peladora de papas industrial comprar](https://www.ebtools.com.ar/guias/que-peladora-de-papas-comprar): Contá los kilos de papa que usás por día y elegí una máquina que los pele en menos de media hora. Para una rotisería o un bar suele alcanzar con 5 o 10 kg por ciclo. Para comedores, casas de papas fritas y catering, 15 o 20 kg.
 - [Qué presostato lleva mi compresor](https://www.ebtools.com.ar/guias/que-presostato-lleva-mi-compresor): Mirá dos cosas: la tensión del motor (220 V monofásico o 380 V trifásico) y cuántas roscas tiene el presostato que vas a cambiar (1 o 4). Con eso y la potencia en HP ya podés pedir el correcto.
-- [El compresor pierde aire por el presostato: qué revisar](https://www.ebtools.com.ar/guias/compresor-pierde-aire-por-el-presostato): Si pierde aire por el presostato con el motor parado, lo más probable es que falle la válvula antirretorno, no el presostato. Si pierde solo con el motor en marcha, la falla suele estar en la válvula de descarga del presostato.
+- [El compresor pierde aire por el presostato: causa y solución](https://www.ebtools.com.ar/guias/compresor-pierde-aire-por-el-presostato): Si pierde aire por el presostato con el motor parado, lo más probable es que falle la válvula antirretorno, no el presostato. Si pierde solo con el motor en marcha, la falla suele estar en la válvula de descarga del presostato.
 - [Por qué sale agua del compresor y cómo evitarla](https://www.ebtools.com.ar/guias/sale-agua-del-compresor): Es la humedad del ambiente. Al comprimir el aire, el agua que trae se condensa y queda en el tanque. No es una falla: se resuelve purgando el tanque todos los días y poniendo un filtro cerca de la herramienta.
 - [Revocadora neumática: cómo funciona y qué compresor necesita](https://www.ebtools.com.ar/guias/revocadora-neumatica-que-compresor-necesita): Necesita un compresor de 200 litros y 2 a 3 HP, con regulador de presión, trabajando entre 3 y 6 bar. Con un tanque más chico funciona de a ratos, porque hay que esperar que recupere presión.
 - [Pistola de pintar: gravedad, succión o HVLP](https://www.ebtools.com.ar/guias/pistola-de-pintar-gravedad-succion-o-hvlp): Para chapa y muebles, gravedad o HVLP. Para superficies grandes con pintura más espesa, succión. Para látex y revestimiento texturado, una con tolva. HVLP quiere decir alto volumen y baja presión, y es la que menos pintura desperdicia.
