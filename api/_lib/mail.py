@@ -457,12 +457,12 @@ def _no_encaja(lead, motivo):
     store.log("Dejé afuera a %s: %s" % (lead["name"], motivo))
 
 
-def _resolver_borrador(s):
+def _resolver_borrador(s, kind):
     """En automático nadie revisa borradores: el bot rehace uno, lo aprueba si pasa el control y lo descarta si no pasa en 2 intentos.
     No toca los de contactos del celular ni los que escribiste vos. Devuelve True si trabajó en alguno."""
     if cerebro.reciente("revisando", minutes=2):  # lo está haciendo el panel abierto o la otra vuelta del reloj
         return True
-    for d in store.select("pr_emails", [("status", "eq", "borrador"), ("kind", "in", ["inicial", "seguimiento"])], order="created_at", limit=30):
+    for d in store.select("pr_emails", [("status", "eq", "borrador"), ("kind", "eq", kind)], order="created_at", limit=30):
         lead = store.one("pr_leads", [("id", "eq", d["lead_id"])]) or {}
         if not cerebro.es_objetivo(lead) or lead.get("tipo") != "cliente":
             continue
@@ -527,29 +527,59 @@ def _resolver_borrador(s):
 
 
 def _prepare(s, auto):
-    """Deja mails listos: en automático, uno aprobado por adelantado; si revisás vos, hasta 10 borradores esperándote."""
+    """Deja mails listos: en automático, uno aprobado por adelantado; si revisás vos, hasta 10 borradores esperándote.
+    Siempre primero las empresas nuevas: el segundo mail se escribe solo cuando no queda ninguna. Devuelve True si hay una nueva en camino."""
     e = s["envio"]
+    tope = 1 if auto else min(10, int(e["max_por_dia"]))
+    esperando = lambda op: store.count("pr_emails", [("status", "eq", "aprobado" if auto else "borrador"), ("kind", op, "seguimiento")])
+    if (auto and _resolver_borrador(s, "inicial")) or esperando("neq") >= tope or _escribir_nuevo(s, auto):
+        return True
+    if auto and _resolver_borrador(s, "seguimiento"):
+        return False
     dias = int(e.get("seguimiento_dias") or 0)
-    if dias > 0:
-        due = store.select("pr_leads", [("status", "eq", "contactado"), ("tipo", "eq", "cliente"), ("contacted_at", "lte", store.ago_iso(days=dias)),
-                                        ("do_not_contact", "eq", False)], order="contacted_at", limit=5)
-        for lead in due:
-            # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
-            if store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "inicial"), ("status", "eq", "enviado"), ("error", "is", None)]) and \
-                    store.count("pr_emails", [("lead_id", "eq", lead["id"]), ("kind", "eq", "seguimiento")]) == 0:
-                d = emailbuild.make_draft(lead, "seguimiento", s)
-                if auto and d["revisado"]:
-                    store.update_id("pr_emails", d["id"], {"status": "aprobado"})
-                break
-    if auto and _resolver_borrador(s):
-        return
-    waiting = store.count("pr_emails", [("status", "eq", "aprobado" if auto else "borrador")])
-    if waiting >= (1 if auto else min(10, int(e["max_por_dia"]))):
-        return
-    cands = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(e["score_minimo"])), ("status", "eq", "analizado"),
-                                      ("do_not_contact", "eq", False), ("email", "neq", "")], order="score", desc=True, limit=40)
+    if dias > 0 and esperando("eq") < tope:
+        _escribir_segundo(s, auto, dias)
+    return False
+
+
+def _de_a_mil(table, where, order, cols):
+    """Todas las filas: la base entrega hasta mil por consulta."""
+    n = 0
+    while True:
+        tanda = store.select(table, where, order=order, limit=1000, offset=n, cols=cols)
+        yield from tanda
+        if len(tanda) < 1000:
+            return
+        n += 1000
+
+
+def _escribir_segundo(s, auto, dias):
+    """El segundo mail, para la empresa que hace más tiempo espera y todavía no lo recibió. Nunca hay un tercero."""
+    primero, segundo = set(), set()
+    for m in _de_a_mil("pr_emails", [("kind", "in", ["inicial", "seguimiento"])], "id", "id,lead_id,kind,status,error"):
+        if m["kind"] == "seguimiento":
+            segundo.add(m["lead_id"])
+        elif m["status"] == "enviado" and not m.get("error"):
+            primero.add(m["lead_id"])  # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
+    faltan = primero - segundo
+    for r in _de_a_mil("pr_leads", [("status", "eq", "contactado"), ("tipo", "eq", "cliente"), ("contacted_at", "lte", store.ago_iso(days=dias)),
+                                    ("do_not_contact", "eq", False)], "contacted_at", "id"):
+        if r["id"] in faltan:
+            d = emailbuild.make_draft(store.one("pr_leads", [("id", "eq", r["id"])]), "seguimiento", s)
+            if auto and d["revisado"]:
+                store.update_id("pr_emails", d["id"], {"status": "aprobado"})
+            return
+
+
+def _escribir_nuevo(s, auto):
+    """Le escribe a la mejor empresa nueva. Devuelve False solo si no queda ninguna."""
     t0 = time.time()
-    for lead in filter(cerebro.es_objetivo, cands):
+    for r in cerebro.nuevas(s):
+        if time.time() - t0 > 14:  # sigue con las demás en la próxima vuelta
+            return True
+        lead = store.one("pr_leads", [("id", "eq", r["id"]), ("status", "eq", "analizado")])
+        if not lead:
+            continue
         if store.count("pr_emails", [("to_addr", "eq", lead["email"]), ("status", "eq", "enviado")]):
             store.update_id("pr_leads", lead["id"], {"status": "contactado"})  # misma casilla que otra empresa ya contactada
             continue
@@ -567,9 +597,7 @@ def _prepare(s, auto):
             d = emailbuild.make_draft(lead, "inicial", s, estricto=auto)
         except (ai.Compite, ai.NoEncaja) as ex:
             filtro.marcar(lead, str(ex)) if isinstance(ex, ai.Compite) else _no_encaja(lead, ex)
-            if time.time() - t0 < 14:  # alcanza el tiempo para mirar otra en esta misma vuelta
-                continue
-            return
+            continue
         except Exception:
             store.update_id("pr_leads", lead["id"], {"status": "analizado"})
             raise
@@ -577,7 +605,8 @@ def _prepare(s, auto):
             store.update_id("pr_emails", d["id"], {"status": "aprobado"})
         elif auto:  # el control no lo dejó pasar: lo rehace solo en la próxima vuelta
             store.log("El mail para %s no quedó bien: lo voy a rehacer" % lead["name"], "warn")
-        return
+        return True
+    return False
 
 
 def autopilot_step(s):
@@ -589,10 +618,12 @@ def autopilot_step(s):
         return {"accion": "nada", "motivo": "Mail sin conectar"}
     if ritmo.cerrado():
         return {"accion": "nada", "motivo": "Media jornada: ya terminó por hoy"}
+    auto = e.get("modo") == "auto"
     try:
-        _prepare(s, e.get("modo") == "auto")
+        hay_nuevas = _prepare(s, auto)
     except Exception as ex:  # sin cupo de IA igual tienen que salir los ya aprobados
         store.log("Campaña: no se pudo escribir un mail (%s)" % str(ex)[:150], "warn")
+        hay_nuevas = cerebro.listas(s) > 0
     try:
         _health(s)
     except Exception as ex:
@@ -602,7 +633,11 @@ def autopilot_step(s):
     est, why, _ = _gate(s)
     if est != "listo":
         return {"accion": "nada", "motivo": why}
-    nxt = store.select("pr_emails", [("status", "eq", "aprobado")], order="created_at", limit=1)
+    aprobado = lambda op: store.select("pr_emails", [("status", "eq", "aprobado"), ("kind", op, "seguimiento")], order="created_at", limit=1)
+    nxt = aprobado("neq")
+    if not nxt and auto and hay_nuevas:  # el turno dura más de una hora: no se gasta en un segundo mail
+        return {"accion": "nada", "motivo": "Está preparando el mail para una empresa nueva"}
+    nxt = nxt or aprobado("eq")
     if not nxt:
         return {"accion": "nada", "motivo": "No hay mails aprobados para enviar"}
     if cerebro.reciente("enviando", minutes=3):  # el reloj de Vercel y el de GitHub pueden caer juntos

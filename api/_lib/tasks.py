@@ -105,7 +105,7 @@ def _run(task, s):
             ya = {r["source_ref"] for r in store.select("pr_leads", [("source_ref", "in", [f["source_ref"] for f in found if f["source_ref"]] or ["-"])], cols="source_ref")}
             found = [f for f in found if f["source_ref"] not in ya]
         elif src == "web":
-            found, directories = sources.web_to_leads(sources.web(p["query"], p.get("zone"), int(p.get("max") or 20)), p["query"])
+            found, directories = sources.web_to_leads(sources.web(p["query"], ", ".join(x for x in (p.get("ciudad"), p.get("zone")) if x), int(p.get("max") or 20), pagina=int(p.get("pagina") or 1)), p["query"])
             for url in directories:  # las páginas que son listados de empresas las lee la IA aparte
                 enqueue("page", {"url": url, "search_id": p["search_id"], "auto_analyze": p.get("auto_analyze", True)}, task.get("grp"))
         elif src == "datos":
@@ -159,7 +159,8 @@ def harvest_step(s, force=False):
             return {"motivo": why}
     zonas = h.get("zonas") or sources.PROVINCIAS
     srcs, n = h.get("fuentes") or [], max(1, int(h.get("por_ciclo") or 2))
-    ricas = [x for x in ("google", "web") if x in srcs and _fuente_ok(x, force)]  # las que traen webs y mails
+    sobran = not force and cerebro.sobran(s)
+    ricas = [x for x in ("google", "web") if x in srcs and _fuente_ok(x, force, sobran)]  # las que traen webs y mails
     libres = [x for x in ("osm", "datos") if x in srcs and h.get("palabras")]
     picked, donde = [], {}
     if ricas:
@@ -167,7 +168,7 @@ def harvest_step(s, force=False):
             cerebro.renovar_busquedas(s)
         except Exception as e:
             store.log("No pude pensar búsquedas nuevas: %s" % str(e)[:120], "warn")
-        qz = cerebro.elegir_busquedas(s, zonas, n)
+        qz = list(dict.fromkeys(cerebro.elegir_busquedas(s, zonas, n)))  # la misma dos veces en una vuelta traería lo mismo
         donde = {(q, z): cerebro.lugar(q, z) for q, z in qz}
         cerebro.anotar_busquedas(qz)
         picked = [(cerebro.elegir_fuente(ricas, s), q, z) for q, z in qz]
@@ -176,7 +177,7 @@ def harvest_step(s, force=False):
         x = random.choice(libres)
         picked.append((x, None, random.choice(zonas)) if x == "osm" else (x, random.choice(h["palabras"]), "Argentina"))
     if not picked:
-        return {"motivo": "No hay búsquedas configuradas (Ajustes → Avanzado)"}
+        return {"motivo": "Tiene empresas para muchos días: cuida las búsquedas gratis" if sobran else "Sin cupo por hoy o sin búsquedas configuradas (Ajustes → Avanzado)"}
     srch = store.insert("pr_searches", {"objetivo": h.get("objetivo") or s["busqueda"]["objetivo"],
                                         "queries": [q or "OSM: " + ", ".join(h["palabras"][:3]) for _, q, _ in picked],
                                         "zones": sorted({z for _, _, z in picked}), "sources": sorted({x for x, _, _ in picked}) + ["auto"],
@@ -184,7 +185,7 @@ def harvest_step(s, force=False):
     for src, q, z in picked:
         enqueue("search", {"search_id": srch["id"], "source": src, "query": q or h.get("objetivo", ""), "keywords": h.get("palabras") or [],
                            "zone": z, "ciudad": donde.get((q, z), ("", 1))[0], "pagina": donde.get((q, z), ("", 1))[1], "diferir": True,
-                           "max": 10 if src == "google" and not GOOGLE_MAPS_API_KEY else int(h.get("max_por_busqueda") or 20), "auto_analyze": True}, "s%s" % srch["id"])
+                           "max": 10 if src in ("google", "web") and not (src == "google" and GOOGLE_MAPS_API_KEY) else int(h.get("max_por_busqueda") or 20), "auto_analyze": True}, "s%s" % srch["id"])
     store.set_kv("ultima_recoleccion", store.now_iso())
     store.log("Salí a buscar: " + "; ".join("%s en %s" % (q or "comercios del mapa", (donde.get((q, z), ("",))[0] if x == "google" else "") or z) for x, q, z in picked))
     return {"busquedas": len(picked), "search_id": srch["id"], "vuelta": "ok"}
@@ -194,9 +195,10 @@ def contactos_step(s, n=None):
     """Pone en cola la búsqueda de mail y teléfono de los clientes que no los tienen, de a 4 y empezando por los mejores."""
     if not (s["recoleccion"].get("activo") or s["envio"].get("activo") or n) or not contactos.disponible():
         return 0
-    if not n and store.count("pr_tasks", [("kind", "eq", "contacto"), ("status", "in", ["pendiente", "procesando"])]):
+    if not n and (store.count("pr_tasks", [("kind", "eq", "contacto"), ("status", "in", ["pendiente", "procesando"])]) or cerebro.sobran(s)):
         return 0
-    ids = contactos.elegir(s, n or 3 * contactos.POR_TAREA)
+    n = n or min(3 * contactos.POR_TAREA, contactos.alcanza_para())
+    ids = contactos.elegir(s, n) if n else []
     for i in range(0, len(ids), contactos.POR_TAREA):
         enqueue("contacto", {"lead_ids": ids[i:i + contactos.POR_TAREA]}, "contactos")
     if ids:
@@ -204,12 +206,12 @@ def contactos_step(s, n=None):
     return len(ids)
 
 
-def _fuente_ok(x, force):
+def _fuente_ok(x, force, sobran=False):
     if x == "google" and GOOGLE_MAPS_API_KEY:
         return sources.google_uso()["busquedas"] < GOOGLE_TOPE_MES
     if x == "google" and not sources.SERPER_API_KEY:
         return False
-    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and (force or sources.web_uso()["n"] < sources.web_cupo(cerebro.WEB_POR_DIA))
+    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and (force or not sobran and sources.web_uso()["n"] < sources.web_cupo(cerebro.WEB_POR_DIA, "n"))
 
 
 def rescatar():
