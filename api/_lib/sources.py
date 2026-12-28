@@ -3,6 +3,7 @@
   - OpenStreetMap (gratis, sin clave)
   - Archivos CSV/Excel importados (Claves, BDAR, Index, Nuevos Negocios, cámaras...)
 """
+import math
 import re
 import threading
 import time
@@ -349,18 +350,20 @@ def web_uso():
     dia = store.local_now().strftime("%Y-%m-%d")
     uso = store.get_kv("web_uso") or {}
     hoy = uso.get("dia") == dia
-    return {"dia": dia, "n": uso.get("n", 0) if hoy else 0, "c": uso.get("c", 0) if hoy else 0, "total": uso.get("total", 0)}
+    return {"dia": dia, **{k: uso.get(k, 0) if hoy else 0 for k in "ncf"}, "total": uso.get("total", 0)}
 
 
-def _contar(n, contactos):
-    """n: búsquedas de empresas de hoy; c: búsquedas de contactos de hoy; total: lo gastado del cupo gratis."""
+def _contar(n, para):
+    """Lo gastado hoy, según para qué: n = empresas nuevas; c = el mail de una empresa; f = filtros, antes de escribirle. total: lo gastado del cupo gratis."""
     with _CUPO:
         uso = web_uso()
-        k = "c" if contactos else "n"
-        store.set_kv("web_uso", dict(uso, **{k: uso[k] + n, "total": uso["total"] + n}))
+        store.set_kv("web_uso", dict(uso, **{para: uso[para] + n, "total": uso["total"] + n}))
 
 
 CUPO_GRATIS = 2500  # lo que regala Serper, una sola vez y sin tarjeta: al terminarse deja de buscar, no cobra
+RESERVA = 300       # no se gastan en buscar: quedan para los filtros, que miran a cada empresa antes de escribirle
+DIAS_CUPO = 45      # por día se gasta una parte de lo que queda por encima de la reserva: cada vez menos, y nunca la toca
+PARTE = {"n": .75, "c": .25}  # encontrar empresas nuevas rinde mucho más que buscar de a una el mail que falta
 
 
 def web_quedan():
@@ -378,18 +381,18 @@ def web_quedan():
     return n
 
 
-def web_cupo(tope):
-    """Cuánto se puede gastar hoy: se achica a medida que quedan menos, así el cupo gratis no se corta de golpe."""
-    return min(tope, 3 + web_quedan() // 30) if SERPER_API_KEY else tope
+def web_cupo(tope, para):
+    """Cuánto se puede gastar hoy en buscar empresas (n) o contactos (c). Los filtros no tienen tope: son los que cuidan a quién se le escribe."""
+    return min(tope, math.ceil(max(0, web_quedan() - RESERVA) / DIAS_CUPO * PARTE[para])) if SERPER_API_KEY else tope
 
 
-def _serper(path, body, contactos):
+def _serper(path, body, para):
     r = http.post("https://google.serper.dev/" + path, json_body=dict(body, gl="ar", hl="es"), headers={"X-API-KEY": SERPER_API_KEY}, timeout=25)
     if r.status != 200:
         _web_fallo(r.status, r.text)
     d = r.json()
     if int(d.get("credits") or 1) > 1:  # más de 10 resultados cuesta doble
-        _contar(int(d["credits"]) - 1, contactos)
+        _contar(int(d["credits"]) - 1, para)
     return d
 
 
@@ -397,9 +400,9 @@ def lugares(query):
     """Fichas de Google Maps a través de Serper: teléfono, dirección y web. Sale del mismo cupo gratis, sin usar la API de Google."""
     if not SERPER_API_KEY:
         return []
-    _contar(1, True)
+    _contar(1, "c")
     return [{"title": x.get("title") or "", "address": x.get("address") or "", "phone": x.get("phoneNumber") or "", "website": x.get("website") or ""}
-            for x in _serper("places", {"q": query}, True).get("places") or []]
+            for x in _serper("places", {"q": query}, "c").get("places") or []]
 
 
 NO_CLIENTE = re.compile(r"escuela|colegio|universidad|instituto|municip|gobierno|hospital|cl[ií]nica|iglesia|museo|parque|plaza|parada|cajero|banco|hotel|hostal|inmobiliaria|abogad|sindicato|asociaci[oó]n|"
@@ -462,8 +465,8 @@ def fichas(query, zona, ciudad="", pagina=1, max_results=10):
     donde = ", ".join(x for x in (ciudad, zona if zona and zona.lower() != "argentina" else "Argentina") if x)
     out = []
     for n in range(pagina, pagina + max(1, -(-max_results // 10))):
-        _contar(1, False)
-        ps = _serper("places", {"q": "%s en %s" % (query, donde), "page": n}, False).get("places") or []
+        _contar(1, "n")
+        ps = _serper("places", {"q": "%s en %s" % (query, donde), "page": n}, "n").get("places") or []
         out += [f for f in (_ficha(x, query, zona, ciudad) for x in ps) if f]
         if len(ps) < 10:
             break
@@ -477,14 +480,14 @@ def _web_fallo(status, text):
     raise RuntimeError("Búsqueda web %s: %s" % (status, text[:150]))
 
 
-def web(query, zone, max_results=20, contactos=False, crudo=False):
-    """Busca en la web y devuelve resultados crudos (título, url, texto). Brave o Serper (Google)."""
+def web(query, zone, max_results=20, para="n", crudo=False, pagina=1):
+    """Busca en la web y devuelve resultados crudos (título, url, texto). Brave o Serper (Google). En Serper, más de 10 resultados cuesta doble."""
     q = query if crudo else "%s %s" % (query, zone if zone and zone.lower() != "argentina" else "Argentina")
     out = []
-    _contar(1, contactos)
+    _contar(1, para)
     if SERPER_API_KEY:
         out = [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")}
-               for x in _serper("search", {"q": q, "num": min(max_results, 20)}, contactos).get("organic", [])]
+               for x in _serper("search", dict({"q": q, "num": min(max_results, 20)}, **({"page": pagina} if pagina > 1 else {})), para).get("organic", [])]
     elif BRAVE_SEARCH_API_KEY:
         r = http.get("https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode(
             {"q": q, "country": "AR", "search_lang": "es", "count": min(max_results, 20)}),

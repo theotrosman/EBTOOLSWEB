@@ -57,7 +57,7 @@ def adentro_de_su_sitio(lead):
         return ""
     hechos = store.get_kv("filtro_sitios") or {}
     if dom not in hechos:
-        xs = sources.web("site:%s (%s)" % (dom, " OR ".join('"%s"' % k if " " in k else k for k in COMPITE)), None, 10, contactos=True, crudo=True)
+        xs = sources.web("site:%s (%s)" % (dom, " OR ".join('"%s"' % k if " " in k else k for k in COMPITE)), None, 10, para="f", crudo=True)
         # solo títulos y direcciones de su sitio: el resumen de Google a veces trae palabras de otro lado
         hechos = dict(store.get_kv("filtro_sitios") or {}, **{dom: lineas_en(" · ".join("%s %s" % (x["title"], re.sub(r"[-_/+]", " ", x["url"])) for x in xs if leads.domain_of(x["url"]).endswith(dom)))})
         store.set_kv("filtro_sitios", dict(list(hechos.items())[-600:]))
@@ -90,7 +90,7 @@ def _sobre_ella(lead):
     dom = leads.domain_of(lead.get("website") or "")
     out = []
     try:
-        for x in sources.web('"%s" %s empresa' % (lead["name"].replace('"', ""), lead.get("city") or lead.get("province") or "Argentina"), None, 10, contactos=True, crudo=True):
+        for x in sources.web('"%s" %s empresa' % (lead["name"].replace('"', ""), lead.get("city") or lead.get("province") or "Argentina"), None, 10, para="f", crudo=True):
             t = "%s. %s" % (x["title"], x["snippet"])
             if (dom and dom in t.lower() + x["url"].lower()) or contactos.mismo_nombre(lead["name"], x["title"]):
                 out.append(t[:260])

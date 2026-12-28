@@ -49,6 +49,13 @@ misma base. No hay copias.
   **Agenda → Sugeridos**. No contacta a nadie.
 - **Envío automático de mails**: arranca **apagado**. Se prende solo desde *Ajustes → Envío automático*,
   con tope diario, intervalo, horario y días. Modo "solo lo que apruebo" o "automático total".
+- **Primero las empresas nuevas**: el segundo mail (a quien no contestó) se escribe y sale solo cuando
+  no queda ninguna nueva lista. Con la campaña prendida nunca deja de buscar: cada 15 min si le quedan
+  pocas, cada 1 h o 1 h 40 si tiene reserva, siempre dentro de los cupos gratis y con los mismos filtros.
+- **Serper (2.500 búsquedas gratis, por única vez)**: por día gasta 1/45 de lo que queda por encima de
+  300, tres cuartos en encontrar empresas y un cuarto en buscar mails que faltan. Esas 300 quedan para los
+  filtros (hasta 2 por empresa antes de escribirle). Con empresas listas de sobra busca solo en
+  OpenStreetMap y datos abiertos, que no gastan. Los números están en `api/_lib/sources.py`.
 - Las respuestas y los pedidos de **BAJA** se detectan leyendo la bandeja (IMAP): frenan los
   seguimientos y marcan a la empresa.
 

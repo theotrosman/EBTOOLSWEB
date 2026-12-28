@@ -141,6 +141,11 @@ class Paginas(unittest.TestCase):
         for pag, t in PAGINAS.items():
             self.assertNotRegex(t, r"supabase\.co[^\"'\s]*\.(?:mp4|webm|mov)", pag)
 
+    def test_el_panel_muestra_miniaturas(self):
+        """Las fotos originales pesan hasta 1,8 MB: abrir Estadísticas bajaba 33 MB y se comía la cuota de Supabase. En el panel van con mini()."""
+        for js in sorted((RAIZ / "js").glob("*.js")):
+            self.assertEqual(re.findall(r"""src="\$\{esc\((?:prodImg\(|\w+\.img\b|val\b)[^}]*\}""", js.read_text(encoding="utf-8")), [], js.name)
+
     def test_todos_llevan_version(self):
         """El navegador los guarda un día: sin ?v= un cambio tarda en verse."""
         for pag, t in PAGINAS.items():

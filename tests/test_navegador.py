@@ -348,6 +348,101 @@ class Navegador(unittest.TestCase):
         p = self.panel()
         self.assertEqual(p.evaluate("Promise.all(['image/svg+xml', 'text/html', 'application/pdf', '', 'constructor'].map(type => subir(new File(['x'], 'foto.jpg', { type }))))"), [None] * 5)
 
+    # ---------- estadísticas ----------
+    def visitas(self):
+        """Ayer entraron tres personas (una consultó), anteayer una y hace diez días dos. Siempre al mediodía, para que no dependa de la hora."""
+        hoy, filas = datetime.datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0), []
+        for dias, quienes in ((10, "de"), (2, "a"), (1, "abc")):
+            for n, q in enumerate(quienes):
+                for i, (tipo, x) in enumerate([("session_start", {"meta": {"device": "mobile", "source": MALO, "new_visitor": True}}), ("geo", {"meta": {"cc": "AR", "country": "Argentina", "region": MALO, "city": "Rosario"}}), ("pageview", {}),
+                                               ("search", {"query": MALO, "meta": {"results": 0}}), ("product_view", {"product_id": 7})] + ([("whatsapp_click", {"product_id": 7})] if q == "c" else [])):
+                    filas.append({"id": len(filas) + 1, "created_at": (hoy - datetime.timedelta(days=dias) + datetime.timedelta(minutes=n * 9, seconds=i * 20)).isoformat(), "session_id": f"s{dias}{q}", "visitor_id": q,
+                                  "type": tipo, "path": "inicio", "product_id": None, "query": None, "meta": {}, **x})
+        robot = {"session_id": "robot", "visitor_id": "robot", "type": "page_time", "path": "inicio", "product_id": None, "query": None, "meta": {"seconds": 6, "scroll": 0}}  # avisa que se va sin haber entrado: no cuenta
+        return filas + [{**robot, "id": len(filas) + 1, "created_at": (hoy - datetime.timedelta(days=1)).isoformat()}]
+
+    def elegir_dia(self, p, hace):
+        d = p.evaluate("n => Fechas.sumar(Fechas.dia(Date.now()), -n)", hace)
+        if not p.locator(f".cal [data-dia='{d}']").count():
+            p.click(".cal [data-mes='-1']")
+        p.click(f".cal [data-dia='{d}']")
+
+    def test_estadisticas_de_una_fecha(self):
+        for ancho in (360, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.con_sesion(self.JEFA, {"analytics_events": self.visitas()}, ancho=ancho)
+                self.entrar(p, "jefa")
+                expect(p.locator("#admin-view")).to_be_visible()
+                p.evaluate("document.querySelector('[data-tab=estadisticas]').click()")
+                numero, dif = lambda k: p.locator(f"#stats-kpis [data-k={k}] strong"), lambda k: p.locator(f"#stats-kpis [data-k={k}] .es-dif")
+                expect(numero("sessions")).to_have_text("4")
+                expect(numero("visitors")).to_have_text("3")
+                expect(p.locator("#stats-compara")).to_contain_text("No hay datos anteriores")
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                bajadas = lambda: len([t for t, q in self.pedidos if t == "analytics_events"])
+                antes = bajadas()
+
+                p.click("#stats-fecha")
+                expect(p.locator(".cal [data-modo=uno]")).to_have_attribute("aria-pressed", "true")
+                self.elegir_dia(p, 1)
+                expect(p.locator(".cal")).to_have_count(0)
+                expect(p.locator("#stats-periodo")).to_contain_text("Ayer, ")
+                expect(numero("visitors")).to_have_text("3")
+                expect(dif("visitors")).to_contain_text("antes 1")
+                expect(numero("wa")).to_have_text("1")
+                expect(p.locator("#stats-hours-card")).to_be_hidden()
+                expect(p.locator("#stats-serie-t")).to_have_text("Personas por hora")
+                p.click("#stats-antes")
+                expect(numero("visitors")).to_have_text("1")
+                self.assertEqual(bajadas(), antes, "lo que ya se bajó no se vuelve a pedir")
+
+                p.click("#stats-fecha")
+                p.click(".cal [data-modo=varios]")
+                self.elegir_dia(p, 1)
+                self.elegir_dia(p, 10)  # al revés también vale
+                expect(numero("sessions")).to_have_text("6")
+                expect(p.locator("#stats-periodo")).to_contain_text("Del ")
+                p.click("#stats-kpis [data-k=wa]")
+                expect(p.locator("#stats-serie-t")).to_have_text("Consultas por WhatsApp por día")
+                p.click("#stats-fecha")
+                p.keyboard.press("Escape")
+                expect(p.locator(".cal")).to_have_count(0)
+                expect(numero("sessions")).to_have_text("6")
+
+                self.assertIsNone(p.evaluate("window.__x ?? null"))
+                self.sin_fallas()  # antes de axe, que pide las tipografías por su cuenta y la CSP lo frena
+                axe = lambda: [f"{v['id']}: {n['target'][0]}" for v in Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response["violations"] for n in v["nodes"]]
+                for parte in ("productos", "personas", "recorridos", "resumen"):
+                    p.click(f"#stats-partes [data-parte={parte}]")
+                    expect(p.locator(f"#stats-body > [data-parte={parte}]")).to_be_visible()
+                    self.assertEqual(axe(), [], parte)
+                p.click("#stats-fecha")
+                expect(p.locator(".cal")).to_be_visible()
+                self.assertEqual(axe(), [], "calendario")
+
+    def test_una_visita_termina_a_los_30_minutos(self):
+        """Una pestaña que queda abierta no es una visita de horas, y cerrarla al otro día no es volver a entrar."""
+        r = self.panel().evaluate("""() => {
+            const e = (min, type, meta = {}) => ({ created_at: new Date(Date.UTC(2026, 0, 5, 12, min)).toISOString(), session_id: 's', visitor_id: 'v', type, meta });
+            const visitas = l => buildSessions(l).map(s => [s.events.length, (new Date(s.end) - new Date(s.start)) / 60000, s.meta.source, s.meta.new_visitor]);
+            const entra = [e(0, 'session_start', { source: 'Google', new_visitor: true }), e(0, 'pageview'), e(29, 'product_view')];
+            return [visitas([...entra, e(58, 'page_time', { seconds: 3480 })]), visitas([...entra, e(2000, 'page_time', { seconds: 120000 })]), visitas([...entra, e(60, 'pageview'), e(65, 'whatsapp_click')]), visitas([e(0, 'page_time')])];
+        }""")
+        self.assertEqual(r, [[[4, 58, "Google", True]], [[3, 29, "Google", True]], [[3, 29, "Google", True], [2, 5, "Google", False]], []])
+
+    def test_estadisticas_sin_internet(self):
+        p = self.con_sesion(self.JEFA, {"analytics_events": self.visitas()})
+        cortado = lambda r: r.abort()
+        p.route("**/rest/v1/analytics_events*", cortado)
+        self.entrar(p, "jefa")
+        expect(p.locator("#admin-view")).to_be_visible()
+        p.evaluate("document.querySelector('[data-tab=estadisticas]').click()")
+        expect(p.locator("#stats-error")).to_contain_text("No se pudieron cargar")
+        p.unroute("**/rest/v1/analytics_events*", cortado)
+        p.click("#stats-error button")
+        expect(p.locator("#stats-kpis [data-k=sessions] strong")).to_have_text("4")
+        expect(p.locator("#stats-error")).to_be_hidden()
+
     # ---------- usuarios ----------
     NICO = {"id": "00000000-0000-4000-8000-000000000002", "usuario": "nico", "nombre": "Nico", "admin": False, "permisos": ["compra"], "activo": True}
     JEFA = {**NICO, "id": "00000000-0000-4000-8000-000000000001", "usuario": "jefa", "nombre": "Jefa", "admin": True, "permisos": []}

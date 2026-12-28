@@ -1022,7 +1022,7 @@ function filtrarChks(inp) {
 function imageField(val) {
   return `<div class="field"><span>Foto</span>
     <div class="dropzone${val ? ' has-img' : ''}" id="img-drop" tabindex="0" role="button" aria-label="Subir imagen">
-      <img class="dz-thumb" alt="" ${val ? `src="${esc(val)}"` : 'style="display:none"'}>
+      <img class="dz-thumb" alt="" ${val ? `src="${esc(mini(val, 600))}"` : 'style="display:none"'}>
       <div class="dz-inner"><span class="dz-icon">&#8682;</span><span class="dz-text">Tocá para elegir una foto o arrastrala acá</span></div>
       <span class="dz-cambiar">Cambiar foto</span>
     </div>
@@ -1086,7 +1086,7 @@ function refreshThumb() {
   const img = (formVal('img') || '').trim();
   const thumb = dz.querySelector('.dz-thumb');
   if (img) {
-    thumb.src = img;
+    thumb.src = mini(img, 600);
     thumb.style.display = '';
     dz.classList.add('has-img');
   } else {
@@ -1289,7 +1289,7 @@ function catForm(c, isNew) {
             const checked = pcats(p).includes(c.key);
             return `<label class="cat-prod-item${checked ? ' on' : ''}">
               <input type="checkbox" name="cat_products" value="${p.id}" ${checked ? 'checked' : ''}>
-              <img src="${esc(p.img || '')}" alt="" onerror="this.style.visibility='hidden'">
+              <img src="${esc(mini(p.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
               <span class="cat-prod-name">${esc(p.name)}</span>
               <span class="cat-prod-meta">${pcats(p).map(k => esc(catLabel(k))).join(', ') || '—'}</span>
             </label>`;
@@ -1471,7 +1471,7 @@ function subcatForm(s, isNew) {
             const parentMatch = pcats(p).includes(s.cat);
             return `<label class="cat-prod-item${checked ? ' on' : ''}${parentMatch ? '' : ' dim'}">
               <input type="checkbox" name="cat_products" value="${p.id}" ${checked ? 'checked' : ''}>
-              <img src="${esc(p.img || '')}" alt="" onerror="this.style.visibility='hidden'">
+              <img src="${esc(mini(p.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
               <span class="cat-prod-name">${esc(p.name)}</span>
               <span class="cat-prod-meta">${pcats(p).map(k => esc(catLabel(k))).join(', ') || '—'}</span>
             </label>`;
@@ -1592,8 +1592,11 @@ async function afterSave(error, okMsg) {
    calor horario y el explorador de recorridos de cada visitante.
    ===================================================================== */
 const DAY_MS = 86400000;
-let _statsDays = 7;              // ventana seleccionada (null = siempre)
-let _statsLoading = false;
+let _statsPeriodo = { dias: 7 }; // { dias: n }: los últimos n, con hoy · { dias: null }: desde siempre · { desde, hasta }: fechas elegidas
+let _statsTurno = 0;             // si se cambia de período mientras carga, lo que se había pedido antes no se dibuja
+let _statsPrimero = null;        // cuándo se registró lo primero
+let _statsMetrica = 'visitors';  // qué número muestra el gráfico
+let _statsVista = null;          // lo que está dibujado
 let _statsCur = [];              // eventos de la ventana actual (para borrar ruido)
 let _statsShowBots = false;      // mostrar u ocultar tráfico de bots/datacenters
 let _statsBotCount = 0;          // sesiones de bots detectadas en la ventana
@@ -1608,27 +1611,15 @@ function isBotSession(s) {
   return false;
 }
 
-// Aviso y toggle de bots debajo del subtítulo de Estadísticas.
+// Aviso de los robots que no se cuentan, al pie.
 function updateBotNote() {
-  const sub = $('stats-subhead');
-  if (!sub) return;
-  let note = $('stats-bot-note');
-  if (!note) {
-    note = document.createElement('div');
-    note.id = 'stats-bot-note';
-    note.className = 'stats-bot-note';
-    sub.insertAdjacentElement('afterend', note);
-  }
-  if (!_statsBotCount && !_statsShowBots) { note.style.display = 'none'; return; }
-  note.style.display = '';
-  if (_statsShowBots) {
-    note.innerHTML = `También se cuentan robots de buscadores. <button class="linklike" onclick="toggleStatsBots()">No contarlos</button>`;
-  } else {
-    note.innerHTML = `No se cuentan ${_statsBotCount} visita${_statsBotCount === 1 ? '' : 's'} de robots de buscadores. <button class="linklike" onclick="toggleStatsBots()">Contarlas</button>`;
-  }
+  const note = $('stats-bot-note');
+  note.hidden = !_statsBotCount && !_statsShowBots;
+  note.innerHTML = _statsShowBots ? 'También se cuentan robots de buscadores. <button class="linklike" onclick="toggleStatsBots()">No contarlos</button>'
+    : `No se cuentan ${_statsBotCount} visita${_statsBotCount === 1 ? '' : 's'} de robots de buscadores. <button class="linklike" onclick="toggleStatsBots()">Contarlas</button>`;
 }
 function toggleStatsBots() { _statsShowBots = !_statsShowBots; renderStats(); }
-const statsCharts = {};          // instancias de Chart.js a destruir en cada render
+let _statsGrafico = null;        // el gráfico de Chart.js: se hace una vez y después se actualiza
 const STC = ['#F47B20','#0f0f0f','#2E86DE','#27AE60','#8E44AD','#E74C3C','#16A085','#F1C40F','#7F8C8D','#2980B9','#D35400','#C0392B'];
 
 const EV_LABEL = {
@@ -1691,26 +1682,51 @@ function fmtDur(sec) {
   const h = Math.floor(m / 60);
   return h + 'h ' + (m % 60) + 'm';
 }
-function pct(n) { return (n * 100).toFixed(n >= 0.1 ? 0 : 1) + '%'; }
+function pct(n) { return (n * 100).toLocaleString('es-AR', { maximumFractionDigits: n >= 0.1 ? 0 : 1 }) + '%'; }
 
-// Trae eventos desde una fecha (paginado, hasta un tope de seguridad).
-async function statsFetch(sinceISO, cap = 50000) {
-  const out = [];
-  let from = 0; const PAGE = 1000;
-  while (out.length < cap) {
+/** Los eventos entre dos momentos (el segundo no entra). La base los da de a mil: la primera tanda dice cuántos son y las demás se piden de a cuatro. */
+async function statsFetch(desde, hasta, cap = 50000) {
+  const PAGE = 1000;
+  const tanda = async (n, contar) => {
     let q = sb.from('analytics_events')
-      .select('id,created_at,session_id,visitor_id,type,path,product_id,query,meta')
-      .order('created_at', { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (sinceISO) q = q.gte('created_at', sinceISO);
-    const { data, error } = await q;
+      .select('id,created_at,session_id,visitor_id,type,path,product_id,query,meta', contar ? { count: 'exact' } : undefined)
+      .lt('created_at', new Date(hasta).toISOString());
+    if (desde) q = q.gte('created_at', new Date(desde).toISOString());
+    const { data, error, count } = await q.order('created_at', { ascending: true }).order('id', { ascending: true }).range(n * PAGE, (n + 1) * PAGE - 1);
     if (error) throw error;
-    if (!data || !data.length) break;
-    data.forEach(e => { const x = limpiarEvento(e); if (x) out.push(x); });
-    if (data.length < PAGE) break;
-    from += PAGE;
+    return { data: data || [], count };
+  };
+  const primera = await tanda(0, true), tandas = [primera.data], cuantos = primera.count ?? cap;
+  const total = Math.ceil(cuantos / PAGE), saltar = Math.max(0, Math.ceil((cuantos - cap) / PAGE));  // si son demasiados, quedan afuera los más viejos
+  if (saltar) tandas.length = 0;
+  for (let n = Math.max(1, saltar); n < total && primera.data.length === PAGE; n += 4) {
+    const varias = await Promise.all(Array.from({ length: Math.min(4, total - n) }, (_, i) => tanda(n + i)));
+    varias.forEach(x => tandas.push(x.data));
+    if (varias[varias.length - 1].data.length < PAGE) break;
   }
-  return out;
+  return tandas.flat().map(limpiarEvento).filter(Boolean);
+}
+
+/* Lo que ya se bajó queda guardado mientras el panel esté abierto: cambiar de período o volver a la solapa pide solo lo que falta.
+   Los últimos dos minutos no se dan por vistos, por si el reloj de esta computadora está adelantado. */
+const _statsEventos = new Map();   // id → evento
+let _statsCubierto = [];           // tramos [desde, hasta] que ya están, en orden y sin pisarse
+async function statsEventos(desde, hasta) {
+  const faltan = [];
+  let x = desde;
+  for (const [a, b] of _statsCubierto) {
+    if (b <= x || a >= hasta) continue;
+    if (a > x) faltan.push([x, a]);
+    x = Math.max(x, b);
+  }
+  if (x < hasta) faltan.push([x, hasta]);
+  const firme = Date.now() - 120000;
+  (await Promise.all(faltan.map(([a, b]) => statsFetch(a, b)))).forEach(l => l.forEach(e => _statsEventos.set(e.id, e)));
+  _statsCubierto = _statsCubierto.concat(faltan.map(([a, b]) => [a, Math.min(b, firme)]).filter(([a, b]) => b > a)).sort((p, q) => p[0] - q[0])
+    .reduce((l, [a, b]) => { const u = l[l.length - 1]; if (u && a <= u[1]) u[1] = Math.max(u[1], b); else l.push([a, b]); return l; }, []);
+  const de = [];
+  _statsEventos.forEach(e => { const t = Date.parse(e.created_at); if (t >= desde && t < hasta) de.push(e); });
+  return de.sort((p, q) => Date.parse(p.created_at) - Date.parse(q.created_at));
 }
 
 function statsSetupMessage(msg) {
@@ -1727,79 +1743,165 @@ function statsSetupMessage(msg) {
   </div>`;
 }
 
+/** Qué días se miran y contra cuáles se comparan: siempre los mismos días para atrás, y si hoy no terminó, hasta esta misma hora. */
+function statsVentana() {
+  const ahora = Date.now(), hoy = Fechas.dia(ahora), p = _statsPeriodo, siempre = p.dias === null;
+  const desde = siempre ? Fechas.dia(_statsPrimero || ahora) : p.dias ? Fechas.sumar(hoy, 1 - p.dias) : p.desde;
+  const hasta = p.hasta || Fechas.sumar(hoy, 1), dias = Fechas.cuantos(desde, hasta), corte = Math.min(hasta, ahora);
+  const antes = siempre ? null : Fechas.sumar(desde, -dias);
+  return { hoy, siempre, desde, hasta, corte, dias, antes, antesCorte: antes === null ? null : antes + (corte - desde),
+    compara: antes !== null && !!_statsPrimero && antes >= Fechas.dia(_statsPrimero), modo: dias === 1 ? 'hora' : dias > 130 ? 'semana' : 'dia' };
+}
+
+function pintarPeriodo() {
+  const v = statsVentana(), esHoy = v.dias === 1 && v.desde === v.hoy, esAyer = v.dias === 1 && v.hasta === v.hoy;
+  document.querySelectorAll('#stats-range .heat-pill').forEach(b => {
+    const on = _statsPeriodo.dias !== undefined && (b.dataset.days ? Number(b.dataset.days) : null) === _statsPeriodo.dias;
+    b.classList.toggle('active', on); b.setAttribute('aria-pressed', on);
+  });
+  $('stats-periodo').textContent = v.siempre ? (_statsPrimero ? `Desde el ${Fechas.conMes(v.desde)}` : 'Desde siempre')
+    : (esHoy ? 'Hoy, ' : esAyer ? 'Ayer, ' : '') + (esHoy || esAyer ? Fechas.conDia(v.desde) : Fechas.nombre(v.desde, v.hasta));
+  $('stats-compara').textContent = v.siempre ? 'Todo lo que se registró hasta ahora.'
+    : _statsPrimero && !v.compara ? 'No hay datos anteriores para comparar.'  // al abrir todavía no se sabe: se escribe igual, así la página no se corre
+    : esHoy ? 'Comparado con ayer hasta esta misma hora.'
+    : v.dias === 1 ? `Comparado con el día anterior, ${Fechas.conDia(v.antes)}.`
+    : `Comparado con los ${v.dias} días anteriores, ${Fechas.nombre(v.antes, v.desde).replace('Del', 'del')}.`;
+  $('stats-antes').disabled = v.siempre || !!_statsPrimero && v.desde <= Fechas.dia(_statsPrimero);
+  $('stats-despues').disabled = v.siempre || v.hasta > v.hoy;
+}
+
+/** Cambia de período. Si lo elegido son justo los últimos 7, 30 o 90 días (o hoy), queda marcado ese botón. */
+function verPeriodo(p) {
+  const manana = Fechas.sumar(Fechas.dia(Date.now()), 1);
+  if (p.hasta) {
+    p.hasta = Math.min(p.hasta, manana);
+    const n = Fechas.cuantos(p.desde, p.hasta);
+    if (p.hasta === manana && [1, 7, 30, 90].includes(n)) p = { dias: n };
+  }
+  _statsPeriodo = p;
+  renderStats();
+}
+function moverPeriodo(sentido) {
+  const v = statsVentana();
+  verPeriodo({ desde: Fechas.sumar(v.desde, sentido * v.dias), hasta: Fechas.sumar(v.hasta, sentido * v.dias) });
+}
+async function elegirPeriodo() {
+  const v = statsVentana(), r = await Fechas.elegir({ desde: v.siempre ? null : v.desde, hasta: v.siempre ? null : v.hasta, min: _statsPrimero, varios: !!_statsPeriodo.hasta && v.dias > 1, boton: $('stats-fecha') });
+  if (r) verPeriodo(r);
+}
+
+/** Mientras llegan los datos por primera vez: la misma página, con el mismo tamaño, en gris. Así nada salta cuando aparecen. */
+function statsEsqueleto() {
+  const largos = [72, 54, 64, 46, 58, 40, 50, 36], sk = (w, c = '') => `<i class="sk ${c}" style="width:${w}%"></i>`;
+  const filas = (n, foto) => largos.slice(0, n).map(w => `<div class="rank-row">${foto ? '<i class="sk sk-foto"></i>' : ''}<div class="rank-main">${sk(w)}${sk(100, 'sk-barra')}</div></div>`).join('');
+  $('stats-kpis').innerHTML = largos.map(w => `<div class="es-kpi">${sk(w)}${sk(38, 'sk-num')}${sk(50)}</div>`).join('');
+  if (!document.querySelector('.es-barras')) $('chart-timeline').insertAdjacentHTML('afterend', `<div class="es-barras" aria-hidden="true">${[62, 48, 74, 88, 40, 56, 34].map(h => `<i class="sk" style="height:${h}%"></i>`).join('')}</div>`);
+  $('stats-funnel').innerHTML = filas(4);
+  ['wa-products', 'top-products', 'never', 'ctr'].forEach(k => { $('stats-' + k).innerHTML = filas(5, true); });
+  ['searches', 'searches-empty', 'cats', 'sources', 'devices', 'newret', 'regions', 'cities', 'countries', 'browsers', 'os', 'isp', 'sessions', 'pages', 'engagement'].forEach(k => { $('stats-' + k).innerHTML = filas(4); });
+  $('stats-hours').innerHTML = $('stats-ips').innerHTML = sk(100, 'sk-alto');
+}
+
 async function renderStats() {
-  if (_statsLoading) return;
-  _statsLoading = true;
-  const body = $('stats-body'), loading = $('stats-loading'), errBox = $('stats-error');
-  errBox.style.display = 'none';
-  if (!body.style.display || body.style.display === 'none') loading.style.display = '';
-  else loading.style.display = '';
-
+  const turno = ++_statsTurno, body = $('stats-body'), errBox = $('stats-error');
+  const primeraVez = !_statsVista;
+  errBox.hidden = true; body.hidden = false;
+  pintarPeriodo();
+  if (primeraVez) statsEsqueleto();
+  body.classList.add(primeraVez ? 'primera' : 'cargando');
+  body.setAttribute('aria-busy', 'true');
   try {
-    const now = Date.now();
-    let curStart, prevStart, curStartMs, prevStartMs, sinceISO, hasPrev, spanMs;
-    if (_statsDays == null) {
-      // Siempre
-      curStartMs = 0; prevStartMs = null; sinceISO = null; hasPrev = false;
-    } else if (_statsDays === 1) {
-      const d = new Date(); d.setHours(0, 0, 0, 0);
-      curStartMs = d.getTime();
-      prevStartMs = curStartMs - DAY_MS;
-      sinceISO = new Date(prevStartMs).toISOString();
-      hasPrev = true;
-    } else {
-      spanMs = _statsDays * DAY_MS;
-      curStartMs = now - spanMs;
-      prevStartMs = now - 2 * spanMs;
-      sinceISO = new Date(prevStartMs).toISOString();
-      hasPrev = true;
-    }
-
-    const all = await statsFetch(sinceISO);
-    loading.style.display = 'none';
-    body.style.display = 'block';
-
-    // Partir en período actual / anterior
+    const inicio = _statsPrimero ? null : sb.from('analytics_events').select('created_at').order('created_at', { ascending: true }).limit(1).then(({ data, error }) => {
+      if (error) throw error;
+      _statsPrimero = data && data[0] ? Date.parse(data[0].created_at) || null : null;
+    });
+    if (_statsPeriodo.dias === null) await inicio;  // "Siempre" necesita saber desde cuándo
+    const v = statsVentana();
+    const [bajados] = await Promise.all([statsEventos(v.antes ?? v.desde, v.corte), inicio]);
+    if (turno !== _statsTurno) return;
+    // de los robots que la web reconoce llega solo el aviso de salida (page_time): sin nada más no es una visita ni una persona
+    const reales = new Set(bajados.filter(e => e.type !== 'page_time').map(e => e.session_id)), todos = bajados.filter(e => reales.has(e.session_id));
+    v.compara = statsVentana().compara;  // recién ahora se sabe si había algo antes
     const cur = [], prev = [];
-    for (const e of all) {
-      const t = new Date(e.created_at).getTime();
-      if (t >= curStartMs) cur.push(e);
-      else if (hasPrev && t >= prevStartMs) prev.push(e);
-    }
-    if (_statsDays == null && all.length) curStartMs = new Date(all[0].created_at).getTime();
-
-    computeAndRender(cur, prev, hasPrev, { now, curStartMs });
+    todos.forEach(e => { const t = Date.parse(e.created_at); if (t >= v.desde) cur.push(e); else if (v.compara && t < v.antesCorte) prev.push(e); });
+    pintarPeriodo();
+    // cada visita cuenta en el día en que empezó, aunque siga después de medianoche
+    const visitas = buildSessions(todos), empezo = s => Date.parse(s.start);
+    computeAndRender(cur, prev, visitas.filter(s => empezo(s) >= v.desde), v.compara ? visitas.filter(s => empezo(s) < v.antesCorte) : [], v);
+    body.classList.remove('primera', 'cargando');
+    if (primeraVez) { body.classList.add('llega'); setTimeout(() => body.classList.remove('llega'), 700); }
+    body.removeAttribute('aria-busy');
   } catch (err) {
-    loading.style.display = 'none';
-    body.style.display = 'none';
-    errBox.style.display = 'block';
-    const missing = /relation|does not exist|analytics_events|schema cache|42P01|Could not find the table/i.test(err.message || '');
-    errBox.innerHTML = statsSetupMessage(missing ? '' : ('Detalle: ' + (err.message || err)));
-  } finally {
-    _statsLoading = false;
+    if (turno !== _statsTurno) return;
+    body.classList.remove('primera', 'cargando');
+    body.removeAttribute('aria-busy');
+    body.hidden = true; errBox.hidden = false; _statsVista = null;
+    const missing = /relation|does not exist|schema cache|42P01|Could not find the table/i.test(err.message || '');
+    errBox.innerHTML = missing ? statsSetupMessage('') : `<div class="es-error"><strong>No se pudieron cargar las estadísticas</strong><p>Fijate si hay internet y probá de nuevo.</p><button type="button" class="btn-primary" onclick="renderStats()">Probar de nuevo</button><small>${esc(err.message || String(err))}</small></div>`;
   }
 }
 
-function computeAndRender(cur, prev, hasPrev, ctx) {
-  // ---- Agrupar por sesión (para device/fuente/duración/recorrido) ----
-  const buildSessions = (events) => {
-    const map = new Map();
-    for (const e of events) {
-      let s = map.get(e.session_id);
-      if (!s) { s = { id: e.session_id, visitor: e.visitor_id, events: [], start: e.created_at, end: e.created_at, meta: {} }; map.set(e.session_id, s); }
-      s.events.push(e);
-      if (e.created_at < s.start) s.start = e.created_at;
-      if (e.created_at > s.end) s.end = e.created_at;
-      if (e.type === 'session_start') s.meta = Object.assign(s.meta, e.meta || {});
-      if (e.type === 'geo') s.meta = Object.assign(s.meta, e.meta || {}); // país/provincia/ciudad/IP/ISP
-      // fallback device desde pageview
-      if (!s.meta.device && e.meta && e.meta.device) s.meta.device = e.meta.device;
+/** Agrupa por visita (los eventos vienen en orden), con el dispositivo, de dónde vino y desde qué lugar. Una visita termina con 30 minutos sin hacer
+    nada: si después sigue en la misma pestaña, es otra. Una pestaña olvidada que por fin se cierra solo avisa cuánto estuvo abierta: eso no es volver. */
+const VISITA_CORTE = 30 * 60000;
+function buildSessions(events) {
+  const ultima = new Map(), todas = [];
+  for (const e of events) {
+    let s = ultima.get(e.session_id);
+    const pausa = !!s && Date.parse(e.created_at) - Date.parse(s.end) > VISITA_CORTE;
+    if ((pausa || !s) && e.type === 'page_time') continue;
+    if (pausa || !s) {
+      s = { id: e.session_id, visitor: e.visitor_id, events: [], start: e.created_at, end: e.created_at, meta: s ? { ...s.meta, new_visitor: false } : {} };
+      ultima.set(e.session_id, s); todas.push(s);
     }
-    return [...map.values()];
-  };
-  let sessions = buildSessions(cur);
-  let prevSessions = buildSessions(prev);
+    s.events.push(e);
+    s.end = e.created_at;
+    if (e.type === 'session_start') s.meta = Object.assign(s.meta, e.meta || {});
+    if (e.type === 'geo') s.meta = Object.assign(s.meta, e.meta || {}); // país/provincia/ciudad/IP/ISP
+    // fallback device desde pageview
+    if (!s.meta.device && e.meta && e.meta.device) s.meta.device = e.meta.device;
+  }
+  return todas;
+}
 
+/* Los ocho números. `K` los saca todos juntos: para el período entero y para cada barra del gráfico. */
+const convSessions = ss => ss.filter(s => s.events.some(e => e.type === 'whatsapp_click')).length;
+function statsNumeros(events, ss) {
+  const count = t => events.filter(e => e.type === t).length;
+  const largas = ss.filter(s => s.events.length > 1).map(s => (new Date(s.end) - new Date(s.start)) / 1000);
+  const seFueron = ss.filter(s => s.events.filter(e => e.type === 'pageview').length <= 1
+    && !s.events.some(e => ['product_view', 'search', 'filter_category', 'filter_subcategory', 'whatsapp_click', 'load_more'].includes(e.type))).length;
+  return {
+    visitors: new Set(events.map(e => e.visitor_id).filter(Boolean)).size,
+    sessions: ss.length,
+    pageviews: count('pageview'),
+    productViews: count('product_view'),
+    searches: count('search'),
+    wa: count('whatsapp_click'),
+    conv: ss.length ? convSessions(ss) / ss.length : 0,
+    dur: largas.length ? largas.reduce((a, b) => a + b, 0) / largas.length : 0,
+    bounce: ss.length ? seFueron / ss.length : 0,
+  };
+}
+const enteros = n => n.toLocaleString('es-AR');
+const KPIS = [
+  { k: 'wa', label: 'Consultas por WhatsApp', fmt: enteros, verde: true },
+  { k: 'visitors', label: 'Personas', sub: 'entraron a la web', fmt: enteros },
+  { k: 'productViews', label: 'Productos abiertos', fmt: enteros },
+  { k: 'conv', label: 'Visitas que consultan', fmt: pct },
+  { k: 'sessions', label: 'Visitas', sub: 'contando a los que vuelven', fmt: enteros },
+  { k: 'searches', label: 'Búsquedas', fmt: enteros },
+  { k: 'dur', label: 'Se quedan', sub: 'en promedio', fmt: fmtDur },
+  { k: 'bounce', label: 'Se van enseguida', sub: 'sin mirar ningún producto', fmt: pct, invert: true },
+];
+/** "▲ 41% antes 116". En verde lo que mejora, aunque el número baje (Se van enseguida). */
+function statsCambio(k, v, antes) {
+  if (k.fmt(v) === k.fmt(antes)) return '<span class="es-cambio">igual que antes</span>';
+  const d = antes ? (v - antes) / antes : 0, sube = v > antes, bien = k.invert ? !sube : sube;
+  return `<span class="es-cambio ${bien ? 'bien' : 'mal'}">${sube ? '▲' : '▼'}${antes ? ` ${Math.abs(d * 100).toFixed(0)}%` : ''}</span><span class="es-antes">antes ${k.fmt(antes)}</span>`;
+}
+
+function computeAndRender(cur, prev, sessions, prevSessions, v) {
   // ---- Filtrar bots / tráfico de datacenters ----
   const botIds = new Set();
   sessions.concat(prevSessions).forEach(s => { if (isBotSession(s)) botIds.add(s.id); });
@@ -1813,62 +1915,18 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   _statsCur = cur;
   updateBotNote();
 
-  const count = (arr, t) => arr.filter(e => e.type === t).length;
-  const uniq = (arr, f) => new Set(arr.map(f).filter(Boolean)).size;
-
-  // ---- KPIs ----
-  const durOf = (ss) => { const d = ss.filter(s => s.events.length > 1).map(s => (new Date(s.end) - new Date(s.start)) / 1000); return d.length ? d.reduce((a, b) => a + b, 0) / d.length : 0; };
-  const convSessions = (ss) => ss.filter(s => s.events.some(e => e.type === 'whatsapp_click')).length;
-  const bounce = (ss) => { if (!ss.length) return 0; const b = ss.filter(s => { const pv = s.events.filter(e => e.type === 'pageview').length; const engaged = s.events.some(e => ['product_view', 'search', 'filter_category', 'filter_subcategory', 'whatsapp_click', 'load_more'].includes(e.type)); return pv <= 1 && !engaged; }).length; return b / ss.length; };
-
-  const K = (events, ss) => ({
-    visitors: uniq(events, e => e.visitor_id),
-    sessions: ss.length,
-    pageviews: count(events, 'pageview'),
-    productViews: count(events, 'product_view'),
-    searches: count(events, 'search'),
-    wa: count(events, 'whatsapp_click'),
-    conv: ss.length ? convSessions(ss) / ss.length : 0,
-    dur: durOf(ss),
-    bounce: bounce(ss),
-  });
-  const cK = K(cur, sessions), pK = K(prev, prevSessions);
-
-  const kpis = [
-    { label: 'Consultas por WhatsApp', v: cK.wa, p: pK.wa, fmt: n => n.toLocaleString('es-AR'), hot: true },
-    { label: 'Personas', sub: 'entraron a la web', v: cK.visitors, p: pK.visitors, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Productos abiertos', v: cK.productViews, p: pK.productViews, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Visitas que consultan', v: cK.conv, p: pK.conv, fmt: pct, isPct: true },
-    { label: 'Visitas', sub: 'una persona puede entrar varias veces', v: cK.sessions, p: pK.sessions, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Búsquedas', v: cK.searches, p: pK.searches, fmt: n => n.toLocaleString('es-AR') },
-    { label: 'Se quedan', sub: 'en promedio', v: cK.dur, p: pK.dur, fmt: fmtDur, isPct: false, raw: true },
-    { label: 'Se van enseguida', sub: 'sin mirar ningún producto', v: cK.bounce, p: pK.bounce, fmt: pct, isPct: true, invert: true },
-  ];
-  $('stats-kpis').innerHTML = kpis.map(k => {
-    let delta = '';
-    if (hasPrev) {
-      const base = k.p;
-      let d = 0, show = false;
-      if (base > 0) { d = (k.v - base) / base; show = true; }
-      else if (k.v > 0) { d = 1; show = true; }
-      if (show) {
-        const up = d >= 0;
-        const good = k.invert ? !up : up;
-        const arrow = up ? '▲' : '▼';
-        delta = `<span class="kpi-delta ${good ? 'up' : 'down'}">${arrow} ${Math.abs(d * 100).toFixed(0)}%</span>`;
-      } else {
-        delta = `<span class="kpi-delta flat">—</span>`;
-      }
-    }
-    return `<div class="kpi${k.hot ? ' kpi-hot' : ''}">
-      <div class="kpi-label">${k.label}</div>${k.sub ? `<div class="kpi-sub">${k.sub}</div>` : ''}
-      <div class="kpi-val">${k.fmt(k.v)}</div>
-      ${delta}
-    </div>`;
-  }).join('');
-
-  // ---- Timeline ----
-  renderTimeline(cur, ctx);
+  // ---- Números y gráfico ----
+  const cK = statsNumeros(cur, sessions);
+  const repartir = (events, ss, desde) => {
+    const n = v.modo === 'hora' ? 24 : v.modo === 'semana' ? Math.ceil(v.dias / 7) : v.dias, l = Array.from({ length: n }, () => [[], []]);
+    const cual = t => v.modo === 'hora' ? new Date(t).getHours() : Math.floor(Fechas.cuantos(desde, Fechas.dia(t)) / (v.modo === 'semana' ? 7 : 1));
+    events.forEach(e => l[cual(e.created_at)]?.[0].push(e));
+    ss.forEach(s => l[cual(s.start)]?.[1].push(s));
+    return l.map(([e, s]) => statsNumeros(e, s));
+  };
+  _statsVista = { v, actual: cK, previo: v.compara ? statsNumeros(prev, prevSessions) : null, serie: repartir(cur, sessions, v.desde), seriePrevia: v.compara ? repartir(prev, prevSessions, v.antes) : null };
+  pintarNumeros();
+  renderTimeline();
 
   // ---- Funnel ----
   const engaged = sessions.filter(s => s.events.some(e => ['product_impression', 'product_view', 'search', 'filter_category', 'filter_subcategory', 'load_more'].includes(e.type))).length;
@@ -1905,7 +1963,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const never = state.products.filter(p => !viewedSet.has(Number(p.id)));
   $('stats-never').innerHTML = never.length
     ? `<div class="never-count">${never.length} de ${state.products.length} productos</div>` +
-      never.slice(0, 40).map(p => `<div class="mini-row"><img src="${esc(p.img)}" onerror="this.style.visibility='hidden'"><span>${esc(p.name)}</span></div>`).join('') +
+      never.slice(0, 40).map(p => `<div class="mini-row"><img src="${esc(mini(p.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(p.name)}</span></div>`).join('') +
       (never.length > 40 ? `<div class="stats-more">+${never.length - 40} más</div>` : '')
     : `<div class="empty">Todos los productos se abrieron al menos una vez.</div>`;
 
@@ -1919,7 +1977,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
     ? ctrRows.map(r => {
         const w = Math.max(r.ctr * 100, 1);
         return `<div class="rank-row">
-          <img src="${esc(prodImg(r.id))}" onerror="this.style.visibility='hidden'">
+          <img src="${esc(mini(prodImg(r.id), 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
           <div class="rank-main">
             <div class="rank-label">${esc(prodName(r.id))}</div>
             <div class="rank-track"><div class="rank-fill" style="width:0;background:#2E86DE" data-w="${w}"></div></div>
@@ -1962,19 +2020,19 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const empties = queries.filter(o => o.minResults === 0).sort((a, b) => b.visitors.size - a.visitors.size);
   renderSearchRank('stats-searches-empty', empties.slice(0, 15).map(o => ({ norm: o.norm, label: '“' + o.q + '”', value: o.visitors.size, valTxt: vtxt(o.visitors.size) })), '#E74C3C', 'Todos encontraron lo que buscaban.');
 
-  // ---- Doughnuts: categorías, fuentes, dispositivos, nuevos/recurrentes ----
+  // ---- Categorías, de dónde llegan, con qué entran, nuevos y recurrentes ----
   const catFilters = groupCount(cur.filter(e => e.type === 'filter_category' && e.meta && e.meta.cat && e.meta.cat !== 'all'), e => e.meta.cat);
-  doughnut('chart-cats', topN(catFilters, 8).map(([k, n]) => [catLabel(k), n]));
+  renderRank('stats-cats', topN(catFilters, 8).map(([k, n]) => ({ label: catLabel(k), value: n, valTxt: n + (n === 1 ? ' vez' : ' veces') })), STC[0], 'Nadie eligió una categoría en este período.');
 
   const srcBySession = groupCount(sessions.filter(s => s.meta.source), s => s.meta.source);
-  doughnut('chart-sources', topN(srcBySession, 8));
+  renderRank('stats-sources', topN(srcBySession, 8).map(([k, n]) => ({ label: Fechas.mayuscula(k), value: n, valTxt: pct(n / sessions.length) })), STC[0], 'Sin visitas en este período.');
 
   const devBySession = groupCount(sessions.filter(s => s.meta.device), s => s.meta.device);
-  doughnut('chart-devices', Object.entries(devBySession).map(([k, n]) => [({ mobile: 'Celular', desktop: 'Computadora', tablet: 'Tablet' }[k] || k), n]));
+  renderReparto('stats-devices', topN(devBySession, 3).map(([k, n]) => [({ mobile: 'Celular', desktop: 'Computadora', tablet: 'Tablet' }[k] || k), n]));
 
   let nuevos = 0, recurrentes = 0;
   sessions.forEach(s => { if (s.meta.new_visitor === true) nuevos++; else if (s.meta.new_visitor === false) recurrentes++; });
-  doughnut('chart-newret', [['Primera vez', nuevos], ['Ya habían entrado', recurrentes]], ['#F47B20', '#16181c']);
+  renderReparto('stats-newret', [['Primera vez', nuevos], ['Ya habían entrado', recurrentes]]);
 
   // ---- Navegadores / SO ----
   const brBySession = groupCount(sessions.filter(s => s.meta.browser), s => s.meta.browser);
@@ -1982,15 +2040,16 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const osBySession = groupCount(sessions.filter(s => s.meta.os), s => s.meta.os);
   renderRank('stats-os', topN(osBySession, 6).map(([k, n]) => ({ label: k, value: n, valTxt: n + '' })), STC[3], 'Sin datos aún.');
 
-  // ---- Heatmap hora x día ----
-  renderHoursHeat(sessions);
+  // ---- Heatmap hora x día (de un solo día ya lo dice el gráfico) ----
+  $('stats-hours-card').hidden = v.dias === 1;
+  if (v.dias > 1) renderHoursHeat(sessions);
 
   // ---- Páginas ----
   const pages = groupCount(cur.filter(e => e.type === 'pageview'), e => e.path || '—');
   renderRank('stats-pages', topN(pages, 8).map(([k, n]) => ({ label: k === 'inicio' ? 'Inicio' : k, value: n, valTxt: n + (n === 1 ? ' vista' : ' vistas') })), STC[9], 'Sin vistas.');
 
   // ---- Enganche ----
-  const pageTimes = cur.filter(e => e.type === 'page_time' && e.meta);
+  const pageTimes = cur.filter(e => e.type === 'page_time' && e.meta && !(e.meta.seconds * 1000 > VISITA_CORTE));  // sin las pestañas olvidadas
   const avgSecs = pageTimes.length ? pageTimes.reduce((a, e) => a + (Number(e.meta.seconds) || 0), 0) / pageTimes.length : 0;
   const scrolls = pageTimes.filter(e => e.meta.scroll != null);
   const avgScroll = scrolls.length ? scrolls.reduce((a, e) => a + Number(e.meta.scroll), 0) / scrolls.length : 0;
@@ -2006,7 +2065,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   renderGeo(sessions);
 
   // ---- Explorador de recorridos ----
-  renderSessionExplorer(sessions);
+  renderSessionExplorer(sessions, v.dias === 1);
 
   // Respetar tarjetas que el admin haya ocultado
   applyHiddenStatsCards();
@@ -2066,7 +2125,7 @@ function renderRank(id, items, color, emptyMsg) {
   el.innerHTML = items.map(it => {
     const w = Math.max((it.value / max) * 100, 2);
     return `<div class="rank-row">
-      ${it.img != null ? `<img src="${esc(it.img)}" onerror="this.style.visibility='hidden'">` : ''}
+      ${it.img != null ? `<img src="${esc(mini(it.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ''}
       <div class="rank-main">
         <div class="rank-label">${esc(it.label)}</div>
         <div class="rank-track"><div class="rank-fill" style="width:0;background:${color}" data-w="${w}"></div></div>
@@ -2125,68 +2184,55 @@ async function deleteSearchTerm(norm) {
     return;
   }
   toast(`Búsqueda “${norm}” borrada (${ids.length} evento${ids.length === 1 ? '' : 's'}).`);
-  renderStats(); // refetch limpio (mantiene las comparativas)
+  ids.forEach(id => _statsEventos.delete(id));
+  renderStats();
 }
 
-function doughnut(canvasId, entries, colors) {
-  const cv = $(canvasId); if (!cv || !window.Chart) return;
-  if (statsCharts[canvasId]) statsCharts[canvasId].destroy();
-  if (!entries.length) { const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height); cv.parentElement.classList.add('is-empty'); return; }
-  cv.parentElement.classList.remove('is-empty');
-  statsCharts[canvasId] = new Chart(cv, {
-    type: 'doughnut',
-    data: { labels: entries.map(e => e[0]), datasets: [{ data: entries.map(e => e[1]), backgroundColor: colors || STC, borderWidth: 2, borderColor: '#fff' }] },
-    options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
-      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 }, padding: 10 } } } },
-  });
+/** Una barra partida en dos o tres, para lo que entre todos suma el total. */
+function renderReparto(id, entradas) {
+  const total = entradas.reduce((a, e) => a + e[1], 0), con = entradas.filter(e => e[1]);
+  $(id).innerHTML = !total ? '<div class="empty">Sin visitas en este período.</div>'
+    : `<div class="es-reparto" aria-hidden="true">${con.map(([, n]) => `<i style="flex:${n}"></i>`).join('')}</div><ul class="es-partes">${con.map(([k, n]) => `<li><i></i><span>${esc(k)}</span><b>${pct(n / total)}</b><small>${enteros(n)}</small></li>`).join('')}</ul>`;
 }
 
-function renderTimeline(cur, ctx) {
-  const cv = $('chart-timeline'); if (!cv || !window.Chart) return;
-  if (statsCharts.timeline) statsCharts.timeline.destroy();
+function pintarNumeros() {
+  const { actual, previo } = _statsVista;
+  $('stats-kpis').innerHTML = KPIS.map(k => `<button type="button" class="es-kpi${k.verde ? ' verde' : ''}" data-k="${k.k}" aria-pressed="${k.k === _statsMetrica}">
+      <span class="es-que">${k.label}</span><strong>${k.fmt(actual[k.k])}</strong>${previo ? `<span class="es-dif">${statsCambio(k, actual[k.k], previo[k.k])}</span>` : ''}${k.sub ? `<small>${k.sub}</small>` : ''}
+    </button>`).join('');
+}
 
-  const now = ctx.now, startMs = ctx.curStartMs;
-  const spanMs = now - startMs;
-  let mode = 'day';
-  if (_statsDays === 1) mode = 'hour';
-  else if (spanMs > 130 * DAY_MS) mode = 'week';
-
-  const labels = [];
-  const idxOf = (t) => {
-    if (mode === 'hour') { const d = new Date(t); return d.getHours(); }
-    if (mode === 'week') return Math.floor((t - startMs) / (7 * DAY_MS));
-    return Math.floor((t - startMs) / DAY_MS);
+/** El número elegido, barra por barra, con el período anterior en gris. */
+function renderTimeline() {
+  const cv = $('chart-timeline'), { v, serie, seriePrevia } = _statsVista, k = KPIS.find(x => x.k === _statsMetrica);
+  const cada = { hora: 'hora', dia: 'día', semana: 'semana' }[v.modo], paso = v.modo === 'semana' ? 7 : 1;
+  const cuando = (base, i) => v.modo === 'hora' ? base : Fechas.sumar(base, i * paso);
+  const hora = v.corte < v.hasta ? new Date(v.corte).getHours() : 23;
+  const corto = t => Fechas.escribir(t, { day: 'numeric', month: 'numeric' });
+  const titulo = (base, i) => v.modo === 'hora' ? `De ${i} a ${i + 1} h` : v.modo === 'dia' ? Fechas.mayuscula(Fechas.conDia(cuando(base, i))) : `Semana del ${Fechas.conMes(cuando(base, i))}`;
+  $('stats-serie-t').textContent = `${k.label} por ${cada}`;
+  $('stats-serie-s').textContent = (seriePrevia ? 'En gris, el período anterior. ' : '') + (v.modo === 'hora' ? '' : `Tocá una barra para ver ${v.modo === 'dia' ? 'ese día' : 'esa semana'}.`);
+  const datos = serie.map((x, i) => v.modo === 'hora' && i > hora ? null : x[k.k]);
+  cv.setAttribute('aria-label', `${k.label} por ${cada}: ${datos.map((n, i) => n ? `${titulo(v.desde, i)}, ${k.fmt(n)}` : '').filter(Boolean).slice(0, 40).join('; ') || 'nada en este período'}`);
+  if (!window.Chart) return;
+  const color = k.verde ? '#3aa568' : '#F47B20', sombra = k.verde ? '#2b8752' : '#d9640c';
+  const labels = serie.map((_, i) => v.modo === 'hora' ? i + ' h' : v.dias <= 7 ? `${Fechas.escribir(cuando(v.desde, i), { weekday: 'short' })} ${new Date(cuando(v.desde, i)).getDate()}` : corto(cuando(v.desde, i)));
+  const barra = { type: 'bar', borderRadius: 4, maxBarThickness: 44, categoryPercentage: .78, barPercentage: .94 };
+  const datasets = [{ ...barra, data: datos, backgroundColor: color, hoverBackgroundColor: sombra, order: 2 }], previos = (seriePrevia || []).map(x => x[k.k]);
+  if (seriePrevia) datasets.push(serie.length > 31 ? { type: 'line', data: previos, borderColor: '#8f8f8f', borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: '#8f8f8f', order: 1 }  // con tantos días, otra barra no entra
+    : { ...barra, data: previos, backgroundColor: '#dedede', hoverBackgroundColor: '#cbcbcb', order: 3 });
+  const tocable = v.modo !== 'hora';
+  const options = {
+    responsive: true, maintainAspectRatio: false, animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 420, easing: 'easeOutQuart' }, interaction: { mode: 'index', intersect: false },
+    onHover: (e, toca) => { cv.style.cursor = tocable && toca.length ? 'pointer' : ''; },
+    onClick: (e, toca) => { if (tocable && toca.length) { const d = cuando(v.desde, toca[0].index); verPeriodo({ desde: d, hasta: Math.min(Fechas.sumar(d, paso), v.hasta) }); } },
+    plugins: { legend: { display: false }, tooltip: { displayColors: false, backgroundColor: '#16181c', padding: 12, cornerRadius: 10, titleFont: { size: 13 }, bodyFont: { size: 13 },
+      callbacks: { title: l => titulo(v.desde, l[0].dataIndex), label: x => x.datasetIndex ? `Antes: ${k.fmt(x.raw)}${v.modo === 'hora' ? '' : ` (${corto(cuando(v.antes, x.dataIndex))})`}` : `${k.label}: ${k.fmt(x.raw)}` } } },
+    scales: { y: { beginAtZero: true, border: { display: false }, grid: { color: '#efefef' }, ticks: { maxTicksLimit: 5, padding: 8, callback: n => k.fmt === enteros ? (Number.isInteger(n) ? enteros(n) : null) : k.fmt(n) } },
+      x: { border: { display: false }, grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 14 } } },
   };
-  let nBuckets;
-  if (mode === 'hour') nBuckets = 24;
-  else if (mode === 'week') nBuckets = Math.max(1, Math.floor(spanMs / (7 * DAY_MS)) + 1);
-  else nBuckets = Math.max(1, Math.floor(spanMs / DAY_MS) + 1);
-  nBuckets = Math.min(nBuckets, 400);
-
-  for (let i = 0; i < nBuckets; i++) {
-    if (mode === 'hour') labels.push(i + 'h');
-    else {
-      const d = new Date(startMs + i * (mode === 'week' ? 7 : 1) * DAY_MS);
-      labels.push(d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }));
-    }
-  }
-  const ses = new Array(nBuckets).fill(0), pv = new Array(nBuckets).fill(0), wa = new Array(nBuckets).fill(0);
-  for (const e of cur) {
-    const i = idxOf(new Date(e.created_at).getTime());
-    if (i < 0 || i >= nBuckets) continue;
-    if (e.type === 'session_start') ses[i]++;
-    else if (e.type === 'product_view') pv[i]++;
-    else if (e.type === 'whatsapp_click') wa[i]++;
-  }
-
-  const mk = (label, data, color) => ({ label, data, borderColor: color, backgroundColor: color + '22', fill: true, tension: 0.35, borderWidth: 2, pointRadius: nBuckets > 45 ? 0 : 3, pointHoverRadius: 5 });
-  statsCharts.timeline = new Chart(cv, {
-    type: 'line',
-    data: { labels, datasets: [ mk('Visitas', ses, '#F47B20'), mk('Productos abiertos', pv, '#2E86DE'), mk('Consultas por WhatsApp', wa, '#27AE60') ] },
-    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
-      scales: { y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eee' } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 12, font: { size: 10 } } } } },
-  });
+  if (_statsGrafico) { _statsGrafico.data = { labels, datasets }; _statsGrafico.options = options; _statsGrafico.update(); }
+  else _statsGrafico = new Chart(cv, { type: 'bar', data: { labels, datasets }, options });
 }
 
 function renderHoursHeat(sessions) {
@@ -2241,7 +2287,7 @@ function buildReadableTimeline(events) {
   return { rows, openedIds };
 }
 
-function renderSessionExplorer(sessions) {
+function renderSessionExplorer(sessions, unDia) {
   const el = $('stats-sessions');
   const sorted = [...sessions].sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, 50);
   if (!sorted.length) { el.innerHTML = '<div class="empty">Sin sesiones en el período.</div>'; return; }
@@ -2309,7 +2355,7 @@ function renderSessionExplorer(sessions) {
       <button class="sess-head" onclick="toggleSession(this)">
         <span class="sess-caret">▸</span>
         <span class="sess-dev">${dev}</span>
-        <span class="sess-when">${relativeTime(s.start)}</span>
+        <span class="sess-when">${unDia ? new Date(s.start).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + ' h' : relativeTime(s.start)}</span>
         ${geoTxt ? `<span class="sess-geo">${geoTxt}</span>` : ''}
         <span class="sess-src">${esc(src)}</span>
         <span class="sess-metrics">${metricBits.join(' · ')}</span>
@@ -2557,15 +2603,17 @@ document.addEventListener('DOMContentLoaded', () => {
     Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
     Chart.defaults.color = '#555';
   }
-  document.querySelectorAll('#stats-range .heat-pill').forEach(pill => {
-    pill.addEventListener('click', () => {
-      document.querySelectorAll('#stats-range .heat-pill').forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      _statsDays = pill.dataset.days ? parseInt(pill.dataset.days) : null;
-      renderStats();
-    });
+  $('stats-range').addEventListener('click', e => { const b = e.target.closest('.heat-pill'); if (b) verPeriodo({ dias: b.dataset.days ? Number(b.dataset.days) : null }); });
+  $('stats-refresh').addEventListener('click', renderStats);
+  $('stats-antes').addEventListener('click', () => moverPeriodo(-1));
+  $('stats-despues').addEventListener('click', () => moverPeriodo(1));
+  $('stats-fecha').addEventListener('click', elegirPeriodo);
+  $('stats-kpis').addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'); if (!b || !_statsVista) return;
+    _statsMetrica = b.dataset.k;
+    $('stats-kpis').querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    renderTimeline();
   });
-  $('stats-refresh')?.addEventListener('click', renderStats);
   document.querySelectorAll('#mail-range .heat-pill').forEach(pill => {
     pill.addEventListener('click', () => {
       document.querySelectorAll('#mail-range .heat-pill').forEach(p => p.classList.remove('active'));
@@ -2586,7 +2634,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('product-pills')?.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { state.pfiltro = b.dataset.f; renderProducts(); } });
   $('stats-partes')?.addEventListener('click', e => {
     const b = e.target.closest('[data-parte]'); if (!b) return;
-    $('stats-partes').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    $('stats-partes').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
     document.querySelectorAll('#stats-body > [data-parte]').forEach(x => { x.hidden = x.dataset.parte !== b.dataset.parte; });
   });
   $('product-sort')?.addEventListener('change', e => { state.psort = e.target.value; renderProducts(); });
