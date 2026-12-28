@@ -1536,6 +1536,29 @@ class Navegador(unittest.TestCase):
         expect(flota).to_be_visible()
         self.sin_fallas()
 
+    def test_portada_por_maquina(self):
+        """Una solapa por categoría, con las flechas del teclado también; en el celular se ven seis y un botón para el resto."""
+        for ancho in (360, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/", ancho=ancho, espera=".maq-solapas")
+                solapas, cartas = p.locator(".maq-solapas button"), p.locator(".maq:not([hidden]) li:visible")
+                self.assertGreaterEqual(solapas.count(), 5)
+                total = p.locator(".maq").first.locator("li").count()
+                expect(cartas).to_have_count(min(total, 6) if ancho < 641 else total)
+                if ancho < 641:
+                    p.click(".maq:not([hidden]) .maq-mas")
+                    expect(cartas).to_have_count(total)
+                solapas.nth(0).focus()
+                p.keyboard.press("ArrowRight")
+                expect(solapas.nth(1)).to_have_attribute("aria-selected", "true")
+                expect(p.locator(".maq").nth(0)).to_be_hidden()
+                expect(p.locator(".maq").nth(1)).to_be_visible()
+                p.locator(".rubros-guias").scroll_into_view_if_needed()
+                p.wait_for_timeout(500)
+                self.assertEqual(p.evaluate("[...document.querySelectorAll('.rubros-section img')].filter(i => i.complete && !i.naturalWidth).length"), 0)
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_pedir_insumos_de_cada_maquina(self):
         """Cada máquina ofrece lo que lleva. Si no está confirmado cuál es, lo nombra y pregunta: nunca un clip parecido."""
         base = {**BUENO, "products": [producto(i, name=n) for i, n in (

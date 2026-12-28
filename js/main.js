@@ -100,6 +100,36 @@ function initNavbar() {
    La primera frase está escrita en index.html (la leen Google y quien no tiene JavaScript). Las demás ocupan el mismo lugar, así nada salta.
    El movimiento es todo CSS; acá solo se elige cuál se ve. */
 const FRASES_HERO = ['Stock en Buenos Aires.', 'Más de 10.000 ventas.', 'Asesoramiento técnico.'];  // cortas: tienen que entrar en un renglón del celular
+/** "Por máquina o herramienta": una solapa por categoría. En el celular se ven seis y un botón para el resto. */
+function initMaquinas() {
+  const caja = document.getElementById('maquinas'); if (!caja) return;
+  const ps = [...caja.querySelectorAll('.maq')], barra = document.createElement('div');
+  barra.className = 'maq-solapas'; barra.setAttribute('role', 'tablist'); barra.setAttribute('aria-label', 'Categorías');
+  const bs = ps.map((p, i) => {
+    const b = document.createElement('button'), n = p.querySelectorAll('li').length;
+    b.type = 'button'; b.id = `maq-s${i}`; b.textContent = p.querySelector('h4').textContent;
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', p.id = `maq-${i}`);
+    p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id);
+    if (n > 6) {
+      const mas = document.createElement('button'); mas.type = 'button'; mas.className = 'maq-mas'; mas.textContent = `Ver las ${n}`;
+      mas.addEventListener('click', () => { p.classList.remove('corta'); p.querySelectorAll('li a')[6].focus({ preventScroll: true }); });
+      p.classList.add('corta'); p.append(mas);
+    }
+    barra.append(b); return b;
+  });
+  const ver = (i, foco) => {
+    ps.forEach((p, k) => { p.hidden = k !== i; });
+    bs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
+    if (foco) { bs[i].focus({ preventScroll: true }); barra.scrollTo({ left: bs[i].offsetLeft - (barra.clientWidth - bs[i].offsetWidth) / 2, behavior: 'smooth' }); }
+  };
+  barra.addEventListener('click', (ev) => { const i = bs.indexOf(ev.target); if (i >= 0) ver(i, true); });
+  barra.addEventListener('keydown', (ev) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key]; if (!d) return;
+    ev.preventDefault(); ver((bs.indexOf(document.activeElement) + d + bs.length) % bs.length, true);
+  });
+  caja.classList.add('con-solapas'); caja.prepend(barra); ver(0);
+}
+
 function initHeroFrases() {
   const el = document.querySelector('.hero-title .hl');
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -625,6 +655,7 @@ function catalogoCaido() {
 document.addEventListener('DOMContentLoaded', async () => {
   initNavbar();
   initHeroFrases();
+  initMaquinas();
   initMapa();
   initAnchorScroll();
   initSearch();

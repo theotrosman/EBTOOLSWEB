@@ -1350,17 +1350,55 @@ footer { background: #16181c; }
 
 /* ===== RUBROS Y GUÍAS ===== */
 .rubros-section { padding: 72px 5%; background: #fff; }
-.rubros { list-style: none; margin: 26px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-.rubros a { display: flex; align-items: center; min-height: 60px; padding: 0 18px; border-radius: 14px; background: #f6f6f6; color: var(--black); font-weight: 700; line-height: 1.3; text-decoration: none; transition: background .15s; }
-.rubros a:hover { background: #ffeedd; }
-.rubros-sub { margin: 36px 0 12px; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
-.maquinas { border-top: 1px solid #ececec; } .maquinas:last-of-type { border-bottom: 1px solid #ececec; }
-.maquinas summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; font-weight: 700; cursor: pointer; list-style: none; }
-.maquinas summary::-webkit-details-marker { display: none; }
-.maquinas summary::after { content: "+"; color: #b4510a; font-size: 1.4rem; line-height: 1; }
-.maquinas[open] summary::after { content: "–"; }
-.maquinas .rubros-guias { margin-bottom: 14px; }
-.maquinas .rubros-guias li:nth-child(n) { display: block; }
-.rubros-guias { list-style: none; margin: 0 0 24px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 28px; }
-.rubros-guias a { display: block; padding: 9px 0; color: #b4510a; font-weight: 600; text-underline-offset: 3px; }
-@media (max-width: 640px) { .rubros-section { padding: 48px 5%; } .rubros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .rubros a { padding: 10px 14px; font-size: .92rem; overflow-wrap: anywhere; hyphens: auto; } .rubros-guias { grid-template-columns: 1fr; } .rubros-guias li:nth-child(n+4) { display: none; } }
+/* rubros: el nombre arriba y la máquina asomando abajo a la derecha */
+.rubros, .maq ul, .rubros-guias { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rubros { margin-top: 26px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rubros a { display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 186px; padding: 18px 2px 8px 18px; border-radius: 18px; background: #f5f5f4; color: var(--black); line-height: 1.25; letter-spacing: -.01em; text-decoration: none; overflow: hidden; transition: background .2s; }
+.rubros b { max-width: 11.5em; padding-right: 10px; font-weight: 700; }
+.rubros img { align-self: flex-end; width: 74%; max-width: 160px; height: auto; mix-blend-mode: multiply; transform-origin: 70% 100%; transition: transform .35s var(--ease-out, ease-out); }
+.rubros-sub { margin: 52px 0 16px; font-size: 1.35rem; font-weight: 800; letter-spacing: -.025em; }
+/* máquinas: una solapa por categoría (js/main.js). Sin las solapas se ven todas, una abajo de la otra */
+.maq h4 { margin: 22px 0 12px; font-size: 1.05rem; font-weight: 700; }
+.con-solapas .maq h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.maq-solapas { display: flex; gap: 8px; margin: -6px -5vw 10px; padding: 6px 5vw; scroll-padding: 0 5vw; overflow-x: auto; scrollbar-width: none; }
+.maq-solapas::-webkit-scrollbar { display: none; }
+.maq-solapas button { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #f0f0ee; color: #3d3d3a; font: inherit; font-size: .96rem; font-weight: 700; cursor: pointer; transition: background .15s, color .15s; }
+.maq-solapas [aria-selected=true] { background: var(--black); color: #fff; }
+.maq ul { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.maq a { display: flex; flex-direction: column; height: 100%; padding: 14px 16px 18px; border: 1px solid #e8e8e6; border-radius: 18px; background: #fff; color: #5d5d59; font-size: .95rem; line-height: 1.35; text-decoration: none; transition: border-color .15s; }
+.maq b { color: var(--black); font-weight: 700; }
+.maq img { width: 100%; height: auto; margin-bottom: 12px; transition: transform .35s var(--ease-out, ease-out); }
+.maq-mas { display: none; }
+/* guías: la foto al costado y la pregunta entera */
+.rubros-guias { margin-bottom: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rubros-guias a { display: flex; align-items: center; gap: 14px; height: 100%; min-height: 92px; padding: 10px 18px 10px 10px; border: 1px solid #e8e8e6; border-radius: 18px; color: var(--black); font-weight: 700; line-height: 1.35; text-decoration: none; transition: border-color .15s; }
+.rubros-guias img { flex: none; width: 96px; height: auto; }
+.rubros-section a:focus-visible, .maq-solapas button:focus-visible, .maq-mas:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .rubros a:hover { background: #ffeedd; } .rubros a:hover img, .maq a:hover img { transform: scale(1.05); }
+  .maq a:hover, .rubros-guias a:hover { border-color: var(--orange); }
+  .maq-solapas button:not([aria-selected=true]):hover { background: #e4e4e1; }
+}
+/* una palabra larga se corta con guion solo si no hay otra (Hamburgueserías, en un celular chico) */
+.rubros a, .maq a { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 14 5 4; -webkit-hyphenate-limit-before: 8; -webkit-hyphenate-limit-after: 4; }
+.rubros-guias span { text-wrap: balance; }
+@media (max-width: 1100px) { .rubros a { font-size: .95rem; } .rubros-guias { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 960px) {
+  .maq ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rubros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rubros a { flex-direction: row; min-height: 124px; font-size: 1.05rem; } .rubros img { width: 46%; max-width: 142px; }
+}
+@media (max-width: 640px) {
+  .rubros-section { padding: 48px 5%; }
+  .rubros, .maq ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .rubros a { flex-direction: column; min-height: 152px; padding: 14px 2px 6px 14px; border-radius: 16px; font-size: .95rem; }
+  .rubros img { width: 76%; max-width: 118px; }
+  .rubros-sub { margin: 42px 0 14px; font-size: 1.25rem; }
+  .rubros a, .maq a { hyphenate-limit-chars: 12 5 4; }
+  .maq a { padding: 8px 12px 14px; border-radius: 16px; font-size: .9rem; }
+  .maq img { margin-bottom: 8px; }
+  .maq.corta li:nth-child(n+7) { display: none; }
+  .maq.corta + .maq-mas, .maq.corta .maq-mas { display: block; width: 100%; min-height: 50px; margin-top: 10px; border: 1px solid #dcdcd9; border-radius: 14px; background: #fff; color: var(--black); font: inherit; font-weight: 700; cursor: pointer; }
+  .rubros-guias { grid-template-columns: 1fr; gap: 9px; } .rubros-guias li:nth-child(n+5) { display: none; }
+  .rubros-guias a { min-height: 84px; } .rubros-guias img { width: 84px; }
+}
+@media (prefers-reduced-motion: reduce) { .rubros img, .maq img { transition: none; } }

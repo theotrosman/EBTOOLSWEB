@@ -36,6 +36,7 @@ from datetime import date
 
 from ficha import ficha
 import usar
+import cuadritos
 import titulos
 from nombres import lindo, slug, tildes
 from textos_guias import GUIAS, RUBROS
@@ -1074,15 +1075,28 @@ def main():
     # ------------------------------------------------------------ rubros y guías en la home
     por_cat = [(c, xs) for c, xs in ((c, [x for x in con_pagina.values() if x["cat"] == c["key"]]) for c in cats) if xs]
     por_cat.sort(key=lambda y: -len(y[1]))
+    def cuadro(clave, x=None):
+        r = cuadritos.ruta(clave) or next((foto(p, 0, "c") for p in (x or {}).get("items", []) if p.get("img")), "")
+        return f'<img src="{e(r)}" alt="" width="400" height="300" loading="lazy" decoding="async">' if r else ""
+
+    def nombre(x):
+        """El nombre entero, que es el que lee Google, con lo principal marcado: <b>Embutidoras</b> de chorizos, salchichas y morcillas."""
+        t = x["txt"].get("h1") or x["nombre"]
+        corte = len(x["nombre"]) if t.startswith(x["nombre"]) else next((t.index(c) for c in (":", " para ", " y ") if c in t), len(t))
+        # "Pistolas" solo no dice nada si al lado hay otras pistolas: ahí va entero
+        if t[:corte] == "Herramientas" or any(o is not x and (o["txt"].get("h1") or o["nombre"]).startswith(t[:corte] + " ") for o in con_pagina.values() if o["cat"] == x["cat"]):
+            corte = len(t)
+        return f"<span><b>{e(t[:corte])}</b>{e(t[corte:])}</span>"
+
     rub = ("<!-- RUBROS:START (generado por scripts/prerender.py) -->\n"
-           '  <ul class="rubros">\n' + "".join(f'    <li><a href="/equipamiento/{r["slug"]}">{e(r["label"])}</a></li>\n' for r in RUBROS) + "  </ul>\n"
-           '  <h3 class="rubros-sub">Por máquina o herramienta</h3>\n'
+           '  <ul class="rubros">\n' + "".join(f'    <li><a href="/equipamiento/{r["slug"]}"><b>{e(r["label"])}</b>{cuadro(r["slug"])}</a></li>\n' for r in RUBROS) + "  </ul>\n"
+           '  <h3 class="rubros-sub">Por máquina o herramienta</h3>\n  <div class="maquinas" id="maquinas">\n'
            # sin estos enlaces, la página más fuerte del sitio no llevaba a ninguna de las páginas por tipo y Google las dejaba para después
-           + "".join(f'  <details class="maquinas"{" open" if n == 0 else ""}><summary>{e(c["label"])}</summary><ul class="rubros-guias">'
-                     + "".join(f'<li><a href="{x["url"]}">{e(x["txt"].get("h1") or x["nombre"])}</a></li>' for x in xs) + "</ul></details>\n"
-                     for n, (c, xs) in enumerate(por_cat))
-           + '  <h3 class="rubros-sub">Guías para elegir</h3>\n  <ul class="rubros-guias">\n'
-           + "".join(f'    <li><a href="/guias/{g["slug"]}">{e(g["h1"])}</a></li>\n' for g in GUIAS[:3] + GUIAS[5:6] + GUIAS[8:10])
+           + "".join(f'  <div class="maq"><h4>{e(c["label"])}</h4><ul>'
+                     + "".join(f'<li><a href="{x["url"]}">{cuadro(x["url"].split("/")[-1], x)}{nombre(x)}</a></li>' for x in xs) + "</ul></div>\n"
+                     for c, xs in por_cat)
+           + '  </div>\n  <h3 class="rubros-sub">Guías para elegir</h3>\n  <ul class="rubros-guias">\n'
+           + "".join(f'    <li><a href="/guias/{g["slug"]}">{cuadro(g["slug"])}<span>{e(g["h1"])}</span></a></li>\n' for g in GUIAS[:3] + GUIAS[5:6] + GUIAS[8:10])
            + '  </ul>\n  <a class="btn-outline" href="/guias">Ver todas las guías</a>\n  <!-- RUBROS:END -->')
     new_idx = re.sub(r"<!-- RUBROS:START.*?<!-- RUBROS:END -->", lambda m: rub, new_idx, flags=re.S)
 
