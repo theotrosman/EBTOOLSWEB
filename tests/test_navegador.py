@@ -1536,6 +1536,20 @@ class Navegador(unittest.TestCase):
         expect(flota).to_be_visible()
         self.sin_fallas()
 
+    def test_pedir_insumos_de_cada_maquina(self):
+        """Cada máquina ofrece lo que lleva. Si no está confirmado cuál es, lo nombra y pregunta: nunca un clip parecido."""
+        base = {**BUENO, "products": [producto(i, name=n) for i, n in (
+            (54, "Clipeadora Doble Manual"), (57, "Clips C506 para Clipeadora de Embutidos x 4400 u"), (58, "Clips C508 para Clipeadora de Embutidos x 4000 u"), (140, "Abrochadora Neumática para Jaulas y Colchones"),
+            (159, "Clips para Abrochadoras Neumáticas"), (139, "Abrochadora Neumática para Armado de Gaviones"), (15, "Tijera de Poda Bypass"), (145, "Pasta Cicatrizante Mastique para Injertos"), (43, "Válvula Antirretorno de Bronce"), (12, "Cortadora de Fiambre Eléctrica 300 mm"))]}
+        for i, ofrece, pregunta in ((54, [57], "Necesito insumos o repuestos."), (140, [], "Necesito clips."), (139, [], "Necesito clips para gaviones."), (15, [145], "Necesito hoja o resorte de repuesto."), (43, [43], "Necesito insumos o repuestos."), (12, [], "Necesito insumos o repuestos.")):
+            with self.subTest(i):
+                p = self.abrir(f"/q/{i}/insumos", base=base, ancho=360)
+                expect(p.locator("#q-pedir")).to_be_visible()
+                self.assertEqual(p.eval_on_selector_all("#q-pedir input[data-n]", "l => l.map(x => +x.dataset.n)"), ofrece)
+                self.assertIn(pregunta, unquote(p.locator("#q-pedir > a.q-wa").get_attribute("href")))
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_tutorial_por_pasos(self):
         """Si los pasos animados no llegan, queda la guía de siempre."""
         p = self.abrir("/q/picadoras", base=self.CLIPS, ancho=390)

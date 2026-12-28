@@ -144,9 +144,14 @@
     const solapas = (l, cual) => `<div class="q-modos" role="group" aria-label="Qué querés hacer">${l.map(([k, t]) => `<button type="button" data-ver="${k}" aria-pressed="${k === cual}">${t}</button>`).join('')}</div>`;
     if (propio) return mostrar(`${clip ? volver('No es este, ver todos los clips', '/q/clips') : ''}${clip && c.sigla ? `<h1>Clips ${esc(c.sigla)}</h1><p class="q-sub">${esc(c.para)}</p>` : cabeza}${solapas([['pedir', 'Pedir más'], ['guia', 'Cómo se usa']], 'pedir')}
       <div id="q-pedir">${pedir([p])}</div><div id="q-guia" hidden>${guia(p)}</div>`, p.name);
-    const sinDato = `<p class="q-sub" style="margin:18px 0 0">Decinos qué te falta y te respondemos con lo que lleva tu máquina.</p><a class="q-wa" href="${esc(wa(`¡Hola, EBTOOLS! Tengo esta máquina: ${p.name}. Necesito pedir insumos o repuestos.`))}">${dibujo('wa')}Preguntar por WhatsApp</a>`;
-    mostrar(`${cabeza}${solapas([['guia', 'Cómo se usa'], ['pedir', 'Pedir insumos']], aPedir ? 'pedir' : 'guia')}
-      <div id="q-guia"${aPedir ? ' hidden' : ''}>${guia(p)}</div><div id="q-pedir"${aPedir ? '' : ' hidden'}>${ins.length ? pedir(ins) : sinDato}</div>`, p.name);
+    // lo que lleva y no tiene ficha se nombra, para que el mensaje ya salga con lo que necesita
+    const falta = Usos.pide(p), otro = ins[0] === p, que = falta ? falta[0] : 'insumos o repuestos';
+    const preguntar = (texto, claro) => `<a class="q-wa${claro ? ' claro' : ''}" href="${esc(wa(`¡Hola, EBTOOLS! Tengo ${otro ? 'esto' : 'esta máquina'}: ${p.name}. Necesito ${que}.`))}">${dibujo('wa')}${esc(texto)}</a>`;
+    const sinDato = falta ? `<h2>${esc(que[0].toUpperCase() + que.slice(1))}</h2><p class="q-sub">${esc(falta[1] || 'Decinos cuántos necesitás y te pasamos precio.')}</p>${preguntar('Pedir por WhatsApp')}`
+      : `<p class="q-sub" style="margin:18px 0 0">Decinos qué te falta y te respondemos con lo que lleva tu máquina.</p>${preguntar('Preguntar por WhatsApp')}`;
+    const conDato = () => pedir(ins) + preguntar(falta ? `También necesito ${que}` : 'Necesito otra cosa', true);
+    mostrar(`${cabeza}${solapas([['guia', 'Cómo se usa'], ['pedir', otro ? 'Pedir más' : 'Pedir insumos']], aPedir ? 'pedir' : 'guia')}
+      <div id="q-guia"${aPedir ? ' hidden' : ''}>${guia(p)}</div><div id="q-pedir"${aPedir ? '' : ' hidden'}>${ins.length ? conDato() : sinDato}</div>`, p.name);
   }
 
   // ---------- pedir ----------

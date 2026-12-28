@@ -72,3 +72,4 @@ h2{margin:30px 0 14px;font-size:1.3rem;font-weight:800;letter-spacing:-.02em}
   .q-prod+.q-modos{margin:10px 0}.q-modos button{min-height:44px}
 }
 @media(max-width:359px){.q-prod h1{font-size:1rem}.q-prod+.q-modos{margin:8px 0}}
+.q-sub+.q-wa{margin-top:18px}

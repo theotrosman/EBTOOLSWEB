@@ -77,6 +77,14 @@ class Paginas(unittest.TestCase):
     MISMA = [{1, 154}, {3, 134, 135, 136}, {4, 159}, {5, 57, 58}, {6, 61}, {9, 71}, {12, 87, 172}, {14, 161}, {16, 143, 158}, {17, 142}, {10, 60, 63, 64, 65, 68, 70, 73, 76, 80, 89, 94}, {77, 100, 101},
              {13, 84, 164, 165}, {78, 85, 86}, {82, 83}, {166, 167}, {88, 91, 92, 96}, {137, 160}, {146, 163}]
 
+    def test_insumos_que_existen(self):
+        """Cada insumo que se sugiere en la guía del QR tiene que seguir en el catálogo."""
+        t = (RAIZ / "js/usos.js").read_text(encoding="utf-8")
+        lleva = re.search(r"const LLEVA = \{(.*?)\};", t, re.S)[1]
+        ids = {int(n) for n in re.findall(r"\b(\d+): \[", lleva)} | {int(n) for l in re.findall(r"\[([\d, ]+)\]", lleva) for n in l.split(",")}
+        self.assertGreater(len(ids), 60)
+        self.assertEqual([i for i in sorted(ids) if not (RAIZ / f"producto/{i}.html").exists()], [])
+
     def test_ningun_video_de_otra_maquina(self):
         """Los videos y las fotos reales de los pasos son de ese producto o de uno igual."""
         for f in sorted((RAIZ / "producto").glob("*.html")):

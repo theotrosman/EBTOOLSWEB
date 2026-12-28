@@ -92,9 +92,20 @@ const Usos = (() => {
     return { 141: [3, 'rollos'], 158: [20, 'rollos y sus clips'], 76: [4, 'boquillas'] }[p.id] || null;
   }
 
-  // ---------- qué insumo lleva cada uno: solo lo que dice la web. Lo que falta, el cliente lo pregunta por WhatsApp ----------
-  const LLEVA = { 1: [154], 4: [159], 5: [57], 6: [61], 14: [161], 56: [161], 137: [160], 16: [143, 158], 9: [98], 71: [98], 24: [117], 122: [117], 17: [141, 145], 142: [141, 145], 3: [51], 134: [51], 135: [51], 136: [51],
-    10: [76, 97], 60: [76, 97], 63: [76, 97], 64: [76, 97], 70: [76], 8: [76], 77: [76], 100: [76], 101: [76] };
+  // ---------- qué insumo lleva cada uno: solo lo confirmado por la ficha, la foto o la caja. Un clip parecido entra y se traba: ante la duda, va en PIDE ----------
+  const LLEVA = { 1: [154], 4: [159], 5: [57], 54: [57], 6: [61], 14: [161], 56: [161], 137: [160], 16: [143, 158], 9: [98], 71: [98], 24: [117, 38], 122: [117, 38], 17: [141, 145], 142: [141, 145], 3: [51], 134: [51], 135: [51], 136: [51],
+    10: [76, 97], 60: [76, 97], 63: [76, 97], 64: [76, 97], 70: [76], 8: [76], 77: [76], 100: [76], 101: [76],
+    65: [76, 97], 68: [76, 97], 73: [76, 97], 80: [76, 97], 89: [76, 97], 94: [76, 97],  // las churreras son la misma máquina: misma manija y mismas boquillas
+    146: [141, 145], 151: [141, 145], 162: [141, 145], 163: [141, 145], 15: [145], 18: [145], 20: [145], 144: [145], 148: [145], 149: [145], 150: [145], 105: [47],
+    21: [38], 25: [38], 26: [38], 28: [38], 30: [38], 131: [38], 132: [38],  // entrada de aire de 1/4, como el lubricador
+    23: [37], 121: [37], 32: [37], 33: [37], 118: [37], 126: [37], 127: [37], 129: [37], 133: [37], 27: [37], 115: [37], 119: [37], 128: [37] };
+  /** Lo que lleva y no se puede pedir de un toque: no tiene ficha propia, o falta confirmar cuál es. [qué, aclaración] */
+  const CUAL = 'Hay varios parecidos: te confirmamos cuál es el de tu máquina.';
+  const PIDE = { 2: ['clips para gaviones', 'Vienen en tiras de 50.'], 139: ['clips para gaviones', 'Vienen en cajas de 1.600.'], 15: ['hoja o resorte de repuesto', ''], 55: ['clips', CUAL], 179: ['clips', CUAL], 138: ['clips', CUAL], 140: ['clips', CUAL],
+    66: ['cuchilla y disco N° 12', ''], 164: ['cuchilla y disco N° 12', ''], 11: ['hilo para atar', ''], 103: ['hilo para atar', ''] };
+  const pide = p => PIDE[p.id] || null;
+  /** Lo que no es una máquina y se vuelve a comprar igual: se ofrece otro del mismo. */
+  const seRepone = p => ['acople', 'manguera', 'filtro', 'regulador', 'lubricador', 'presostato', 'valvula', 'delantal'].includes(tipo(p));
   const numero = p => (/N° (\d+)/.exec(p.name) || [])[1];
   // ---------- nombres cortos: en la caja dice C506, no el nombre entero ----------
   const SIGLA = /\b(C50\d|HR23|A-?\d{2}|tipo C)\b/i;
@@ -109,7 +120,8 @@ const Usos = (() => {
   function insumos(p, todos) {
     if (esInsumo(p)) return [p];
     if (/^picadora/i.test(p.name)) return todos.filter(x => tipo(x) === 'cuchilla-disco' && numero(x) === numero(p));
-    return (LLEVA[p.id] || []).map(i => todos.find(x => x.id === i)).filter(Boolean);
+    const l = (LLEVA[p.id] || []).map(i => todos.find(x => x.id === i)).filter(Boolean);
+    return l.length || !seRepone(p) ? l : [p];
   }
   /** La máquina que usa ese insumo, para elegir por la foto de la máquina. */
   const maquinasDe = (id, todos) => todos.filter(p => (LLEVA[p.id] || []).includes(id));
@@ -133,5 +145,5 @@ const Usos = (() => {
     return /^\d{1,9}$/.test(c) ? { id: MOVIDOS[c] || Number(c), insumos: pedir } : Object.hasOwn(FAMILIAS, c) ? { familia: c, insumos: pedir } : null;
   }
   const link = (codigo, pedir) => `https://www.ebtools.com.ar/q/${codigo}${pedir ? '/insumos' : ''}`;
-  return { tipo, corto, guia, cosas, trae, insumos, esInsumo, maquinasDe, numero, FAMILIAS, GUIAS, leer, link };
+  return { tipo, corto, guia, cosas, trae, insumos, pide, esInsumo, maquinasDe, numero, FAMILIAS, GUIAS, leer, link };
 })();
