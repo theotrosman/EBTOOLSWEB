@@ -398,7 +398,7 @@ window.GUIAS = (() => {
   ];
   const G = [
     [[334,335,0,1,2,3,4],["Clip C506","150 clips por carga","De 50 a 120 mm"],[5,6,7]],
-    [[8,9,10,11,12,13,14],["Pone 2 clips juntos","150 clips por carga","De 50 a 120 mm"],[5,6,7]],
+    [[8,9,10,11,12,13,14],["Clip C506","150 clips por carga","De 50 a 120 mm"],[5,6,7]],
     [[336,15,16,17,18,19],["Neumática","Se acciona con el pie","Con mesa inoxidable"],[5,20,21]],
     [[22,337,23,24,25,26],["Clip 711","7 × 11 mm","Sin electricidad"],[27,28,29]],
     [[30,31,32,33,34,35],["Clip 711","7 × 11 mm","Cuenta los cierres"],[27,36,37]],
