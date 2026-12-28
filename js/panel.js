@@ -1022,7 +1022,7 @@ function filtrarChks(inp) {
 function imageField(val) {
   return `<div class="field"><span>Foto</span>
     <div class="dropzone${val ? ' has-img' : ''}" id="img-drop" tabindex="0" role="button" aria-label="Subir imagen">
-      <img class="dz-thumb" alt="" ${val ? `src="${esc(val)}"` : 'style="display:none"'}>
+      <img class="dz-thumb" alt="" ${val ? `src="${esc(mini(val, 600))}"` : 'style="display:none"'}>
       <div class="dz-inner"><span class="dz-icon">&#8682;</span><span class="dz-text">Tocá para elegir una foto o arrastrala acá</span></div>
       <span class="dz-cambiar">Cambiar foto</span>
     </div>
@@ -1086,7 +1086,7 @@ function refreshThumb() {
   const img = (formVal('img') || '').trim();
   const thumb = dz.querySelector('.dz-thumb');
   if (img) {
-    thumb.src = img;
+    thumb.src = mini(img, 600);
     thumb.style.display = '';
     dz.classList.add('has-img');
   } else {
@@ -1289,7 +1289,7 @@ function catForm(c, isNew) {
             const checked = pcats(p).includes(c.key);
             return `<label class="cat-prod-item${checked ? ' on' : ''}">
               <input type="checkbox" name="cat_products" value="${p.id}" ${checked ? 'checked' : ''}>
-              <img src="${esc(p.img || '')}" alt="" onerror="this.style.visibility='hidden'">
+              <img src="${esc(mini(p.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
               <span class="cat-prod-name">${esc(p.name)}</span>
               <span class="cat-prod-meta">${pcats(p).map(k => esc(catLabel(k))).join(', ') || '—'}</span>
             </label>`;
@@ -1471,7 +1471,7 @@ function subcatForm(s, isNew) {
             const parentMatch = pcats(p).includes(s.cat);
             return `<label class="cat-prod-item${checked ? ' on' : ''}${parentMatch ? '' : ' dim'}">
               <input type="checkbox" name="cat_products" value="${p.id}" ${checked ? 'checked' : ''}>
-              <img src="${esc(p.img || '')}" alt="" onerror="this.style.visibility='hidden'">
+              <img src="${esc(mini(p.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
               <span class="cat-prod-name">${esc(p.name)}</span>
               <span class="cat-prod-meta">${pcats(p).map(k => esc(catLabel(k))).join(', ') || '—'}</span>
             </label>`;
@@ -1905,7 +1905,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
   const never = state.products.filter(p => !viewedSet.has(Number(p.id)));
   $('stats-never').innerHTML = never.length
     ? `<div class="never-count">${never.length} de ${state.products.length} productos</div>` +
-      never.slice(0, 40).map(p => `<div class="mini-row"><img src="${esc(p.img)}" onerror="this.style.visibility='hidden'"><span>${esc(p.name)}</span></div>`).join('') +
+      never.slice(0, 40).map(p => `<div class="mini-row"><img src="${esc(mini(p.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(p.name)}</span></div>`).join('') +
       (never.length > 40 ? `<div class="stats-more">+${never.length - 40} más</div>` : '')
     : `<div class="empty">Todos los productos se abrieron al menos una vez.</div>`;
 
@@ -1919,7 +1919,7 @@ function computeAndRender(cur, prev, hasPrev, ctx) {
     ? ctrRows.map(r => {
         const w = Math.max(r.ctr * 100, 1);
         return `<div class="rank-row">
-          <img src="${esc(prodImg(r.id))}" onerror="this.style.visibility='hidden'">
+          <img src="${esc(mini(prodImg(r.id), 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
           <div class="rank-main">
             <div class="rank-label">${esc(prodName(r.id))}</div>
             <div class="rank-track"><div class="rank-fill" style="width:0;background:#2E86DE" data-w="${w}"></div></div>
@@ -2066,7 +2066,7 @@ function renderRank(id, items, color, emptyMsg) {
   el.innerHTML = items.map(it => {
     const w = Math.max((it.value / max) * 100, 2);
     return `<div class="rank-row">
-      ${it.img != null ? `<img src="${esc(it.img)}" onerror="this.style.visibility='hidden'">` : ''}
+      ${it.img != null ? `<img src="${esc(mini(it.img, 120))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ''}
       <div class="rank-main">
         <div class="rank-label">${esc(it.label)}</div>
         <div class="rank-track"><div class="rank-fill" style="width:0;background:${color}" data-w="${w}"></div></div>
