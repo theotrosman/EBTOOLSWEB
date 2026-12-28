@@ -176,7 +176,7 @@ def write(rel, content):
 
 
 # ---------------------------------------------------------------- fotos
-FOTOS = {}  # (id, n, tamaño) -> /fotos/archivo.webp
+FOTOS = {}  # (id, n, tamaño) -> /fotos/archivo.webp (o .jpg, la de compartir)
 TAMANOS = {"g": (900, ""), "c": (400, "-chica")}
 
 
@@ -184,6 +184,27 @@ def fuentes(p):
     """La foto principal y las demás, sin repetir. (Hay fotos cargadas entre los videos.)"""
     vistas = [p.get("img")] + list(p.get("images") or []) + [u for u in p.get("videos") or [] if re.search(r"\.(?:png|jpe?g|webp)(?:\?|$)", str(u), re.I)]
     return [u for u in dict.fromkeys(vistas) if u and render_img(u, 1) != u][:12]
+
+
+def para_compartir(carpeta, antes, indice):
+    """La foto que se ve al mandar el link de un producto. En JPG, que lo aceptan todos (de WebP, WhatsApp no dice nada), y hecha con
+    nuestra copia: antes era la original, y cada pasada del robot de Facebook bajaba 72 MB de Supabase."""
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None  # sin Pillow quedan las que ya estaban; las nuevas salen en WebP hasta la corrida de cada día
+    for clave, g in [(k, d) for k, d in indice.items() if k.endswith(":0:g")]:
+        nueva, dato = clave[:-1] + "j", {"origen": g["origen"], "archivo": g["archivo"][:-5] + ".jpg"}
+        destino = os.path.join(carpeta, dato["archivo"])
+        if antes.get(nueva) != dato or not os.path.exists(destino):
+            if not Image:
+                continue
+            with Image.open(os.path.join(carpeta, g["archivo"])) as im:
+                im = im.convert("RGBA")
+                fondo = Image.new("RGB", im.size, "white")
+                fondo.paste(im, mask=im.getchannel("A"))
+                fondo.save(destino, "JPEG", quality=80, optimize=True, progressive=True)
+        indice[nueva] = dato
 
 
 def bajar_fotos(prods):
@@ -222,12 +243,13 @@ def bajar_fotos(prods):
         for clave, dato in ex.map(bajar, pedidos):
             if dato:
                 indice[clave] = dato
+    para_compartir(carpeta, antes, indice)
     for clave, d in indice.items():
         i, n, t = clave.split(":")
         FOTOS[(int(i), int(n), t)] = "/fotos/" + d["archivo"]
     usados = {d["archivo"] for d in indice.values()} | {"indice.json"}
     for fn in os.listdir(carpeta):
-        if fn not in usados and fn.endswith(".webp"):
+        if fn not in usados and fn.endswith((".webp", ".jpg")):
             os.remove(os.path.join(carpeta, fn))
     write("fotos/indice.json", json.dumps(dict(sorted(indice.items())), ensure_ascii=False, indent=0) + "\n")
     print(f"Fotos: {len(indice)} propias, {len(pedidos)} bajadas ahora.")
@@ -623,7 +645,7 @@ def main():
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, img, "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
+        page = head(title, meta, url, absoluta(FOTOS.get((p["id"], 0, "j")) or fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
     <div class="fotos">
       <div class="marco">
         <ul class="tira" id="tira" tabindex="0" aria-label="Fotos y videos">{tira}</ul>
