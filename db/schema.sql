@@ -229,8 +229,8 @@ create table if not exists panel_intentos (
 create index if not exists panel_intentos_usuario on panel_intentos (usuario, id);
 create index if not exists panel_intentos_ip on panel_intentos (ip, id);
 
--- Quién hizo qué. No se cambia ni se borra, tampoco quien administra. Está pensado para encontrar faltantes:
---   · el número lo pone la base, de a uno y sin saltos: si falta uno, alguien lo sacó
+-- Quién hizo qué. No se cambia. Solo quien administra puede sacar renglones, con `limpiar` (más abajo). Está pensado para encontrar faltantes:
+--   · el número lo pone la base, de a uno
 --   · la fecha y la hora son las del servidor, no las del celular
 --   · cada renglón lleva una huella hecha con sus datos y la huella del anterior: si se toca uno por afuera, deja de coincidir
 create table if not exists panel_historial (
@@ -270,6 +270,7 @@ create trigger trg_historial_numerar before insert on panel_historial for each r
 create or replace function historial_fijo()
 returns trigger language plpgsql set search_path = '' as $$
 begin
+  if current_setting('panel.limpiar', true) = 'si' then return null; end if;  -- lo prende `limpiar`, y solo mientras borra
   raise exception 'El historial no se cambia ni se borra';
 end $$;
 drop trigger if exists trg_historial_fijo on panel_historial;
@@ -348,23 +349,25 @@ begin
       || case when u.es_admin and exists (select 1 from pausa where solo) then '{"solo": true}'::jsonb else '{}'::jsonb end;
 end $$;
 
--- Recorre todo el historial y avisa el primer número que falta o que fue tocado. `visto`: el último número de la revisión anterior,
+-- Recorre todo el historial y avisa el primer número que falta o que fue tocado. Lo que se sacó con `limpiar` deja el hueco, pero la cadena sigue. `visto`: el último número de la revisión anterior,
 -- para que el panel compare su huella con la que tenía guardada; así también se nota si sacaron los del final o si rehicieron todo.
 create or replace function historial_revisar(visto bigint default 0)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
   h panel_historial;
   antes text := '';
+  ultimo bigint := 0;
   n bigint := 0;
   huella_vista text;
 begin
   if not is_admin() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
   for h in select * from panel_historial order by id loop
     n := n + 1;
-    if h.id <> n then return jsonb_build_object('ok', false, 'numero', n, 'que', 'falta'); end if;
-    if h.huella <> historial_huella(h, antes) then return jsonb_build_object('ok', false, 'numero', n, 'que', 'tocado'); end if;
+    if h.huella <> historial_huella(h, antes) then
+      return case when h.id > ultimo + 1 then jsonb_build_object('ok', false, 'numero', ultimo + 1, 'que', 'falta') else jsonb_build_object('ok', false, 'numero', h.id, 'que', 'tocado') end;
+    end if;
     if n = visto then huella_vista := h.huella; end if;
-    antes := h.huella;
+    antes := h.huella; ultimo := h.id;
   end loop;
   return jsonb_build_object('ok', true, 'total', n, 'huella', antes, 'huella_vista', huella_vista);
 end $$;
@@ -626,6 +629,7 @@ end $$;
 --   · Cada uno guarda cuánto había antes y cuánto quedó: tiene que coincidir con el anterior de ese producto
 --   · Un error se corrige con otro movimiento. Quien administra puede borrar uno y restablecerlo, y eso también es un movimiento más
 --     (tipos borro y repuso): el borrado sale de la cuenta y de la lista, pero queda guardado, con quién lo borró y cuándo
+--   · Para sacar uno del todo, como las pruebas, está `limpiar`
 create table if not exists stock (
   product_id bigint primary key references products(id) on delete restrict,
   cantidad   int check (cantidad >= 0),        -- null = todavía no se contó
@@ -1049,16 +1053,20 @@ declare
   huella_ant text := '';
   huella_vista text;
   n bigint := 0;
+  ultimo bigint := 0;
+  hueco bigint := 0;  -- el primero después del último hueco: su cuenta no tiene con qué compararse
   mal text;
 begin
-  for r in select x as fila, lag(x.despues) over (partition by x.product_id order by x.id) as previo from stock_movimientos x order by x.id loop
+  for r in select x as fila, lag(x.despues) over w as previo, coalesce(lag(x.id) over w, 0) as previo_id from stock_movimientos x window w as (partition by x.product_id order by x.id) order by x.id loop
     m := r.fila;
     n := n + 1;
-    if m.id <> n then return jsonb_build_object('ok', false, 'numero', n, 'que', 'falta'); end if;
-    if m.huella <> stock_huella(m, huella_ant) then return jsonb_build_object('ok', false, 'numero', n, 'que', 'tocado'); end if;
-    if m.antes is not null and (m.antes is distinct from r.previo or m.antes + m.cantidad <> m.despues) then return jsonb_build_object('ok', false, 'numero', n, 'que', 'cuenta'); end if;
+    if m.id > ultimo + 1 then hueco := m.id; end if;
+    if m.huella <> stock_huella(m, huella_ant) then
+      return case when hueco = m.id then jsonb_build_object('ok', false, 'numero', ultimo + 1, 'que', 'falta') else jsonb_build_object('ok', false, 'numero', m.id, 'que', 'tocado') end;
+    end if;
+    if m.antes is not null and (m.antes + m.cantidad <> m.despues or (m.antes is distinct from r.previo and r.previo_id >= hueco)) then return jsonb_build_object('ok', false, 'numero', m.id, 'que', 'cuenta'); end if;
     if n = visto then huella_vista := m.huella; end if;
-    huella_ant := m.huella;
+    huella_ant := m.huella; ultimo := m.id;
   end loop;
   select p.name into mal from stock s join products p on p.id = s.product_id
    where s.cantidad is not null and s.cantidad is distinct from (select x.despues from stock_movimientos x where x.product_id = s.product_id order by x.id desc limit 1) limit 1;
@@ -1505,6 +1513,179 @@ revoke all on function resumenes_ver(int), resumenes_vistos(), control_guardar(t
 grant execute on function resumenes_al_dia() to service_role;
 grant execute on function resumenes_ver(int), resumenes_vistos(), control_guardar(time, time, boolean, int), sorpresa_proponer(int), sorpresa_mandar(bigint[], uuid), sorpresa_cancelar(), sorpresa_ver(), sorpresa_vista(), sorpresa_mia(), control_avisos() to authenticated;
 
+-- ---------- BORRAR DEL TODO ----------
+-- Quien administra puede sacar para siempre pruebas y registros: movimientos, ventas, pedidos e historial. No queda copia ni anotación, solo el
+-- hueco en la numeración. El resto se vuelve a calcular y a encadenar: así la revisión sigue encontrando lo que alguien toque por afuera.
+
+-- Cuánto quedaba de un producto después de un movimiento, con lo que valía en ese momento. Es stock_da mirando solo hasta ahí.
+create or replace function stock_quedaba(producto_ bigint, unidad_ text, desde_ bigint, hasta_ bigint)
+returns int language sql stable security definer set search_path = public as $$
+  with v as (
+    select x.id, x.tipo, x.cantidad, x.despues from stock_movimientos x
+     where x.product_id = producto_ and x.unidad = unidad_ and x.id > desde_ and x.id <= hasta_ and x.tipo in ('entro', 'salio', 'conteo')
+       and coalesce((select y.tipo from stock_movimientos y where y.corrige = x.id and y.id <= hasta_ order by y.id desc limit 1), 'repuso') = 'repuso'
+  ), c as (select v.id, v.despues from v where v.tipo = 'conteo' order by v.id desc limit 1)
+  select (c.despues + coalesce((select sum(v.cantidad) from v where v.id > c.id), 0))::int from c
+$$;
+
+create or replace function limpiar_historial(ids bigint[])
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  h panel_historial;
+  uno bigint;
+  antes text;
+begin
+  perform pg_advisory_xact_lock(hashtext('panel_historial'));
+  select min(x.id) into uno from panel_historial x where x.id = any (ids);
+  if uno is null then return; end if;
+  delete from panel_historial x where x.id = any (ids);
+  select x.huella into antes from panel_historial x where x.id < uno order by x.id desc limit 1;
+  antes := coalesce(antes, '');
+  for h in select * from panel_historial x where x.id > uno order by x.id loop
+    antes := historial_huella(h, antes);
+    update panel_historial x set huella = antes where x.id = h.id;
+  end loop;
+end $$;
+
+-- Un movimiento se va con lo que lo corrigió, y una corrección con lo que corregía.
+create or replace function limpiar_movimientos(ids bigint[])
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  bases bigint[];
+  todos bigint[];
+  prods bigint[];
+  vtas bigint[];
+  s stock;
+  m stock_movimientos;
+  v bigint;
+  uno bigint;
+  previo int;
+  queda int;
+  ultimo bigint;
+  antes text;
+begin
+  select array_agg(distinct coalesce(x.corrige, x.id)), array_agg(distinct x.product_id), array_agg(distinct x.venta_id) filter (where x.venta_id is not null)
+    into bases, prods, vtas from stock_movimientos x where x.id = any (ids);
+  if bases is null then return; end if;
+  -- en el mismo orden que stock_mover, para no trabarse con alguien que esté escaneando
+  perform 1 from ventas x where x.id = any (vtas) order by x.id for update;
+  perform 1 from stock x where x.product_id = any (prods) order by x.product_id for update;
+  perform pg_advisory_xact_lock(hashtext('stock_movimientos'));
+  select array_agg(x.id) into todos from stock_movimientos x where x.id = any (bases) or x.corrige = any (bases);
+
+  -- lo que se había contado en un conteo sorpresa: si sigue abierto, le vuelve a tocar; si ya terminó, sale de la lista
+  update conteo_items i set movimiento = null where i.movimiento = any (todos) and exists (select 1 from conteos_sorpresa c where c.id = i.conteo_id and c.cerrado_at is null);
+  delete from conteo_items i where i.movimiento = any (todos);
+  delete from conteos_sorpresa c where c.cerrado_at is not null and not exists (select 1 from conteo_items i where i.conteo_id = c.id);
+
+  delete from stock_movimientos x where x.id = any (todos);
+  select coalesce(max(x.id), 0) into ultimo from stock_movimientos x;
+  update stock x set desde = ultimo where x.desde > ultimo;  -- los números del final se vuelven a usar
+
+  -- la cuenta de cada producto, de nuevo, sin lo que se sacó
+  for s in select * from stock x where x.product_id = any (prods) order by x.product_id loop
+    select min(x) into uno from unnest(todos) x;
+    previo := (select x.despues from stock_movimientos x where x.product_id = s.product_id and x.id > s.desde and x.id < uno order by x.id desc limit 1);
+    for m in select * from stock_movimientos x where x.product_id = s.product_id and x.id > s.desde and x.id > uno order by x.id loop
+      queda := stock_quedaba(s.product_id, s.unidad, s.desde, m.id);
+      update stock_movimientos x set antes = previo, despues = queda,
+             cantidad = case when m.tipo in ('entro', 'salio') then m.cantidad else coalesce(queda - previo, 0) end,
+             motivo = case when m.tipo <> 'conteo' then m.motivo when previo is null then 'primero' when queda = previo then 'coincide' when queda < previo then 'falta' else 'sobra' end
+       where x.id = m.id;
+      previo := queda;
+    end loop;
+    queda := stock_da(s.product_id, s.unidad, s.desde, null, null);
+    if queda < 0 then raise exception 'No se puede: de % quedarían %. Primero contalo', (select p.name from products p where p.id = s.product_id), queda; end if;
+    update stock x set cantidad = queda, contado_at = (select y.created_at from stock_movimientos y where y.product_id = s.product_id and y.tipo = 'conteo' and y.id > s.desde and situacion(y) = 'activo' order by y.id desc limit 1)
+     where x.product_id = s.product_id;
+  end loop;
+
+  -- lo que decía cada venta que había salido
+  foreach v in array coalesce(vtas, '{}') loop
+    begin
+      update venta_items i set despachado = q.salio, devuelto = q.volvio
+        from (select x.id, coalesce((select -sum(y.cantidad) from stock_movimientos y where y.venta_id = v and y.product_id = x.product_id and y.tipo = 'salio' and situacion(y) = 'activo'), 0) as salio,
+                     coalesce((select sum(y.cantidad) from stock_movimientos y where y.venta_id = v and y.product_id = x.product_id and y.tipo = 'entro' and situacion(y) = 'activo'), 0) as volvio
+                from venta_items x where x.venta_id = v) q
+       where i.id = q.id and (i.despachado <> q.salio or i.devuelto <> q.volvio);
+    exception when check_violation then
+      raise exception 'De la venta N.º % ya volvieron productos: borrá también esa devolución', v;
+    end;
+    if found then
+      update ventas x set estado = 'pendiente', despachada_at = null where x.id = v and x.estado = 'despachada' and exists (select 1 from venta_items i where i.venta_id = v and i.despachado < i.cantidad);
+    end if;
+  end loop;
+
+  -- la cadena, desde el primero que se sacó
+  select min(x) into uno from unnest(todos) x;
+  select x.huella into antes from stock_movimientos x where x.id < uno order by x.id desc limit 1;
+  antes := coalesce(antes, '');
+  for m in select * from stock_movimientos x where x.id > uno order by x.id loop
+    antes := stock_huella(m, antes);
+    update stock_movimientos x set huella = antes where x.id = m.id;
+  end loop;
+end $$;
+
+-- La única entrada: qué borrar (movimientos, ventas, pedidos o historial) y cuáles. Una venta se va con sus movimientos, y el stock queda como si no hubiera
+-- salido. Devuelve las fotos de roturas que quedaron sin movimiento, para que el panel las borre.
+create or replace function limpiar(que text, ids bigint[])
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  movs bigint[];
+  vtas bigint[];
+  dias date[];
+  fotos text[];
+  n int;
+  d date;
+  x jsonb;
+begin
+  perform solo_admin();
+  if coalesce(cardinality(ids), 0) = 0 then raise exception 'Elegí qué borrar'; end if;
+  if que not in ('movimientos', 'ventas', 'pedidos', 'historial') then raise exception 'Eso no se puede borrar'; end if;
+  perform set_config('panel.limpiar', 'si', true);
+  if que = 'historial' then
+    select count(*) into n from panel_historial h where h.id = any (ids);
+    perform limpiar_historial(ids);
+  elsif que = 'pedidos' then
+    update ventas v set pedido_id = null where v.pedido_id = any (ids);
+    delete from pedidos p where p.id = any (ids);
+    get diagnostics n = row_count;
+    perform limpiar_historial(array(select h.id from panel_historial h where h.cosa = 'pedidos' and h.cosa_id = any (ids::text[])));
+  else
+    if que = 'ventas' then
+      vtas := ids;
+      if exists (select 1 from ventas v where v.id = any (vtas) and v.ml_id is not null) then raise exception 'Las de Mercado Libre entran solas: si la borrás, vuelve a aparecer. Cancelala'; end if;
+      movs := array(select m.id from stock_movimientos m where m.venta_id = any (vtas));
+    else
+      movs := ids;
+      -- la venta que se anotó al escanear no existe sin su movimiento
+      vtas := array(select v.id from ventas v where v.confirmacion is not null and exists (select 1 from stock_movimientos m where m.venta_id = v.id)
+                       and not exists (select 1 from stock_movimientos m where m.venta_id = v.id and not coalesce(m.corrige, m.id) = any (array(select coalesce(y.corrige, y.id) from stock_movimientos y where y.id = any (movs)))));
+    end if;
+    dias := array(select distinct dia_ar(m.created_at) from stock_movimientos m where m.id = any (movs) or m.venta_id = any (vtas)
+                  union select unnest(array[dia_ar(v.created_at), dia_ar(v.confirmada_at)]) from ventas v where v.id = any (vtas));
+    fotos := array(select m.foto from stock_movimientos m where m.foto is not null and (m.id = any (movs) or m.id in (select y.corrige from stock_movimientos y where y.id = any (movs))));
+    perform limpiar_movimientos(movs);
+    delete from venta_items i where i.venta_id = any (vtas);
+    delete from ventas v where v.id = any (vtas);
+    perform limpiar_historial(array(select h.id from panel_historial h where h.cosa = 'ventas' and h.cosa_id = any (vtas::text[])));
+    n := cardinality(ids);
+    -- los resúmenes de esos días, de nuevo; los de antes del primer movimiento que queda, afuera
+    foreach d in array dias loop
+      if exists (select 1 from resumenes r where r.dia = d) then
+        x := resumen_armar(d);
+        update resumenes r set datos = x -> 'datos', raro = x -> 'raro' where r.dia = d;
+      end if;
+    end loop;
+    delete from resumenes r where r.dia < coalesce((select dia_ar(min(m.created_at)) from stock_movimientos m), dia_ar(now()));
+  end if;
+  perform set_config('panel.limpiar', '', true);
+  return jsonb_build_object('borrados', n, 'fotos', to_jsonb(coalesce(fotos, '{}')));
+end $$;
+revoke all on function stock_quedaba(bigint, text, bigint, bigint), limpiar_historial(bigint[]), limpiar_movimientos(bigint[]) from public, anon, authenticated;
+revoke all on function limpiar(text, bigint[]) from public, anon;
+grant execute on function limpiar(text, bigint[]) to authenticated;
+
 -- ---------- BUSCAR MOVIMIENTOS ----------
 -- Sin tildes ni mayúsculas, para comparar.
 create or replace function plano(t text)
@@ -1780,10 +1961,12 @@ create policy "product images auth update" on storage.objects for update to auth
 drop policy if exists "product images auth delete" on storage.objects;
 create policy "product images auth delete" on storage.objects for delete to authenticated using (bucket_id = 'product-images' and (select puede('catalogo')));
 
--- Las fotos de las roturas son prueba: las sube quien mueve stock, las ve quien administra, y nadie las cambia ni las borra desde el panel.
+-- Las fotos de las roturas son prueba: las sube quien mueve stock y las ve quien administra. Solo se puede borrar la de un movimiento que ya no está.
 insert into storage.buckets (id, name, public) values ('roturas', 'roturas', false) on conflict (id) do nothing;
 update storage.buckets set public = false, file_size_limit = 3145728, allowed_mime_types = array['image/jpeg'] where id = 'roturas';
 drop policy if exists "roturas insert" on storage.objects;
 create policy "roturas insert" on storage.objects for insert to authenticated with check (bucket_id = 'roturas' and (select puede('escaneo')));
 drop policy if exists "roturas read" on storage.objects;
 create policy "roturas read" on storage.objects for select to authenticated using (bucket_id = 'roturas' and (select is_admin()));
+drop policy if exists "roturas delete" on storage.objects;
+create policy "roturas delete" on storage.objects for delete to authenticated using (bucket_id = 'roturas' and (select is_admin()) and not exists (select 1 from public.stock_movimientos m where m.foto = objects.name));
