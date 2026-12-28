@@ -427,7 +427,7 @@ class Stock(unittest.TestCase):
         for _ in range(2):
             self.confirmar(n, mas=", 'Luis Pérez', '11 5555', '0012'")
         self.assertEqual((self.confirmacion(n), self.venta(n)), ("confirmada|Vende Pérez|Luis Pérez|11 5555", "despachada|5|5|0"))
-        self.assertEqual(psql("select detalle from panel_historial where cosa = 'ventas' and cosa_id = %s and detalle like 'estado:conf%%'" % n), "estado:confirmada,cliente")
+        self.assertEqual(psql("select detalle from panel_historial where cosa = 'ventas' and cosa_id = '%s' and detalle like 'estado:conf%%'" % n), "estado:confirmada,cliente")
         with self.assertRaisesRegex(Error, "no hace falta"):
             self.confirmar(self.vender(1))
         m = self.al_escanear(2)["venta"]
