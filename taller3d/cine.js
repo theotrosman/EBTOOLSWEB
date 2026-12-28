@@ -66,7 +66,7 @@ esc('picar-elec', 'amarillo', [44, 17, 372, 0, 56, -36], 4, picando({ elec: true
 esc('picar-32', 'amarillo', [44, 17, 372, 0, 56, -36], 4, picando({ elec: true, grande: true }), { velo: .05, tapa: .72 });
 esc('empujar', 'naranja', [38, 26, 300, 0, 66, -22], 3.2, picando({ empuja: true }), { velo: .05, tapa: .5 });
 const sinfin = () => { const o = [poner(cil(6, 6, 34, M.fundido), 0, 0, -20, PI / 2), tubo(rep(121, i => { const a = i / 120 * PI * 6; return V(Math.cos(a) * 13, Math.sin(a) * 13, -36 + i / 120 * 32); }), 2.6, M.fundido, 240), bloque(-2.6, -2.6, 12, 5.2, 5.2, 16, .6, M.acero)]; return G(o); };
-esc('armar-cuchilla', 'naranja', [60, 14, 262, 0, 42, 20], 4, () => {
+esc('armar-cuchilla', 'naranja', [60, 14, 318, 0, 44, 8], 4, () => {
   const p = picadora({ disco: false, tuerca: false }), s = sinfin(), c = cuchilla(1), d = disco(), a = picadora().anillo, g = G(p.g, s, c, d, a); g.position.y = 40; p.tolva.visible = true;
   return { o: G(g), cada(t) { const f = iv(t, .06, .5, .82, .98), k = (x, y) => 1 - tr(t, x, y) + tr(t, .84, 1); s.position.z = 0; c.position.z = -3 + 26 * k(.06, .26); c.rotation.z = k(.06, .26) * 1.2; d.position.z = -.4 + 50 * k(.24, .46); d.rotation.z = k(.24, .46); a.position.z = 74 * k(.44, .7); a.rotation.z = -3.4 * k(.44, .7); } };
 }, { tapa: .13 });

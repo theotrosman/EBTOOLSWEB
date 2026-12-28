@@ -88,7 +88,7 @@
   var hoja = esc.dataset.giro, giro = null, boton = null, COL = 5, FIL = 4, cuadro = 10;
   function pintar() { giro.style.backgroundPosition = (cuadro % COL) / (COL - 1) * 100 + '% ' + Math.floor(cuadro / COL) / (FIL - 1) * 100 + '%'; giro.setAttribute('aria-valuenow', cuadro); }
   function girar(si) {
-    if (!boton) return;
+    if (!boton || (si && i)) return;
     esc.classList.toggle('girando', !!si); boton.setAttribute('aria-pressed', si ? 'true' : 'false');
     boton.lastChild.textContent = si ? 'Listo' : 'Girar';
     if (si) {
