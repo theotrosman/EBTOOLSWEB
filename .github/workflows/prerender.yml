@@ -20,7 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Regenerar
-        run: python3 scripts/prerender.py
+        run: |
+          pip install -q pillow==11.3.0   # las fotos para compartir, en JPG
+          python3 scripts/prerender.py
       - name: Publicar si algo cambió
         run: |
           git add -A producto categoria equipamiento guias fotos equipamiento.html guias.html sitemap.xml llms.txt index.html

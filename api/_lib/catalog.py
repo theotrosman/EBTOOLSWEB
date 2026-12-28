@@ -18,7 +18,7 @@ def _clean(text, n=220):
 def _get(path):
     key = SUPABASE_SERVICE_KEY or SUPABASE_PUBLIC_KEY
     h = {"apikey": key, "User-Agent": "ebtools-prospector-server/1.0"} if key.startswith("sb_") else {"apikey": key, "Authorization": "Bearer " + key, "User-Agent": "ebtools-prospector-server/1.0"}
-    r = http.get(SUPABASE_URL + "/rest/v1/" + path, headers=h)
+    r = http.get(SUPABASE_URL + "/rest/v1/" + path, headers=dict(h, **{"Accept-Encoding": "gzip"}))
     if r.status >= 300:
         raise RuntimeError("Catálogo: Supabase %s" % r.status)
     return r.json() or []

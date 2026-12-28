@@ -186,10 +186,43 @@ class Paginas(unittest.TestCase):
         for pag, t in {**PAGINAS, "js/producto.js": (RAIZ / "js/producto.js").read_text(encoding="utf-8")}.items():
             self.assertNotRegex(t, r"""["']@type["']: ?["']Product["']""", pag)
 
+    def test_como_se_ve_en_google(self):
+        """Título y texto enteros, sin repetir entre páginas, y con un motivo para entrar que después esté en la página."""
+        titulos, textos = {}, {}
+        for pag, t in PUBLICAS.items():
+            if 'content="noindex' in t:
+                continue
+            with self.subTest(pag):
+                titulo = html.unescape(re.search(r"<title[^>]*>([^<]+)", t)[1])
+                texto = html.unescape(re.search(r'<meta name="description"[^>]* content="([^"]*)"', t)[1])
+                self.assertLessEqual(len(titulo), 68, titulo)
+                self.assertLessEqual(len(texto), 160, texto)
+                self.assertNotIn(titulo, titulos, titulos.get(titulo))
+                self.assertNotIn(texto, textos, textos.get(texto))
+                titulos[titulo] = textos[texto] = pag
+                if pag.startswith("producto/"):
+                    self.assertRegex(texto, r"24 a 72 h", texto)
+                    self.assertIn("llega en 24 a 72 h", t)
+                    if "garantía" in texto:
+                        self.assertIn("Con garantía", t)
+        self.assertRegex(PAGINAS["index.html"], r"24 a 72 horas")  # si cambia lo que se promete, cambia en scripts/titulos.py
+        self.assertRegex(PAGINAS["index.html"], r"factura A y B")
+
     def test_videos_sin_direccion_a_la_vista(self):
         """Si la dirección está escrita en la página, los bots bajan los videos enteros y Supabase corta el servicio por exceso de descarga."""
         for pag, t in PAGINAS.items():
             self.assertNotRegex(t, r"supabase\.co[^\"'\s]*\.(?:mp4|webm|mov)", pag)
+
+    def test_la_foto_para_compartir_es_liviana(self):
+        """Con la foto original, cada pasada del robot de Facebook bajaba 72 MB de Supabase. Va la copia propia, y en JPG: es lo que WhatsApp muestra seguro."""
+        for pag, t in PAGINAS.items():
+            for u in re.findall(r"""<meta (?:property="og|name="twitter):image" content="([^"]+)""", t):
+                self.assertNotIn("supabase.co", u, pag)
+                if pag.startswith("producto/"):
+                    self.assertRegex(u, rf"^{SITIO}/fotos/[\w-]+\.jpg$", pag)
+                    f = RAIZ / u[len(SITIO) + 1:]
+                    self.assertTrue(f.exists(), u)
+                    self.assertLess(f.stat().st_size, 300_000, u)
 
     def test_el_panel_muestra_miniaturas(self):
         """Las fotos originales pesan hasta 1,8 MB: abrir Estadísticas bajaba 33 MB y se comía la cuota de Supabase. En el panel van con mini()."""

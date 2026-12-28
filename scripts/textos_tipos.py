@@ -19,7 +19,7 @@ TIPOS = {
     "embutidos": {
         "slug": "embutidoras",
         "h1": "Embutidoras de chorizos, salchichas y morcillas",
-        "title": "Embutidoras manuales y eléctricas de 3 a 25 litros | EBTOOLS",
+        "title": "Embutidoras de chorizo manuales y eléctricas, 3 a 25 litros",
         "meta": "Embutidoras de acero inoxidable para chorizos, salchichas y morcillas: manuales de 3 a 15 litros y eléctricas de hasta 25. Envíos a todo el país.",
         "intro": [
             "Embutidoras de acero inoxidable para carnicerías, fábricas de chacinados y producción casera. Hay manuales de 3 a 15 litros, para trabajar por tandas, y eléctricas de 10, 15 y 25 litros con pedal, para producir todos los días con las dos manos libres.",
@@ -50,7 +50,7 @@ TIPOS = {
     "picadoras-de-carne-manuales-y-electricas": {
         "slug": "picadoras-de-carne",
         "h1": "Picadoras de carne eléctricas y manuales",
-        "title": "Picadoras de carne N° 12, 22 y 32, eléctricas y manuales | EBTOOLS",
+        "title": "Picadoras de carne eléctricas y manuales N° 12, 22 y 32",
         "meta": "Picadoras de carne N° 12, 22 y 32 para carnicerías y gastronomía, eléctricas y manuales, con discos y cuchillas de repuesto. Envíos a todo el país.",
         "intro": [
             "Picadoras de carne para carnicerías, hamburgueserías, fábricas de chacinados y casas. Las eléctricas N° 12, 22 y 32 vienen con discos de 6 y 8 mm y cuchilla de acero inoxidable. Las manuales se fijan a la mesa y no necesitan electricidad.",
@@ -82,7 +82,7 @@ TIPOS = {
     "cortadoras-de-fiambre": {
         "slug": "cortadoras-de-fiambre",
         "h1": "Cortadoras de fiambre eléctricas",
-        "title": "Cortadoras de fiambre de 220, 250 y 300 mm | EBTOOLS",
+        "title": "Cortadoras de fiambre (feteadoras) de 220, 250 y 300 mm",
         "meta": "Cortadoras de fiambre eléctricas con disco de 220, 250 y 300 mm, de acero inoxidable, para fiambrerías, almacenes y restaurantes. Envíos a todo el país.",
         "intro": [
             "Cortadoras de fiambre eléctricas para fiambrerías, almacenes, supermercados, rotiserías y restaurantes. Tienen cuerpo de acero inoxidable, patas y manijas de aluminio, y el plato, el empujador y el portafiambre se desmontan para limpiar.",
@@ -98,7 +98,7 @@ TIPOS = {
     "clipeadoras": {
         "slug": "clipeadoras",
         "h1": "Clipeadoras para embutidos, bolsas y redes",
-        "title": "Clipeadoras manuales, neumáticas y eléctricas | EBTOOLS",
+        "title": "Clipeadoras para embutidos, bolsas y redes",
         "meta": "Clipeadoras para cerrar embutidos, bolsas y redes: manuales, dobles, neumáticas con mesa y eléctricas. También clips C506 y C508. Envíos a todo el país.",
         "intro": [
             "Clipeadoras para cerrar embutidos, bolsas de hielo, bolsas de alimentos y redes con clips de aluminio. Las manuales no necesitan energía, las neumáticas trabajan con compresor y pedal, y las eléctricas se enchufan a 220 V.",
@@ -151,7 +151,7 @@ TIPOS = {
     "mezcladoras-de-carne": {
         "slug": "mezcladoras-de-carne",
         "h1": "Mezcladoras de carne",
-        "title": "Mezcladoras de carne de 20 a 60 litros | EBTOOLS",
+        "title": "Mezcladoras de carne manuales y eléctricas, 20 a 60 litros",
         "meta": "Mezcladoras de carne de acero inoxidable de 20 a 60 litros, manuales y eléctricas, para chacinados y hamburguesas. Envíos a todo el país.",
         "intro": [
             "Mezcladoras de acero inoxidable con paletas internas, para unir carne, grasa y condimentos de manera pareja. Se usan en carnicerías, fábricas de chacinados y hamburgueserías.",
@@ -165,7 +165,7 @@ TIPOS = {
     "peladoras-y-cortadoras-de-papas": {
         "slug": "peladoras-y-cortadoras-de-papas",
         "h1": "Peladoras de papas industriales y cortadoras de bastón",
-        "title": "Peladoras de papas industriales de 5 a 20 kg | EBTOOLS",
+        "title": "Peladoras de papas industriales de 5 a 20 kg y cortadoras",
         "meta": "Peladoras de papas industriales de 5, 10, 15 y 20 kg por ciclo y cortadoras de papas bastón con cuchillas de 8, 10 y 14 mm. Envíos a todo el país.",
         "intro": [
             "Peladoras de papas para restaurantes, rotiserías, comedores, hoteles y casas de comida. Pelan de 5 a 20 kg por ciclo, y cada ciclo lleva entre 2 y 4 minutos contando la carga y la descarga.",
@@ -219,7 +219,7 @@ TIPOS = {
     "delantales": {
         "slug": "delantales-de-carnicero",
         "h1": "Delantales impermeables para carnicería",
-        "title": "Delantales de TPU impermeables para carnicero | EBTOOLS",
+        "title": "Delantales impermeables para carnicero y lavadero, en TPU",
         "meta": "Delantales impermeables de TPU para carnicería, frigorífico, lavadero y lubricentro, con y sin mangas, en talles de hombre y mujer. Envíos a todo el país.",
         "intro": [
             "Delantales de TPU de 0,3 mm, impermeables y resistentes a grasas y aceites. Son livianos, se limpian con agua y no se endurecen con el frío ni con el uso.",
@@ -234,7 +234,7 @@ TIPOS = {
     "revoque": {
         "slug": "revocadoras-neumaticas",
         "h1": "Revocadoras neumáticas",
-        "title": "Revocadoras neumáticas para pared y techo | EBTOOLS",
+        "title": "Revocadoras neumáticas para revoque fino y grueso",
         "meta": "Revocadoras neumáticas de acero inoxidable para pared y techo, con 4 salidas de 18 mm. Funcionan con compresor de 200 litros. Envíos a todo el país.",
         "intro": [
             "Revocadoras neumáticas para proyectar revoque fino, grueso y mortero en paredes, medianeras y cielorrasos. Se cargan directo del balde y no necesitan mezclas especiales.",
@@ -340,7 +340,7 @@ TIPOS = {
     "llaves-pistola-de-impacto": {
         "slug": "llaves-de-impacto-neumaticas",
         "h1": "Llaves de impacto neumáticas",
-        "title": "Llaves de impacto neumáticas para gomería y camiones | EBTOOLS",
+        "title": "Llaves y pistolas de impacto para gomería y camión",
         "meta": "Llaves de impacto neumáticas de 1/2 para industria y gomería, y para camiones con 2.200 Nm. Con tubos y estuche según el modelo. Envíos a todo el país.",
         "intro": [
             "Llaves de impacto neumáticas para talleres, gomerías, industrias y transporte. Hay una de bajo torque para trabajos livianos, una de 1/2 pulgada y 680 Nm para gomería, y una para camiones de 2.200 Nm con tubos de 30 y 32 mm.",
@@ -370,7 +370,7 @@ TIPOS = {
     "pistolas-arenadoras": {
         "slug": "pistolas-arenadoras",
         "h1": "Pistolas arenadoras",
-        "title": "Pistolas arenadoras neumáticas | EBTOOLS",
+        "title": "Pistolas arenadoras neumáticas para compresor",
         "meta": "Pistolas arenadoras neumáticas con manguera o con depósito, para sacar óxido y pintura vieja y grabar vidrio. Envíos a todo el país.",
         "intro": [
             "Pistolas arenadoras para sacar óxido, pintura vieja y carbón, y para grabar vidrio. Hay modelos con manguera, que aspiran el abrasivo de un recipiente, y uno con depósito, más cómodo para piezas chicas.",
@@ -430,7 +430,7 @@ TIPOS = {
     "presostatos": {
         "slug": "presostatos-para-compresor",
         "h1": "Presostatos para compresor",
-        "title": "Presostatos para compresor 220 V y 380 V | EBTOOLS",
+        "title": "Presostatos para compresor 220 V y 380 V, 1 y 4 vías",
         "meta": "Presostatos automáticos para compresor de aire: 220 V de 1 y 4 vías y 380 V trifásico. Hasta 175 PSI. Envíos a todo el país.",
         "intro": [
             "Presostatos automáticos para compresores de aire. El presostato arranca el motor cuando baja la presión del tanque y lo corta cuando llega al máximo. Hay de 220 V, de 1 y de 4 vías, y uno trifásico de 380 V.",
@@ -467,7 +467,7 @@ TIPOS = {
     "filtros": {
         "slug": "filtros-para-compresor",
         "h1": "Filtros de aire para compresor",
-        "title": "Filtros y trampas de agua para compresor | EBTOOLS",
+        "title": "Filtros de humedad y trampas de agua para compresor",
         "meta": "Filtros y trampas de agua para compresor, de 1/4 y 1/2, con regulador y manómetro. Protegen pistolas y herramientas. Envíos a todo el país.",
         "intro": [
             "Filtros que separan el agua y las partículas del aire comprimido antes de que lleguen a la pistola o a la herramienta. Hay una trampa de agua de 1/4 con purga y unidades de 1/4 y 1/2 que suman regulador y manómetro.",
@@ -491,7 +491,7 @@ TIPOS = {
     "mangueras": {
         "slug": "mangueras-para-compresor",
         "h1": "Mangueras espiraladas para compresor",
-        "title": "Mangueras espiraladas para compresor de 5 a 15 m | EBTOOLS",
+        "title": "Mangueras para compresor espiraladas de 5 a 15 m",
         "meta": "Mangueras espiraladas para compresor de 5, 7,5 y 15 metros, con acople rápido o rosca de 1/4. Envíos a todo el país.",
         "intro": [
             "Mangueras espiraladas para compresor de 5, 7,5 y 15 metros, de 5 mm interior y 8 mm exterior. Vuelven solas a su lugar y no quedan tiradas en el piso del taller.",
