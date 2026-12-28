@@ -14,6 +14,48 @@ EXTRA = [
     {"key": "cuchillas-y-discos", "cat": "gastronomia", "label": "Cuchillas y discos para picadora", "nombre": r"^cuchilla y disco"},
 ]
 
+# Las otras palabras con que se busca cada cosa. Van en la página, a la vista: "También se busca como feteadora o cortafiambre."
+OTROS_NOMBRES = {
+    "embutidos": "máquina para embutidos, máquina para hacer chorizos o salchichera",
+    "churreras": "máquina de hacer churros",
+    "picadoras-de-carne-manuales-y-electricas": "máquina de picar carne o moledora",
+    "cuchillas-y-discos": "repuestos de picadora o juego de corte",
+    "cortadoras-de-fiambre": "feteadora, cortafiambre o máquina de cortar fiambre",
+    "clipeadoras": "clipadora, engrampadora de embutidos o cerradora de bolsas",
+    "pinzas-manuales": "engrampadora o grapadora de embutidos",
+    "atadoras-de-embutidos": "atadora de chorizos o máquina de atar embutidos",
+    "formador-de-hamburguesas": "máquina para hacer hamburguesas, hamburguesera o prensa de hamburguesas",
+    "mezcladoras-de-carne": "amasadora de carne o mezcladora para chacinados",
+    "peladoras-y-cortadoras-de-papas": "pelapapas industrial, cortapapas o corta papas bastón",
+    "multiprocesadoras": "procesadora de verduras o cortadora de vegetales",
+    "exprimidores-manuales": "exprimidor de naranjas o exprimidor manual",
+    "tiernizadores": "ablandadora de carne o máquina para tiernizar milanesas",
+    "delantales": "delantal de frigorífico o delantal impermeable",
+    "revoque": "máquina de revocar, proyectora de revoque o tolva para revocar",
+    "contencion": "engrampadora de gaviones",
+    "abrochadoras": "engrampadora de alambre, grapadora o pinza para alambrar",
+    "abrochadoras-neumaticas": "engrampadora o grapadora neumática de anillos",
+    "poda": "podadora de mano o tijerón",
+    "atado-injerto": "máquina para atar plantas o atadora de viñas",
+    "serruchos-y-pertigas": "sierra de poda o serrucho para altura",
+    "tijeras-de-poda-en-altura": "tijera telescópica o podadora de altura",
+    "injertadora": "injertadora o navaja de injertar",
+    "llaves-pistola-de-impacto": "pistola de impacto o llave neumática",
+    "pistolas-para-pintar": "soplete para pintar, soplete HVLP o pistola de pintura",
+    "pistolas-arenadoras": "soplete arenador o arenadora portátil",
+    "martillos-demoledores": "martillo cincelador o martillo demoledor",
+    "graseras-manuales-y-neumaticas": "grasera o bomba de engrase",
+    "sopletes": "pistola de aire, sopladora o soplete para limpiar",
+    "amoladoras": "turbineta neumática o mini amoladora",
+    "kit-aire-comprimido": "juego de accesorios para compresor",
+    "presostatos": "automático para compresor o llave de presión",
+    "valvulas": "válvula check, válvula de retención o válvula de alivio",
+    "reguladores-de-presion": "manorreductor, reductor de presión o reloj para compresor",
+    "filtros": "separador de agua o filtro de humedad",
+    "acoples": "enchufe rápido o conector de aire",
+    "mangueras": "manguera de aire o manguera en espiral",
+}
+
 TIPOS = {
     # ------------------------------------------------------------ gastronomía
     "embutidos": {
@@ -65,7 +107,7 @@ TIPOS = {
     },
     "cuchillas-y-discos": {
         "slug": "cuchillas-y-discos-para-picadora",
-        "h1": "Cuchillas y discos para picadora de carne",
+        "h1": "Repuestos para picadora de carne: discos y cuchillas",
         "title": "Discos y cuchillas para picadora de carne N° 22, 32 y 42 | EBTOOLS",
         "meta": "Juegos de disco y cuchilla autoafilables para picadora de carne N° 22, 32 y 42, de 4,5 a 12 mm, en acero inoxidable. Envíos a todo el país.",
         "intro": [
@@ -73,6 +115,8 @@ TIPOS = {
             "Para pedir el correcto hacen falta dos datos: el número de la picadora, que suele estar grabado en la boca, y el tamaño del agujero. En la guía [[g:que-disco-de-picadora-usar|qué disco de picadora usar]] está para qué sirve cada medida.",
         ],
         "faq": [
+            ("¿Tienen repuestos para una picadora N° 32?", "Sí: juegos de disco y cuchilla autoafilables, de acero inoxidable, de 6, 8, 10 y 12 mm. También hay para N° 22 y N° 42."),
+            ("¿Sirven para mi marca de picadora?", "Lo que manda es el número de la picadora. Fijate también el agujero del centro del disco, porque puede cambiar entre marcas. Si dudás, mandanos una foto por WhatsApp y te decimos."),
             ("¿Qué disco uso para carne de mostrador?", "El de 6 mm es el habitual para picada de mostrador."),
             ("¿Y para chorizo o hamburguesa?", "El de 8 mm. Para chorizo con grano grueso y para grasa, 10 o 12 mm."),
             ("¿Cómo sé qué número es mi picadora?", "Suele estar grabado en el cuerpo o en la boca. Si no se lee, medí el diámetro del disco: cerca de 82 mm es N° 22, cerca de 100 mm es N° 32 y cerca de 130 mm es N° 42."),

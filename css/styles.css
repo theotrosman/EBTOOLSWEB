@@ -1353,6 +1353,13 @@ footer { background: #16181c; }
 .rubros a { display: flex; align-items: center; min-height: 60px; padding: 0 18px; border-radius: 14px; background: #f6f6f6; color: var(--black); font-weight: 700; line-height: 1.3; text-decoration: none; transition: background .15s; }
 .rubros a:hover { background: #ffeedd; }
 .rubros-sub { margin: 36px 0 12px; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; }
+.maquinas { border-top: 1px solid #ececec; } .maquinas:last-of-type { border-bottom: 1px solid #ececec; }
+.maquinas summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; font-weight: 700; cursor: pointer; list-style: none; }
+.maquinas summary::-webkit-details-marker { display: none; }
+.maquinas summary::after { content: "+"; color: #b4510a; font-size: 1.4rem; line-height: 1; }
+.maquinas[open] summary::after { content: "–"; }
+.maquinas .rubros-guias { margin-bottom: 14px; }
+.maquinas .rubros-guias li:nth-child(n) { display: block; }
 .rubros-guias { list-style: none; margin: 0 0 24px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 28px; }
 .rubros-guias a { display: block; padding: 9px 0; color: #b4510a; font-weight: 600; text-underline-offset: 3px; }
 @media (max-width: 640px) { .rubros-section { padding: 48px 5%; } .rubros { grid-template-columns: 1fr 1fr; gap: 8px; } .rubros a { padding: 10px 14px; font-size: .92rem; } .rubros-guias { grid-template-columns: 1fr; } .rubros-guias li:nth-child(n+4) { display: none; } }

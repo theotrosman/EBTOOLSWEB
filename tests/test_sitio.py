@@ -221,6 +221,12 @@ class Paginas(unittest.TestCase):
                 self.assertTrue((RAIZ / foto[len(SITIO) + 1:].split("?")[0]).exists(), foto)
                 self.assertIn("max-image-preview:large", t)
 
+    def test_la_portada_lleva_a_cada_tipo(self):
+        """Sin un enlace desde la portada, Google dejaba esas páginas "descubiertas, sin indexar"."""
+        for pag in PAGINAS:
+            if pag.startswith("categoria/"):
+                self.assertIn(f'href="/{pag[:-5]}"', PAGINAS["index.html"])
+
     def test_videos_sin_direccion_a_la_vista(self):
         """Si la dirección está escrita en la página, los bots bajan los videos enteros y Supabase corta el servicio por exceso de descarga."""
         for pag, t in PAGINAS.items():

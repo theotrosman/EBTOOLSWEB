@@ -1,0 +1,25 @@
+name: Web · avisar a los buscadores
+
+# Cuando se publica un cambio en las páginas, avisa a Bing (y de ahí ChatGPT, Copilot, DuckDuckGo y Yahoo) cuáles cambiaron.
+# La tarea diaria ya avisa lo suyo; esto es para los cambios que se suben a mano.
+on:
+  push:
+    branches: [master]
+    paths: [sitemap.xml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avisar
+  cancel-in-progress: true
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Avisar
+        run: TZ=America/Argentina/Buenos_Aires python3 scripts/avisar.py
