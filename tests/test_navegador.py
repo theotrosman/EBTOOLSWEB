@@ -632,6 +632,77 @@ class Navegador(unittest.TestCase):
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
+    def test_escanear_una_venta_que_no_esta(self):
+        """Quien no tiene Ventas la anota ahí mismo y la mercadería sale: queda sin confirmar."""
+        p = self.deposito(["escaneo"], self.HAY)
+        p.click(".st-item[data-p='7']")
+        p.click("#st-hoja [data-k='5']")
+        self.contesta["ventas_para"] = (200, [{"id": 31, "created_at": "2026-01-01T10:00:00Z", "canal": "directo", "cliente": "Carnicería López", "referencia": "", "falta": 5}])
+        self.contesta["stock_vender"] = (200, {"numero": 7, "hora": "2026-01-01T10:00:00Z", "cantidad": -5, "antes": 240, "despues": 235, "unidad": "caja", "venta": 32, "confirmar": True})
+        p.click("#st-dale")
+        p.click("[data-h=falta]")
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_have_text("Poné a quién se le vendió.")
+        p.fill("#st-cliente", " carniceria lopez")
+        p.keyboard.press("Enter")
+        expect(p.locator("#st-error")).to_contain_text("ya está en la lista, con la venta N.º 31")
+        p.click("[data-h=lista]")
+        p.click("[data-h=falta]")
+        self.assertEqual([n for n, _ in self.llamadas if n.startswith("stock_")], [], "todavía no salió nada")
+        p.fill("#st-cliente", MALO)
+        p.fill("#st-ref", " 0012 ")
+        self.cortes = 1
+        p.click("#st-dale")
+        expect(p.locator("#st-error")).to_contain_text("no se anota dos veces")
+        p.click("[data-h=lista]")
+        p.click("#st-dale")
+        expect(p.locator("#st-hoja-t")).to_have_text("Restaste 5 cajas")
+        expect(p.locator(".st-listo .st-aviso")).to_contain_text("Falta que la confirmen en Ventas")
+        a, b = [c for n, c in self.llamadas if n == "stock_vender"]
+        self.assertEqual((a, a["producto"], a["cantidad"], a["cliente"], a["referencia"]), (b, 7, 5, MALO, "0012"))
+        self.assertEqual([n for n, _ in self.llamadas if n == "stock_mover"], [])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_anotar_y_confirmar(self):
+        """Lo que anotaron al escanear se cuenta en el menú, y alguien de Ventas dice si existe."""
+        venta = lambda i, **k: {**self.VENTA, "id": i, "canal": "directo", "cliente": "Luis", "contacto": "", "referencia": "", "estado": "despachada", "confirmacion": "pendiente", "confirmo": "", "confirmada_at": None, "quien": "otra", **k}
+        base = {"ventas": [venta(33), venta(32, cliente=MALO), venta(34, quien=self.NICO["id"])]}
+        p = self.deposito(["ventas"], base=base, pestana="ventas")
+        cuantas = [2]
+        p.route(re.compile(r"/rest/v1/ventas[?]select=id&"), lambda r: r.fulfill(status=200, headers={**self.CORS, "access-control-expose-headers": "content-range", "content-range": "0-0/%d" % cuantas[0]}))
+        p.evaluate("Ventas.abrir()")
+        expect(p.locator(".admin-tabs [data-ventas]")).to_have_text("2")
+        expect(p.locator("#ve-estados .on")).to_have_text("Por confirmar (2)")
+        q = [q for t, q in self.pedidos if t == "ventas"][-1]
+        self.assertEqual((q["confirmacion"], q["estado"]), (["eq.pendiente"], ["neq.cancelada"]))
+        expect(p.locator(".ve-item .tag").first).to_have_text("Sin confirmar")
+        self.assertEqual(p.locator("[data-confirmar='34']").count(), 0, "la suya la confirma otra persona")
+        p.click("[data-confirmar='32']")
+        self.assertEqual(p.input_value("#ve-cliente"), MALO)
+        p.fill("#ve-cliente", "")
+        p.click("[data-h=confirmar]")
+        expect(p.locator("#ve-error")).to_have_text("Falta el nombre del cliente.")
+        p.fill("#ve-cliente", "Luis Pérez")
+        p.fill("#ve-contacto", "11 5555 0142")
+        self.cortes = 1
+        p.click("[data-h=confirmar]")
+        expect(p.locator("#ve-error")).to_contain_text("No hay internet")
+        cuantas[0] = 1
+        p.click("[data-h=confirmar]")
+        expect(p.locator("#toast")).to_have_text("Venta N.º 32 confirmada")
+        self.assertEqual(self.llamadas[-1], ("venta_confirmar", {"numero": 32, "bien": True, "cliente": "Luis Pérez", "contacto": "11 5555 0142", "referencia": ""}))
+        expect(p.locator(".admin-tabs [data-ventas]")).to_have_text("1")
+        cuantas[0] = 0
+        p.on("dialog", lambda d: d.accept())
+        p.click("[data-rechazar='33']")
+        expect(p.locator("#toast")).to_contain_text("en rojo en el resumen")
+        self.assertEqual(self.llamadas[-1], ("venta_confirmar", {"numero": 33, "bien": False}))
+        expect(p.locator(".admin-tabs [data-ventas]")).to_be_hidden()
+        expect(p.locator("#ve-estados .on")).to_have_text("Por despachar")
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
     def test_restar_una_de_mercado_libre(self):
         """Mientras la cuenta no está conectada, sale con el número de la etiqueta del envío."""
         p = self.deposito(["escaneo"], self.HAY)

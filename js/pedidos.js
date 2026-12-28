@@ -41,7 +41,7 @@ const Pedidos = (() => {
       else if (b?.dataset.a) atender(b);
     });
   });
-  /** Al entrar al panel: avisa cuántos nuevos hay y lo mira cada dos minutos mientras la pantalla está a la vista. */
-  function vigilar() { contar(); clearInterval(reloj); reloj = setInterval(() => { if (!document.hidden) contar(); }, 120000); }
+  /** Al entrar al panel: avisa cuántos nuevos hay y cuántas ventas falta confirmar, y lo mira cada dos minutos mientras la pantalla está a la vista. */
+  function vigilar() { const mirar = () => { contar(); Ventas.contar(); }; mirar(); clearInterval(reloj); reloj = setInterval(() => { if (!document.hidden) mirar(); }, 120000); }
   return { abrir, vigilar, tel };
 })();

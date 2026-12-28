@@ -132,6 +132,7 @@ const Stock = (() => {
       h.subida = true;
     }
     const { data, error } = await (h.modo === 'conteo' ? sb.rpc('stock_contar', { producto: h.p.id, contado: n, nota: '', pedido: h.pedido })
+      : h.falta ? sb.rpc('stock_vender', { producto: h.p.id, cantidad: n, ...h.falta, nota, pedido: h.pedido })
       : sb.rpc('stock_mover', { producto: h.p.id, cantidad: n, motivo: h.motivo, nota, pedido: h.pedido, ...(h.venta ? { venta: h.venta } : {}), ...(rota ? { foto: h.pedido + '.jpg' } : {}) }));
     if (h !== yaEra) return cargar();  // cerró la hoja mientras tanto
     $('st-hoja').classList.remove('esperando');
@@ -155,13 +156,31 @@ const Stock = (() => {
     if (h !== yaEra) return;
     b.disabled = false;
     if (error) { $('st-error').textContent = fallo(error); return; }
-    const u = fila(h.p.id).unidad, d = $('st-hoja'), sirve = v => v.falta >= n;
+    const u = fila(h.p.id).unidad, d = $('st-hoja'), sirve = v => v.falta >= n; h.abiertas = data.filter(sirve);
     d.className = 'st-hoja eligiendo ' + h.modo;
     d.innerHTML = `${cabeza()}<h3 class="st-pregunta">${vuelve ? '¿De qué venta vuelve?' : '¿De qué venta?'}</h3><p class="check-hint">${vuelve ? 'Vuelven' : 'Salen'} ${esc(cosas(n, u))}.</p>
       <div class="st-ventas">${data.sort((a, z) => sirve(z) - sirve(a)).map(v => `<button type="button" data-venta="${esc(v.id)}"${sirve(v) ? '' : ' disabled'}><span class="st-letra" aria-hidden="true">${esc(v.cliente.trim().charAt(0).toUpperCase())}</span><span><b>${esc(v.cliente)}</b><small>N.º ${esc(v.id)}${v.referencia ? ` · ${esc(v.referencia)}` : ''} · ${vuelve ? 'salieron' : 'faltan'} ${esc(cosas(v.falta, u))}</small></span>${Ventas.canal(v.canal)}</button>`).join('')
-        || `<p class="st-aviso">${vuelve ? 'No hay ninguna venta de este producto que haya salido.' : `No hay ninguna venta anotada con este producto.${puede('ventas') ? '' : ' Pedí que la anoten en Ventas y volvé a escanear.'}`}</p>`}</div>
+        || `<p class="st-aviso">${vuelve ? 'No hay ninguna venta de este producto que haya salido.' : 'No hay ninguna venta anotada con este producto.'}</p>`}</div>
       <p class="st-error" id="st-error" role="alert"></p>
-      ${vuelve ? '<button type="button" class="btn-ghost" data-venta="0">No sé de cuál es</button>' : puede('ventas') ? '<button type="button" class="btn-ghost" data-h="nueva">+ Anotar una venta nueva</button>' : ''}${vuelve ? '' : Ventas.conectado() ? '<button type="button" class="btn-ghost" data-h="buscar">Buscar ventas nuevas de Mercado Libre</button>' : '<button type="button" class="btn-ghost" data-h="esMl">Es de Mercado Libre</button>'}<button type="button" class="enlace" data-h="volver">Cambiar la cantidad</button><button type="button" id="st-dale" hidden></button>`;
+      ${vuelve ? '<button type="button" class="btn-ghost" data-venta="0">No sé de cuál es</button>' : puede('ventas') ? '<button type="button" class="btn-ghost" data-h="nueva">+ Anotar una venta nueva</button>' : '<button type="button" class="btn-ghost" data-h="falta">+ No está: anotarla</button>'}${vuelve ? '' : Ventas.conectado() ? '<button type="button" class="btn-ghost" data-h="buscar">Buscar ventas nuevas de Mercado Libre</button>' : '<button type="button" class="btn-ghost" data-h="esMl">Es de Mercado Libre</button>'}<button type="button" class="enlace" data-h="volver">Cambiar la cantidad</button><button type="button" id="st-dale" hidden></button>`;
+  }
+  /** No estaba en la lista y quien escanea no tiene Ventas: la anota igual y la mercadería sale. Queda sin confirmar hasta que la miran en Ventas. */
+  function pintarFalta() {
+    const n = cosas(Number(h.n), fila(h.p.id).unidad);
+    $('st-hoja').innerHTML = `${cabeza()}<h3 class="st-pregunta">¿A quién se le vendió?</h3><p class="check-hint">Salen ${esc(n)}. Queda marcada hasta que la confirmen en Ventas.</p>
+      <label class="field"><span>Cliente</span><input id="st-cliente" type="text" maxlength="80" autocomplete="off" placeholder="Nombre o empresa"></label>
+      <label class="field"><span>Número o referencia (si lo tenés)</span><input id="st-ref" type="text" maxlength="60" autocomplete="off"></label>
+      <p class="st-error" id="st-error" role="alert"></p><button type="button" class="st-dale" id="st-dale" data-h="dalFalta">Anotarla y restar ${esc(n)}</button><button type="button" class="enlace" data-h="lista">Volver a la lista</button>`;
+    $('st-cliente').focus();
+  }
+  function darFalta() {
+    if (!h.dudoso) {
+      const cliente = $('st-cliente').value.trim(), ya = h.abiertas.find(v => plano(v.cliente).trim() === plano(cliente));
+      if (cliente.length < 2) { $('st-error').textContent = 'Poné a quién se le vendió.'; $('st-cliente').focus(); return; }
+      if (ya && h.igual !== plano(cliente)) { h.igual = plano(cliente); $('st-error').textContent = `${ya.cliente} ya está en la lista, con la venta N.º ${ya.id}. Si es esa, volvé y elegila. Si es otra, tocá de nuevo.`; return; }
+      h.falta = { cliente, referencia: $('st-ref').value.trim() }; h.ml = ''; h.venta = null;
+    }
+    dale();
   }
   /** Mientras la cuenta no está conectada, sus ventas no están en la lista: sale con el número de la etiqueta del envío, para poder buscarla después. */
   function pintarMl() {
@@ -174,15 +193,15 @@ const Stock = (() => {
   function darMl() {
     if (!h.dudoso) h.ml = $('st-ml').value.trim();
     if (h.ml.length < 3) { $('st-error').textContent = 'Poné el número de venta o el nombre de quien compró.'; $('st-ml').focus(); return; }
-    h.venta = null; dale();
+    h.falta = null; h.venta = null; dale();
   }
-  function conVenta(id) { h.ml = ''; h.venta = id || null; $('st-hoja').querySelectorAll('[data-venta]').forEach(b => b.classList.toggle('si', b.dataset.venta === String(id))); dale(); }
+  function conVenta(id) { h.ml = ''; h.falta = null; h.venta = id || null; $('st-hoja').querySelectorAll('[data-venta]').forEach(b => b.classList.toggle('si', b.dataset.venta === String(id))); dale(); }
   function pintarListo() {
     const r = h.listo, conteo = h.modo === 'conteo', mal = conteo && !r.coincide;
     $('st-hoja').className = 'st-hoja listo' + (mal ? ' ojo' : '');
     const dif = r.cantidad, t = !conteo ? `${r.cantidad > 0 ? 'Sumaste' : 'Restaste'} ${cosas(Math.abs(r.cantidad), r.unidad)}` : mal ? 'No coincide con el sistema' : r.primero ? 'Primer conteo guardado' : 'Coincide justo';
     const s = !conteo ? `Quedan <b>${esc(cosas(r.despues, r.unidad))}</b>` : `Contaste <b>${esc(cosas(r.contado, r.unidad))}</b>${mal ? (dif === undefined ? '. Contá de nuevo para estar seguro.' : `: ${dif < 0 ? 'faltan' : 'sobran'} <b>${esc(cosas(Math.abs(dif), r.unidad))}</b>`) : ''}`;
-    $('st-hoja').innerHTML = `<div class="st-listo"><span class="st-tilde">${dibujo(mal ? 'correccion' : 'conteo')}</span><h3 id="st-hoja-t">${esc(t)}</h3><p>${esc(h.p.name)}</p><p>${s}</p><small>Movimiento N.º ${esc(r.numero)} · ${esc(cuando(r.hora))}</small></div>
+    $('st-hoja').innerHTML = `<div class="st-listo"><span class="st-tilde">${dibujo(mal ? 'correccion' : 'conteo')}</span><h3 id="st-hoja-t">${esc(t)}</h3><p>${esc(h.p.name)}</p><p>${s}</p>${r.confirmar ? `<p class="st-aviso">Quedó anotada la venta N.º ${esc(r.venta)}, de ${esc(h.falta.cliente)}. Falta que la confirmen en Ventas.</p>` : ''}<small>Movimiento N.º ${esc(r.numero)} · ${esc(cuando(r.hora))}</small></div>
       <p class="st-error" id="st-error" role="alert"></p>
       <button type="button" class="btn-primary" data-h="cerrar">Listo</button>
       ${conteo ? (mal ? '<button type="button" class="btn-ghost" data-h="otra">Contar de nuevo</button>' : '') : '<button type="button" class="btn-ghost" data-h="deshacer">Me equivoqué, deshacer</button>'}`;
@@ -235,7 +254,7 @@ const Stock = (() => {
 
   // ---------- movimientos ----------
   const CANAL = { mercadolibre: 'Mercado Libre', directo: 'Particular', qr: 'Pedido por QR' };
-  const ACCIONES = [['salio', 'Restó'], ['entro', 'Sumó'], ['conteo', 'Contó'], ['correccion', 'Deshizo']], REVISAR = [['sinventa', 'Salió sin venta'], ['nodio', 'Conteo que no dio'], ['hora', 'Fuera de hora'], ['foto', 'Con foto']];
+  const ACCIONES = [['salio', 'Restó'], ['entro', 'Sumó'], ['conteo', 'Contó'], ['correccion', 'Deshizo']], REVISAR = [['sinventa', 'Salió sin venta'], ['nodio', 'Conteo que no dio'], ['hora', 'Fuera de hora'], ['foto', 'Con foto'], ['confirmar', 'Venta sin confirmar']];
   const vacio = () => ({ texto: '', rango: '', desde: '', hasta: '', quienes: [], acciones: [], motivos: [], canales: [], solo: [], min: '', max: '', producto: null, venta: null, orden: '' });
   let F = vacio(), marca = [];
   const dia8 = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, haceDias = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
@@ -265,7 +284,7 @@ const Stock = (() => {
     const por = m.tipo === 'conteo' ? { primero: 'primer conteo', coincide: 'coincide justo', falta: `faltan ${cosas(-c, m.unidad)}`, sobra: `sobran ${cosas(c, m.unidad)}` }[motivo] : m.tipo === 'correccion' ? (m.situacion === 'viejo' ? 'después se restableció' : '') : NOMBRES[m.motivo] || m.motivo;
     const v = m.venta, quienFue = yo.admin && soloHora ? enlace('persona', m.quien, resaltar(m.quien_nombre)) : `<b>${resaltar(m.quien_nombre)}</b>`, prod = soloHora ? enlace('producto', m.product_id, resaltar(m.producto)) : `<b>${resaltar(m.producto)}</b>`;
     return `<li class="${clase}">${Usuarios.cara(m.quien, m.quien_nombre, `<i>${dibujo(m.tipo)}</i>`)}<p>${quienFue} <em>${que}</em> ${esc(cuanto)} de ${prod}
-      <small>${[por, nota].filter(Boolean).map(resaltar).join(' · ')}${por || nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small>${v ? `<span class="mo-venta">${enlace('venta', v.id, `Venta N.º ${esc(v.id)}`)} de <b>${resaltar(v.cliente)}</b><span class="ve-canal ${esc(v.canal)}">${esc(CANAL[v.canal] || v.canal)}</span></span>` : ''}${yo.admin && m.foto ? `<button type="button" class="enlace" data-foto="${esc(m.foto)}">Ver la foto</button>` : ''}</p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}" title="${esc(cuando(m.created_at))}">${esc(soloHora ? new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : cuando(m.created_at))}</time></div>${accion(m)}</li>`;
+      <small>${[por, nota].filter(Boolean).map(resaltar).join(' · ')}${por || nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small>${v ? `<span class="mo-venta">${enlace('venta', v.id, `Venta N.º ${esc(v.id)}`)} de <b>${resaltar(v.cliente)}</b><span class="ve-canal ${esc(v.canal)}">${esc(CANAL[v.canal] || v.canal)}</span>${v.confirmacion === 'pendiente' ? '<span class="tag warn">Sin confirmar</span>' : v.confirmacion === 'rechazada' ? '<span class="tag so-mal">No la reconocen</span>' : ''}</span>` : ''}${yo.admin && m.foto ? `<button type="button" class="enlace" data-foto="${esc(m.foto)}">Ver la foto</button>` : ''}</p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}" title="${esc(cuando(m.created_at))}">${esc(soloHora ? new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : cuando(m.created_at))}</time></div>${accion(m)}</li>`;
   };
   /** Quien administra puede borrar cualquiera, y volver a poner uno borrado o deshecho. */
   const accion = m => !yo.admin || !m.situacion || m.tipo === 'correccion' ? '' : m.situacion === 'activo' ? `<button type="button" class="icon-btn" data-borrar="${esc(m.id)}" aria-label="Borrar el movimiento N.º ${esc(m.id)}" title="Borrar">${dibujo('tacho')}</button>`
@@ -437,7 +456,7 @@ const Stock = (() => {
       if (e.target.id === 'st-n') { h.n = e.target.value.replace(/\D/g, '').slice(0, 6); tecla(''); }
       if (e.target.id === 'st-nota') { h.nota = e.target.value; $('st-error').textContent = ''; }
     });
-    d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && $('st-dale') && !$('st-dale').disabled) { e.preventDefault(); dale(); } });
+    d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && $('st-dale') && !$('st-dale').disabled) { e.preventDefault(); $('st-dale').click(); } });
     d.addEventListener('change', e => { if (e.target.id === 'st-foto' && e.target.files[0]) sacada(e.target.files[0]); });
     d.addEventListener('close', () => { if (d.open) return; if (h?.fotoUrl) URL.revokeObjectURL(h.fotoUrl); h = null; });  // si ya se abrió otra, esa no se toca
     d.addEventListener('click', e => {
@@ -450,7 +469,7 @@ const Stock = (() => {
       if (x.motivo) { if (h.dudoso) return; h.motivo = x.motivo; pintarHoja(); if (OBLIGA.includes(x.motivo)) $('st-nota').focus(); return; }
       if (x.unidad) { d.querySelectorAll('[data-unidad]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); $('st-cambia').hidden = x.unidad === fila(h.p.id).unidad || !fila(h.p.id).contado; return; }
       const id = h.p.id;
-      ({ cerrar: cerrarHoja, dale, camara: () => $('st-foto').click(), otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl,
+      ({ cerrar: cerrarHoja, dale, camara: () => $('st-foto').click(), otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; h.falta = null; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl, falta: () => { if (!h.dudoso) pintarFalta(); }, dalFalta: darFalta, lista: () => { if (h.dudoso) return; h.venta = undefined; h.falta = null; elegirVenta(); },
         buscar: async () => { const era = h; b.disabled = true; b.textContent = 'Buscando…'; await Ventas.traer(true); if (h === era) { h.venta = undefined; elegirVenta(); } },
         nueva: () => { const era = h; Ventas.anotar({ items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
         etiqueta: () => { cerrarHoja(); pestana('etiquetas').click(); Etiquetas.abrir(id); },

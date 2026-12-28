@@ -18,7 +18,7 @@ const Control = (() => {
   // ---------- resúmenes ----------
   const rojos = r => r.raro.filter(x => x.nivel === 'rojo'), nada = r => !r.datos.entro.length && !r.datos.salio.length && !r.datos.conteos.hechos && !r.raro.length;
   function razones(l, clase, titulo) {
-    return l.length ? `<div class="re-raro ${clase}"><h4>${clase === 'mal' ? dibujo('mal') : ''}${titulo}</h4><ul>${l.map(x => `<li><b>${esc(x.que)}</b><p>${esc(x.detalle)}</p></li>`).join('')}</ul></div>` : '';
+    return l.length ? `<div class="re-raro ${clase}"><h4>${clase === 'mal' ? dibujo('mal') : ''}${titulo}</h4><ul>${l.map(x => `<li><b>${esc(x.que)}</b><p>${esc(x.detalle)}</p>${x.tipo === 'confirmar' && puede('ventas') ? '<button type="button" class="enlace" data-ventas-ir>Verla en Ventas</button>' : ''}</li>`).join('')}</ul></div>` : '';
   }
   const renglones = l => `<ul class="re-lista">${l.map(x => `<li><strong>${esc(cosas(x.cantidad, x.unidad))}</strong><span>${esc(x.producto)}</span>${x.motivo ? `<em class="${esc(x.motivo)}">${esc(NOMBRE[x.motivo] || x.motivo)}</em>` : ''}</li>`).join('')}</ul>`;
   const suma = l => l.reduce((t, x) => t + x.cantidad, 0);
@@ -133,7 +133,7 @@ const Control = (() => {
   document.addEventListener('DOMContentLoaded', () => {
     $('franja').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; const f = $('franja'); if (b.dataset.f === 'tapar') tapado = f.dataset.que; else pestana(f.dataset.ir)?.click(); f.hidden = true; });
     $('re-filtro').addEventListener('click', e => { const b = e.target.closest('[data-solo]'); if (b && res) { solo = !!b.dataset.solo; pintarResumenes(); } });
-    $('re-lista').addEventListener('click', e => { const b = e.target.closest('[data-movs]'); if (b) { pestana('stock').click(); Stock.verDia(b.dataset.movs); } });
+    $('re-lista').addEventListener('click', e => { if (e.target.closest('[data-ventas-ir]')) return pestana('ventas')?.click(); const b = e.target.closest('[data-movs]'); if (b) { pestana('stock').click(); Stock.verDia(b.dataset.movs); } });
     $('re-mas').addEventListener('click', () => { cuantos += 30; abrirResumenes(); });
     $('re-horario').addEventListener('submit', e => { e.preventDefault(); guardarHorario(e.target); });
     $('so-cada').addEventListener('submit', e => { e.preventDefault(); guardarCada(e.target); });
