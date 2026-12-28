@@ -119,7 +119,7 @@ function pintarCasas(input, seVe = () => true) {
 }
 const soloNumeros = i => { const v = i.value.replace(/\D/g, '').slice(0, 6); if (i.value !== v) i.value = v; };
 let _verPin = false, _recien = -1, _tapar = 0;
-const entradaConPin = () => $('login-form').classList.contains('con-pin');
+const entradaConPin = () => !!$('login-form')?.classList.contains('con-pin');
 function pintarEntrada() {
   const pin = !esRepuesto($('login-user').value.trim()), i = $('login-pass');
   $('login-form').classList.toggle('con-pin', pin);
