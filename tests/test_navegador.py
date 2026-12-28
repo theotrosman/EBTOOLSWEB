@@ -922,11 +922,12 @@ class Navegador(unittest.TestCase):
         hoy = datetime.date.today()
         venta = {"id": 41, "cliente": "Carnicería Lópéz " + MALO, "canal": "directo", "referencia": ""}
         p = self.deposito("todo", self.HAY, ancho=1280)
-        self.movs["vivos"] = [self.mov(9, venta=venta, nota="=HYPERLINK(1)", created_at=hoy.isoformat() + "T15:00:00Z"), self.mov(8, "entro", motivo="compra", quien="00000000-0000-4000-8000-000000000002", quien_nombre="Lucas")]
+        self.movs["vivos"] = [self.mov(9, venta=venta, nota="Venta N.º 41 · %s · =HYPERLINK(1)" % venta["cliente"], created_at=hoy.isoformat() + "T15:00:00Z"), self.mov(8, "entro", motivo="compra", nota="=2+2", quien="00000000-0000-4000-8000-000000000002", quien_nombre="Lucas")]
         p.click("[data-v=movimientos]")
         expect(p.locator("#st-movs h4").first).to_have_text("Hoy")
         expect(p.locator("#mo-cuenta")).to_contain_text("2 movimientos")
         expect(p.locator(".mo-venta")).to_contain_text("Carnicería Lópéz")
+        expect(p.locator("#st-movs li small").first).to_have_text("venta · =HYPERLINK(1) · 100 → 95")  # el cliente no se repite
         ultimo = lambda: self.buscado[-1]["f"]
 
         def espera(cond):
@@ -977,7 +978,8 @@ class Navegador(unittest.TestCase):
         with open(d.value.path(), encoding="utf-8-sig") as f:
             filas = f.read().splitlines()
         self.assertEqual(len(filas), 3)
-        self.assertIn("'=HYPERLINK(1)", filas[1])
+        self.assertIn("=HYPERLINK(1)", filas[1])
+        self.assertIn(";'=2+2;", filas[2])
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
