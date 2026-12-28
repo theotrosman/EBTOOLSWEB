@@ -357,8 +357,6 @@ class Navegador(unittest.TestCase):
 
                 p.click("#stats-fecha")
                 expect(p.locator(".cal [data-modo=uno]")).to_have_attribute("aria-pressed", "true")
-                axe = lambda: [f"{v['id']}: {n['target'][0]}" for v in Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response["violations"] for n in v["nodes"]]
-                self.assertEqual(axe(), [])
                 self.elegir_dia(p, 1)
                 expect(p.locator(".cal")).to_have_count(0)
                 expect(p.locator("#stats-periodo")).to_contain_text("Ayer, ")
@@ -384,12 +382,16 @@ class Navegador(unittest.TestCase):
                 expect(p.locator(".cal")).to_have_count(0)
                 expect(numero("sessions")).to_have_text("6")
 
+                self.assertIsNone(p.evaluate("window.__x ?? null"))
+                self.sin_fallas()  # antes de axe, que pide las tipografías por su cuenta y la CSP lo frena
+                axe = lambda: [f"{v['id']}: {n['target'][0]}" for v in Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response["violations"] for n in v["nodes"]]
                 for parte in ("productos", "personas", "recorridos", "resumen"):
                     p.click(f"#stats-partes [data-parte={parte}]")
                     expect(p.locator(f"#stats-body > [data-parte={parte}]")).to_be_visible()
                     self.assertEqual(axe(), [], parte)
-                self.assertIsNone(p.evaluate("window.__x ?? null"))
-                self.sin_fallas()
+                p.click("#stats-fecha")
+                expect(p.locator(".cal")).to_be_visible()
+                self.assertEqual(axe(), [], "calendario")
 
     def test_estadisticas_sin_internet(self):
         p = self.con_sesion(self.JEFA, {"analytics_events": self.visitas()})

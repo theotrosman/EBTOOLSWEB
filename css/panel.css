@@ -679,7 +679,7 @@ details.f-sec .field+.field{margin-top:18px}
 .eng-row strong{font-size:1.15rem;font-weight:900;letter-spacing:-.02em}
 
 /* Heatmap hora x día */
-.stats-hours{overflow-x:auto}
+.stats-hours{overflow-x:auto}.stats-hours:focus-visible{outline:3px solid #f7b27c;outline-offset:4px;border-radius:6px}
 .heat-grid{display:grid;grid-template-columns:36px repeat(24,1fr);gap:3px;min-width:560px}
 .heat-corner{}
 .heat-htick{font-size:.6rem;color:var(--g500);text-align:center;font-weight:600}
