@@ -1562,7 +1562,7 @@ declare
   previo int;
   queda int;
   ultimo bigint;
-  antes text;
+  cadena text;
 begin
   select array_agg(distinct coalesce(x.corrige, x.id)), array_agg(distinct x.product_id), array_agg(distinct x.venta_id) filter (where x.venta_id is not null)
     into bases, prods, vtas from stock_movimientos x where x.id = any (ids);
@@ -1618,11 +1618,11 @@ begin
 
   -- la cadena, desde el primero que se sacó
   select min(x) into uno from unnest(todos) x;
-  select x.huella into antes from stock_movimientos x where x.id < uno order by x.id desc limit 1;
-  antes := coalesce(antes, '');
+  select x.huella into cadena from stock_movimientos x where x.id < uno order by x.id desc limit 1;
+  cadena := coalesce(cadena, '');
   for m in select * from stock_movimientos x where x.id > uno order by x.id loop
-    antes := stock_huella(m, antes);
-    update stock_movimientos x set huella = antes where x.id = m.id;
+    cadena := stock_huella(m, cadena);
+    update stock_movimientos x set huella = cadena where x.id = m.id;
   end loop;
 end $$;
 
