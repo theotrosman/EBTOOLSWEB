@@ -240,7 +240,7 @@ const Stock = (() => {
   let F = vacio(), marca = [];
   const dia8 = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, haceDias = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
   const RANGOS = { hoy: ['Hoy', () => [haceDias(0), haceDias(0)]], ayer: ['Ayer', () => [haceDias(1), haceDias(1)]], semana: ['Últimos 7 días', () => [haceDias(6), haceDias(0)]], mes: ['Este mes', () => { const d = haceDias(0); d.setDate(1); return [d, haceDias(0)]; }] };
-  /** En la caja también se puede escribir cuándo: "nando ayer", "rotura 12/01", "clips este mes". Lo que es fecha se separa de lo que se busca. */
+  /** En la caja también se puede escribir cuándo: "nico ayer", "rotura 12/01", "clips este mes". Lo que es fecha se separa de lo que se busca. */
   function leer(texto) {
     let t = ' ' + texto + ' ', de = null, cual = '';
     for (const [k, r] of [['hoy', /\s(de )?hoy(?=\s)/i], ['ayer', /\s(de )?ayer(?=\s)/i], ['semana', /\s(de )?(esta|la|[uú]ltima) semana(?=\s)/i], ['mes', /\s(de )?(este|el) mes(?=\s)/i]]) if (!de && r.test(t)) { cual = k; de = RANGOS[k][1]().map(dia8); t = t.replace(r, ' '); }
@@ -439,7 +439,7 @@ const Stock = (() => {
     });
     d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && $('st-dale') && !$('st-dale').disabled) { e.preventDefault(); dale(); } });
     d.addEventListener('change', e => { if (e.target.id === 'st-foto' && e.target.files[0]) sacada(e.target.files[0]); });
-    d.addEventListener('close', () => { if (h?.fotoUrl) URL.revokeObjectURL(h.fotoUrl); h = null; });
+    d.addEventListener('close', () => { if (d.open) return; if (h?.fotoUrl) URL.revokeObjectURL(h.fotoUrl); h = null; });  // si ya se abrió otra, esa no se toca
     d.addEventListener('click', e => {
       if (e.target === d) return cerrarHoja();  // tocó afuera
       const b = e.target.closest('button'); if (!b || !h) return;
