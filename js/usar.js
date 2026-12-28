@@ -58,11 +58,9 @@ window.Usar = function (s) {
   /* ---------- los pasos ---------- */
   function ir(n, propio) {
     if (!propio) solo = false;
-    girar(false);
     ps[i].classList.remove('ya', 'corre'); ps[i].firstChild.removeAttribute('aria-current');
     i = n;
     ps[i].classList.add('ya'); ps[i].firstChild.setAttribute('aria-current', 'step');
-    esc.classList.toggle('otro', i > 0);  // el que se gira es el del producto, no el de los pasos
     mostrar(i);
     if (!ancho.matches) acercar(ps[i]);
   }
@@ -94,36 +92,5 @@ window.Usar = function (s) {
     else if (empezo) { clearTimeout(reloj); if (visto && solo) reloj = setTimeout(sigue, 4400); }
   }, { threshold: .25 }).observe(esc);
   esc.addEventListener('click', function () { if (esc.classList.contains('tocar') && vid) { esc.classList.remove('tocar'); vid.play(); } });
-
-  /* ---------- girarlo con el dedo ---------- */
-  var hoja = esc.dataset.giro, giro = null, boton = null, COL = 5, FIL = 4, cuadro = 10;
-  function pintar() { giro.style.backgroundPosition = (cuadro % COL) / (COL - 1) * 100 + '% ' + Math.floor(cuadro / COL) / (FIL - 1) * 100 + '%'; giro.setAttribute('aria-valuenow', cuadro); }
-  function girar(si) {
-    if (!boton || (si && i)) return;
-    esc.classList.toggle('girando', !!si); boton.setAttribute('aria-pressed', si ? 'true' : 'false');
-    boton.lastChild.textContent = si ? 'Listo' : 'Girar';
-    if (si) {
-      solo = false; if (vid) vid.pause(); s.style.setProperty('--f', ps[0].dataset.f);
-      if (!giro) {
-        giro = document.createElement('div'); giro.className = 'giro'; giro.tabIndex = 0;
-        giro.setAttribute('role', 'slider'); giro.setAttribute('aria-label', 'Girar el dibujo'); giro.setAttribute('aria-valuemin', 0); giro.setAttribute('aria-valuemax', COL * FIL - 1);
-        giro.style.backgroundImage = 'url(' + hoja + ')'; esc.appendChild(giro);
-        var x0 = null, c0 = 0, mover = function (d) { cuadro = Math.max(0, Math.min(COL * FIL - 1, d)); pintar(); };
-        giro.addEventListener('pointerdown', function (e) { x0 = e.clientX; c0 = cuadro; giro.setPointerCapture(e.pointerId); });
-        giro.addEventListener('pointermove', function (e) { if (x0 !== null) mover(c0 + Math.round((e.clientX - x0) / esc.clientWidth * 30)); });
-        ['pointerup', 'pointercancel'].forEach(function (t) { giro.addEventListener(t, function () { x0 = null; }); });
-        giro.addEventListener('keydown', function (e) { var k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k) { e.preventDefault(); mover(cuadro + k); } });
-      }
-      cuadro = 10; pintar(); giro.focus({ preventScroll: true });
-      // un vaivén corto muestra que se puede girar
-      if (!quieto) [11, 12, 13, 12, 11, 10, 9, 8, 9, 10].forEach(function (c, k) { setTimeout(function () { if (esc.classList.contains('girando') && document.activeElement === giro) { cuadro = c; pintar(); } }, 260 + k * 70); });
-    } else if (vid && visto) { s.style.setProperty('--f', ps[i].dataset.f); andar(vid); }
-  }
-  if (hoja) {
-    boton = document.createElement('button'); boton.type = 'button'; boton.className = 'girar';
-    boton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.200 6.600"/><path d="M20 5v6h-6"/></svg><span>Girar</span>';
-    boton.addEventListener('click', function (e) { e.stopPropagation(); girar(!esc.classList.contains('girando')); });
-    esc.appendChild(boton);
-  }
 };
 if (document.getElementById('como-se-usa')) window.Usar(document.getElementById('como-se-usa'));

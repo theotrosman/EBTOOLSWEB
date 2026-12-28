@@ -81,7 +81,7 @@ class Paginas(unittest.TestCase):
                 self.assertEqual(h.count('id="como-se-usa"'), 1)
                 seccion = h.split('id="como-se-usa"')[1].split("</section>")[0]
                 self.assertGreaterEqual(seccion.count("<li class="), 3)
-                for ruta in set(re.findall(r'(?:src|data-[vp]|data-giro)="(/[^"]+)"', seccion)):
+                for ruta in set(re.findall(r'(?:src|data-[vp])="(/[^"]+)"', seccion)):
                     self.assertTrue((RAIZ / ruta.lstrip("/").split("?")[0]).exists(), ruta)
                 self.assertNotIn("supabase", seccion)
 

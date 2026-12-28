@@ -252,7 +252,7 @@ class Navegador(unittest.TestCase):
                 self.sin_fallas()
 
     def test_ficha_como_se_usa(self):
-        """Los pasos se tocan, avanzan y cambian el dibujo; el del producto se gira con el dedo y con el teclado."""
+        """Los pasos se tocan, avanzan y cambian el dibujo."""
         for ancho in (1280, 390):
             with self.subTest(ancho=ancho):
                 p = self.abrir("/producto/188", ancho=ancho, espera="#como-se-usa.viva")
@@ -262,21 +262,11 @@ class Navegador(unittest.TestCase):
                 expect(p.locator(".pasos li.ya")).to_contain_text("Desenchufá")
                 expect(p.locator(".pasos [aria-current=step]")).to_have_count(1)
                 expect(p.locator(".escena .capa.on")).to_have_count(1)
-                expect(p.locator(".girar")).to_be_hidden()
                 # tocar varios seguidos, sin esperar a que cargue ninguno: queda solo el último, sin nada tapándolo
                 p.evaluate("document.querySelectorAll('.pasos button').forEach((b, k) => k && k < 4 && b.click())")
                 expect(p.locator(".escena .capa")).to_have_count(1)
                 expect(p.locator(".pasos li").nth(3)).to_have_class(re.compile("ya"))
                 p.locator(".pasos li").first.locator("button").click()
-                p.click(".girar")
-                giro = p.locator(".giro")
-                expect(giro).to_be_focused()
-                p.wait_for_timeout(1100)  # el vaivén que muestra que se puede girar
-                antes = int(giro.get_attribute("aria-valuenow"))
-                p.keyboard.press("ArrowRight")
-                self.assertEqual(int(giro.get_attribute("aria-valuenow")), antes + 1)
-                p.click(".girar")
-                expect(p.locator(".escena.girando")).to_have_count(0)
                 self.assertEqual(p.locator(".tam .este").count(), 1)
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.sin_fallas()

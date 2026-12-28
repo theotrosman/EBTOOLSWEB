@@ -1,7 +1,7 @@
 // Los pasos que muestran la máquina de cada ficha: aceitar, desinfectar, lavar, cuidar los dedos y usar el delantal.
 import { T, V, PI, G, M, mat, poner, bloque, cil, torno, bola, tubo, aro, forma, redondo, malla, bulto, rep, liso, barra, C, esc, cl, sv, tr, iv, golpe, h, mez, AGUA, AIREC, chorro, texto, NEGROP, CHAPA, cubeta, MADERA } from './cine.js';
-import { ROJOH, DORADO, GRISP, AZULP, pistola, soplete, sinAire, revoc, CARGA } from './cine_n.js';
-import { pinzaV, pinzaR, pinzaL, navajaM, cizallon, serrucho } from './cine_c.js';
+import { ROJOH, DORADO, GRISP, AZULP, pistola, soplete, sinAire, conPico, impactoP, impactoG, martillo, recta, revoc, CARGA } from './cine_n.js';
+import { pinzaV, pinzaR, pinzaL, navajaM, cizallon, serrucho, neumC, podadora_ } from './cine_c.js';
 import { atadoraEmb } from './cine_g.js'; import { tela } from './cine_h.js'; import { lavar, PIEL, persona, cartel } from './cine_y.js';
 
 /** La máquina de otra escena, sola */
@@ -9,31 +9,55 @@ const sacar = k => { const m = C[k].hacer().o.getObjectByName('maquina'); m.remo
 const TRAPO = mat('#f2eee4', { roughness: 1, clearcoat: 0 }), trapo = () => bulto(9, TRAPO, 1.35, .75, .75, .13);
 const doblar = (o, x, y, z, rz = 0, e = 1) => { const g = G(o); g.position.set(x, y, z); g.rotation.z = rz; g.scale.setScalar(e); return G(g); };
 
-// ---------- una gota de aceite en la articulación ----------
-/** hacer() → { g, cerrar(k) }. eje: la articulación. trapo: de dónde a dónde se limpia. lado: de qué lado viene la aceitera */
-const aceitar = (hacer, eje, limpia, { lado = 1, mover = null } = {}) => () => {
-  const m = hacer(), OR = mat('#e08a00', { roughness: .08, clearcoat: 1 }), bo = G(poner(torno([[0, 0], [11, 0], [12, 1], [12, 24], [10, 28], [4, 32], [3.4, 34], [0, 34]], ROJOH), 0, 0, 0), poner(torno([[3, 0], [1.2, 14], [.8, 26], [.4, 26], [2, 0]], M.blanco), 0, 33, 0)), go = bola(1.6, OR), tp = trapo(), [x, y, z] = eje, [a, b] = limpia;
-  return { o: G(m.g, bo, go, tp), cada(t) {
-    const cie = t > .76 ? .5 - .5 * Math.cos((t - .76) / .24 * PI * 4) : 0; mover ? mover(m, t) : m.cerrar?.(cie);
-    const l = cl(t / .28), s = .5 - .5 * Math.cos(l * PI * 4), f = tr(t, .27, .37); tp.position.set(mez(a[0], b[0], s) - lado * 74 * f, mez(a[1], b[1], s) + 30 * f, mez(a[2], b[2], s) + 14 * f); tp.rotation.set(0, 0, Math.sin(l * PI * 4) * .25); tp.visible = f < .97;
-    const k = iv(t, .32, .45, .66, .76); bo.position.set(x + lado * (46.3 + 36 * (1 - k)), y + 12 + 36.6 - 10 * (1 - k), z); bo.rotation.z = lado * mez(1.7, 2.24, k); bo.scale.setScalar(Math.max(.001, iv(t, .28, .34, .76, .82)));
-    const u = cl((t - .5) / .1); go.visible = t > .5 && t < .6; go.position.set(x, mez(y + 11, y + 1, u * u), z); } };
-};
-const A_ = (k, cam, hacer, eje, limpia, op, extra = {}) => esc('aceitar-' + k, 'amarillo', cam, 3.2, aceitar(hacer, eje, limpia, op), { velo: .05, tapa: .56, ...extra });
-A_('pinza', [16, 12, 290, -4, 66, 0], () => { const p = pinzaV(); return { g: doblar(p.g, -22, 64, 0), cerrar: p.cerrar }; }, [0, 67, 7], [[-16, 68, 12], [6, 60, 12]], { lado: -1 });
-A_('pinza-roja', [16, 12, 290, 6, 58, 0], () => { const p = pinzaR(); return { g: doblar(p.g, 0, 86, 0, -PI / 2), cerrar: p.cerrar }; }, [0, 66, 6], [[-4, 84, 10], [5, 68, 10]]);
-A_('pinza-larga', [16, 12, 245, 6, 72, 0], () => { const p = pinzaL(); return { g: doblar(p.g, 0, 89, 0, -PI / 2, .66), cerrar: p.cerrar }; }, [0, 75, 6], [[-4, 92, 10], [5, 76, 10]]);
-A_('podar-yunque', [16, 12, 225, 6, 78, 0], () => { const p = cizallon('yunque')(); return { g: doblar(p.g, 0, 86, 0, 0, .58), cerrar: p.cerrar }; }, [0, 76, 5], [[-6, 92, 8], [6, 80, 8]]);
-A_('podar-cerco', [16, 12, 245, 6, 84, 0], () => { const p = cizallon('cerco')(); return { g: doblar(p.g, 0, 86, 0, 0, .58), cerrar: p.cerrar }; }, [0, 76, 5], [[-10, 104, 8], [2, 82, 8]]);
-A_('podar-altura', [16, 4, 250, 6, 56, 0], () => { const g = sacar('podar-altura'); g.position.set(0, 50, 0); const cab = g.children[0]; return { g: G(g), cerrar(k) { cab.rotation.z = mez(-.6, .06, k); } }; }, [0, 52, 5], [[-8, 72, 8], [8, 58, 8]], {}, { piso: null });
-const sierraQuieta = pert => () => ({ g: doblar(serrucho(pert), pert ? 34 : 26, 54, 0, .1) });
-A_('serruchar', [14, 16, 270, 2, 58, 0], sierraQuieta(false), [-22, 58, 0], [[-52, 54, 4], [0, 56, 4]]);
-A_('serruchar-pertiga', [14, 16, 280, 2, 58, 0], sierraQuieta(true), [-14, 59, 0], [[-44, 56, 4], [8, 58, 4]], {}, { piso: null });
+// ---------- una gota de aceite, justo donde va ----------
+const OR = mat('#e08a00', { roughness: .08, clearcoat: 1 }), PELI = mat('#f0a51c', { roughness: .04, clearcoat: 1, transparent: true, opacity: .78 }), ACA = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .95 }),
+  aceitera = () => G(poner(torno([[0, 0], [11, 0], [12, 1], [12, 24], [10, 28], [4, 32], [3.4, 34], [0, 34]], ROJOH), 0, 0, 0), poner(torno([[3, 0], [1.2, 14], [.8, 26], [.4, 26], [2, 0]], M.blanco), 0, 33, 0));
+/** La gota en P (en el mundo): un anillo marca el lugar, la cámara se acerca, cae y se desparrama. giro = para dónde mira la cámara, así la aceitera queda de costado y no tapa.
+    dentro = la gota entra en un agujero en vez de quedar arriba. Devuelve { o, cada(t), cerca(t) } */
+const gota = (P, giro, { veces = 1, dentro = false, alto = 5, r = 5 } = {}) => {
+  const bo = aceitera(), B = G(bo), go = bola(1.5, OR), an = poner(aro(r + 3, .55, ACA), P.x, P.y + .6, P.z, PI / 2), pe = poner(bola(1, PELI), P.x, P.y, P.z), T0 = .36, C = .16; B.rotation.y = giro * PI / 180; an.children.forEach?.(x => { x.castShadow = false; });
+  const fin = T0 + C * veces;
+  return { o: G(B, go, an, pe), fin, cerca: t => tr(t, .14, .3) * (1 - tr(t, fin + .04, fin + .2)), cada(t) {
+    const k = iv(t, .2, .33, fin, fin + .1); B.position.set(P.x, P.y + alto + 13 * (1 - k), P.z); bo.position.set(46.3 + 30 * (1 - k), 36.6, 0); bo.rotation.z = 2.24; bo.scale.setScalar(Math.max(.001, iv(t, .16, .22, fin + .04, fin + .12)));
+    const n = Math.min(veces - 1, Math.max(0, Math.floor((t - T0) / C))), u = (t - T0 - n * C) / C, cr = cl(u / .38), ca = cl((u - .4) / .3); go.visible = u > 0 && u < .7 + (dentro ? .1 : 0); go.scale.set(cr, cr * (1 + .35 * Math.sin(ca * PI)), cr); go.position.set(P.x, mez(P.y + alto - 1.2, P.y + (dentro ? -2.5 : .6), ca * ca), P.z);
+    const pu = .5 + .5 * Math.sin(t * PI * 14); an.scale.setScalar(iv(t, .12, .2, fin - .05, fin + .02) * (1 + .1 * pu) + .001);
+    const e = tr(t, T0 + C * .68, T0 + C * .68 + .1); pe.visible = !dentro && e > .01 && t < .985; pe.scale.set(mez(1.4, r, e), .55, mez(1.4, r, e)); } }; };
+/** La herramienta apoyada en la mesa con la articulación para arriba: así se ve dónde cae la gota.
+    eje: la articulación en el dibujo de la herramienta (x, y y hasta dónde sobresale). trapo: de dónde a dónde se limpia antes */
+const aceitar = (hacer, [px, py, pz], limpia, { escala = 1, rumbo = 0, grueso = 7, repasar = false } = {}, giro) => () => {
+  const m = hacer(), A = G(m.g), B = G(A), Q = G(B); A.position.set(-px, -py, 0); B.rotation.x = -PI / 2; Q.rotation.y = rumbo; Q.scale.setScalar(escala); Q.position.y = grueso * escala;
+  const P = V(0, (grueso + pz) * escala, 0), tp = trapo(), g = gota(P, giro), lugar = ([x, y]) => V((x - px) * escala, P.y + 3, -(y - py) * escala).applyAxisAngle(V(0, 1, 0), rumbo), [a, b] = limpia.map(lugar), Z = G(tp);
+  return { o: G(Q, g.o, Z), cerca: g.cerca, cada(t) {
+    g.cada(t); const cie = t > .74 ? .5 - .5 * Math.cos((t - .74) / .26 * PI * 4) : 0; if (!repasar) m.cerrar?.(cie);
+    const l = cl(t / .16), s = repasar && t > .6 ? .5 - .5 * Math.cos(cl((t - .66) / .3) * PI * 4) : .5 - .5 * Math.cos(l * PI * 3), f = repasar ? tr(t, .13, .2) * (1 - tr(t, .6, .68)) : tr(t, .13, .2); Z.position.set(mez(a.x, b.x, s) - 60 * f, mez(a.y, b.y, s) + 40 * f, mez(a.z, b.z, s) + 30 * f); tp.rotation.y = Math.sin(s * PI * 2) * .3; tp.scale.set(1, .6, 1); Z.visible = f < .97; } }; };
+const A_ = (k, cam, hacer, eje, limpia, op = {}, extra = {}) => esc('aceitar-' + k, 'amarillo', cam, 4.2, () => { const e = aceitar(hacer, eje, limpia, op, cam[0])(); return { ...e, cam: t => { const q = e.cerca(t); return [0, 4 * q, (Math.min(132, cam[2] * .5) - cam[2]) * q, -cam[3] * q, (8 - cam[4]) * q, -cam[5] * q]; } }; }, { velo: .04, tapa: .43, ...extra });
+A_('pinza', [22, 40, 250, 6, 0, 12], pinzaV, [22, 3, 6.5], [[0, 4], [40, 2]], { rumbo: .25 });
+A_('pinza-roja', [22, 40, 250, 26, 0, 6], pinzaR, [22, 0, 6.5], [[-10, 2], [40, 2]], { rumbo: .2 });
+A_('pinza-larga', [22, 40, 260, 30, 0, 8], pinzaL, [24, 0, 9], [[-8, 2], [44, 2]], { rumbo: .2, escala: .8, grueso: 9 });
+A_('podar', [22, 40, 250, 0, 0, 16], podadora_, [0, -20, 6.5], [[0, 12], [0, -16]], { rumbo: -.5 });
+A_('podar-yunque', [22, 40, 270, 0, 0, 22], cizallon('yunque'), [0, -20, 5.5], [[2, 8], [0, -18]], { rumbo: -.5, escala: .8 });
+A_('podar-larga', [22, 40, 270, 0, 0, 22], cizallon('bypass'), [0, -20, 5.5], [[2, 8], [0, -18]], { rumbo: -.5, escala: .8 });
+A_('podar-cerco', [22, 40, 290, 0, 0, 14], cizallon('cerco'), [0, -20, 5.5], [[2, 30], [0, -18]], { rumbo: -.5, escala: .8 });
+A_('podar-altura', [22, 40, 250, 0, 0, 14], () => { const g = sacar('podar-altura'); g.position.set(0, 0, 0); const cab = g.children[0]; return { g, cerrar(k) { cab.rotation.z = mez(-.6, .06, k); } }; }, [0, 0, 4.8], [[2, 26], [0, 2]], { rumbo: -.6 });
+const quieto = pert => () => ({ g: serrucho(pert) });
+A_('serruchar', [22, 40, 270, 0, 0, 0], quieto(false), [-46, 1, .9], [[-92, -4], [-8, 0]], { rumbo: .15, grueso: 4, repasar: true });
+A_('serruchar-pertiga', [22, 40, 280, 6, 0, 0], quieto(true), [-46, 1, .9], [[-92, -4], [-8, 0]], { rumbo: .15, grueso: 4, repasar: true });
 Object.entries({ navaja: { col: '#c3341c' }, 'navaja-doble': { col: '#96502c', doble: true }, 'navaja-recta': { col: '#8a4f22', recta: true } }).forEach(([k, op]) => {
-  A_(k, [14, 14, 250, 2, 56, 0], () => { const n = navajaM(op); return { g: doblar(n.g, 0, 42, 0), ho: n.ho }; }, [-2, 48, 0], [[-44, 40, 4], [-10, 44, 4]], { mover(m, t) { m.ho.rotation.z = (PI - (op.recta ? .1 : .3)) * tr(t, .76, .9); } });
+  A_(k, [22, 40, 230, 6, 0, 2], () => { const n = navajaM(op); return { g: n.g, cerrar(c) { n.ho.rotation.z = (PI - (op.recta ? .1 : .3)) * (c > 0 ? 1 : 0); }, ho: n.ho }; }, [-5.6, 0, 1.2], [[-46, op.recta ? 0 : -4], [-10, 0]], { rumbo: .2, grueso: 4.6 });
+  // al final se cierra una sola vez, para el lado del filo
+  const h0 = C['aceitar-' + k].hacer; C['aceitar-' + k].hacer = () => { const e = h0(), cada = e.cada; let ho; e.o.traverse(x => { if (x.name === 'hoja') ho = x; }); return { ...e, cada(t) { cada(t); if (ho) ho.rotation.z = (PI - (op.recta ? .1 : .3)) * tr(t, .76, .92); } }; };
   esc('desinfectar-' + k, 'naranja', [18, 12, 280, 4, 58, 0], 3, desinfectar(() => doblar(navajaM(op).g, -20, 56, 0, -PI / 2)), { tapa: .1 });
 });
-A_('clipear-red', [-24, 15, 380, 6, 68, 2], () => { const g = sacar('clipear-red'), p = g.getObjectByName('palanca'); return { g, cerrar(k) { p.rotation.z = .55 * k; } }; }, [26, 40, 20], [[-10, 66, 16], [30, 70, 16]]);
+/** La clipeadora parada: la gota cae arriba del eje de la palanca, que sobresale al frente */
+esc('aceitar-clipear-red', 'amarillo', [-24, 15, 380, 6, 68, 2], 4.2, () => { const m = sacar('clipear-red'), p = m.getObjectByName('palanca'), P = V(26, 44.5, 20), g = gota(P, -24, { r: 3.6, alto: 5 }), tp = trapo(); return { o: G(m, g.o, tp), cam: t => { const q = g.cerca(t); return [0, 16 * q, -240 * q, 20 * q, -22 * q, 18 * q]; }, cada(t) { g.cada(t); p.rotation.z = t > .74 ? .55 * (.5 - .5 * Math.cos((t - .74) / .26 * PI * 4)) : 0; const s = .5 - .5 * Math.cos(cl(t / .16) * PI * 3), f = tr(t, .13, .2); tp.position.set(mez(-10, 30, s) - 60 * f, 70 + 34 * f, 18 + 20 * f); tp.visible = f < .97; } }; }, { velo: .04, tapa: .43 });
+/** Neumáticas: la herramienta dada vuelta, con la entrada de aire para arriba, y la gota que entra por el pico */
+const porAire = (k, hacer, veces = 1) => esc('aceitar-' + k, 'amarillo', [26, 20, 100, 0, 0, 0], veces > 1 ? 4.8 : 4.2, () => {
+  const m = conPico(hacer), [x, y, a] = m.userData.pico, A = G(m); m.position.set(-x, -y, 0); A.rotation.z = PI - a; A.updateMatrixWorld(true); const c = new T.Box3().setFromObject(A), T0 = -c.min.y + .5, lar = Math.max(c.max.x - c.min.x, (T0 + 46) * 1.15), Q = G(A); Q.position.y = T0;
+  const P = V(0, T0, 0), g = gota(P, 26, { veces, dentro: true, alto: 4, r: 2.6 }), D = lar * 2.35, cx = (c.max.x + c.min.x) / 2;
+  return { o: G(Q, g.o), cada: g.cada, cam: t => { const q = g.cerca(t); return [0, 20 * q, mez(D, 104, q) - 100, mez(cx * .8, 0, q), mez(T0 * .5 + 16, T0 + 1, q), 0]; } }; }, { velo: .04, tapa: .43, area: 170 });
+const suelta = k => () => { const m = C[k].hacer().o.getObjectByName('maquina'); m.removeFromParent(); m.rotation.set(0, 0, 0); m.scale.setScalar(1); return m; };
+porAire('impacto', () => impactoP().g); porAire('impacto-largo', () => impactoG().g); porAire('martillo', () => martillo().g); porAire('amolar', () => recta(false).g); porAire('cortar-metal', () => recta(true).g);
+porAire('remachar', suelta('remachar')); porAire('cizallar', suelta('cizallar')); porAire('lijar', suelta('lijar')); porAire('abrochar-aire', () => neumC(false)().g, 2); porAire('abrochar-aire-grande', () => neumC(true)().g, 2);
 
 // ---------- alcohol antes de cada planta ----------
 function desinfectar(hacer) { return () => {

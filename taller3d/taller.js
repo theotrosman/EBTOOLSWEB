@@ -143,7 +143,7 @@ export function tomar(t, n = 20, paso = 0) {
   R.setRenderTarget(suma); R.setClearColor(0, 0); R.clear(); junta.uniforms.k.value = 1 / n; quad.material = junta;
   for (let i = 0; i < n; i++) {
     const tt = t + paso * (i / n - .5) * .55; cada?.(Math.min(1, Math.max(0, tt)));
-    const [ga, el, d, bx = 0, by = 0, bz = 0] = seguir ? seguir(tt) : [0, 0, 0], g = (set.ga + ga + (window.GIRO || 0)) * PI / 180, h = (set.el + el) * PI / 180, D = set.d + d, blanco = V(b0.x + bx, b0.y + by, b0.z + bz); c.position.set(blanco.x + Math.sin(g) * Math.cos(h) * D, blanco.y + Math.sin(h) * D, blanco.z + Math.cos(g) * Math.cos(h) * D); c.lookAt(blanco);
+    const [ga, el, d, bx = 0, by = 0, bz = 0] = seguir ? seguir(tt) : [0, 0, 0], g = (set.ga + ga) * PI / 180, h = (set.el + el) * PI / 180, D = set.d + d, blanco = V(b0.x + bx, b0.y + by, b0.z + bz); c.position.set(blanco.x + Math.sin(g) * Math.cos(h) * D, blanco.y + Math.sin(h) * D, blanco.z + Math.cos(g) * Math.cos(h) * D); c.lookAt(blanco);
     const a = i * 2.39996, r = Math.sqrt((i + .5) / n), q = V(-95 + Math.cos(a) * r * 62, 215 + Math.sin(a) * r * 40, 150 + Math.sin(a * 1.7) * r * 50).applyAxisAngle(V(0, 1, 0), g * .7); sol.position.copy(sol.target.position).add(q);
     const b = i * 2.39996 * 1.618 + .7, u = Math.sqrt(1 - ((i * .61803) % 1) * .96), w = Math.sqrt(1 - u * u); cielo.position.copy(cielo.target.position).add(V(Math.cos(b) * w, u, Math.sin(b) * w * .8 + .35).normalize().multiplyScalar(260).applyAxisAngle(V(0, 1, 0), g * .7));
     c.setViewOffset(W, H, (i * .7548777) % 1 - .5, (i * .5698403) % 1 - .5, W, H); c.updateMatrixWorld();

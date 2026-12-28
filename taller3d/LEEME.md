@@ -10,6 +10,5 @@ Hace falta Python con `playwright`, `pillow` e `imageio-ffmpeg`. Desde esta carp
 
     python3 cine.py hoja picar embutir     # muestra.png con cuatro momentos de cada una, para mirar rápido
     python3 cine.py video picar            # assets/3d/picar.mp4, su foto fija y la miniatura
-    python3 cine.py giro picar             # assets/3d/picar-giro.webp, para girarla con el dedo
 
 Qué escena va en cada producto y en cada paso: `scripts/animaciones.py`. Después, `python3 scripts/prerender.py` rehace las fichas.

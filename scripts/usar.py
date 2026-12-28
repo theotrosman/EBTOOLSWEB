@@ -137,11 +137,10 @@ def seccion(p, prods, foto_de, nombre):
         return ""
     prim = re.search(r'data-t="(\w+)".*?data-p="([^"]+)" data-f="([^"]+)"', filas[0])
     chips = f'<ul class="usar-datos">{"".join(f"<li>{e(d)}</li>" for d in datos)}</ul>' if datos else ""
-    giro = f' data-giro="/assets/3d/{heroe}-giro.webp?v={V}"' if heroe and _hay(f"/assets/3d/{heroe}-giro.webp") else ""
     return f"""  <section class="usar" id="como-se-usa" aria-labelledby="usar-t" style="--f:{prim[3]}">
     <div class="usar-in">
       <div class="usar-cab"><h2 id="usar-t">{TITULO.get(tipo, "Cómo se usa")}</h2>{chips}</div>
-      <div class="escena"{giro}><div class="capa on {prim[1] if prim[1] != "3d" else "d3"}"><img src="{prim[2]}" alt="{e(nombre)}: {TITULO.get(tipo, "Cómo se usa").lower()}" loading="lazy" decoding="async" width="800" height="600"></div></div>
+      <div class="escena"><div class="capa on {prim[1] if prim[1] != "3d" else "d3"}"><img src="{prim[2]}" alt="{e(nombre)}: {TITULO.get(tipo, "Cómo se usa").lower()}" loading="lazy" decoding="async" width="800" height="600"></div></div>
       <ol class="pasos">{"".join(filas)}</ol>
     </div>
   </section>
