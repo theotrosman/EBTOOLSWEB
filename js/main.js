@@ -117,9 +117,16 @@ function initMaquinas() {
     }
     barra.append(b); return b;
   });
+  const marcar = () => {  // la marca naranja, justo abajo de la elegida
+    const b = bs.find((x) => x.tabIndex === 0); if (!b) return;
+    barra.style.setProperty('--x', `${b.offsetLeft}px`); barra.style.setProperty('--w', b.offsetWidth / 100);
+    barra.classList.toggle('viene', barra.scrollLeft > 8);
+    barra.classList.toggle('sigue', barra.scrollLeft + barra.clientWidth < barra.scrollWidth - 8);
+  };
   const ver = (i, foco) => {
     ps.forEach((p, k) => { p.hidden = k !== i; });
     bs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
+    marcar();
     if (foco) { bs[i].focus({ preventScroll: true }); barra.scrollTo({ left: bs[i].offsetLeft - (barra.clientWidth - bs[i].offsetWidth) / 2, behavior: 'smooth' }); }
   };
   barra.addEventListener('click', (ev) => { const i = bs.indexOf(ev.target); if (i >= 0) ver(i, true); });
@@ -127,6 +134,8 @@ function initMaquinas() {
     const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key]; if (!d) return;
     ev.preventDefault(); ver((bs.indexOf(document.activeElement) + d + bs.length) % bs.length, true);
   });
+  barra.addEventListener('scroll', marcar, { passive: true });
+  window.addEventListener('resize', marcar); document.fonts?.ready.then(marcar);
   caja.classList.add('con-solapas'); caja.prepend(barra); ver(0);
 }
 
