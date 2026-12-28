@@ -5,8 +5,8 @@
 const Etiquetas = (() => {
   const TAMANOS = ['50x25', '50x30', '60x40', '60x60', '80x50', '80x80', '100x50', '100x100', '100x150'], NARANJA = '#F47B20', AMARILLO = '#FFB901', TINTA_COLOR = '#16181c';
   let TINTA = TINTA_COLOR;  // en la térmica, negro puro
-  // la pregunta, según qué se termina
-  const FALTA = { clips: '¿Es tu última caja de clips?', 'cuchilla-disco': '¿Ya no corta bien?', 'cinta-injerto': '¿Se te termina la cinta?', pasta: '¿Te queda poca pasta?', resorte: '¿Se venció el resorte?', repuesto: '¿Necesitás otra?' };
+  // la pregunta, según qué se termina. En los repuestos no se da a entender que el producto va a fallar
+  const FALTA = { clips: '¿Es tu última caja de clips?', 'cuchilla-disco': '¿Necesitás repuestos?', discos: '¿Necesitás repuestos?', resorte: '¿Necesitás repuestos?', repuesto: '¿Necesitás repuestos?', 'cinta-injerto': '¿Se te termina la cinta?', pasta: '¿Te queda poca pasta?' };
   const TIPOS = { uso: ['¿Cómo se usa?', 'Cómo se usa', 'Para pegar en la máquina'], insumos: ['¿Te faltan insumos?', 'Pedir más', 'Para pegar en la caja'] };
   let elegido = null, tipo = 'uso', estilo = 'negro', fotos = new Map(), w = 50, h = 25, copias = 1, busca = '', cuales = 'uno';
   const lienzo = document.createElement('canvas').getContext('2d');
