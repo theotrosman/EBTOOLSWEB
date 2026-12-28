@@ -21,10 +21,15 @@ def es_objetivo(r):
         and not leads.de_afuera(r)
 
 
-def listas(s):
+def nuevas(s):
+    """Empresas a las que todavía no se les escribió y ya pasaron todos los filtros, de mejor a peor."""
     rows = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("status", "eq", "analizado"),
-                                     ("do_not_contact", "eq", False), ("email", "neq", "")], limit=500, cols="id,name,email,agenda,source,website,phone")
-    return sum(map(es_objetivo, rows))
+                                     ("do_not_contact", "eq", False), ("email", "neq", "")], order="score", desc=True, limit=500, cols="id,name,email,agenda,source,website,phone")
+    return list(filter(es_objetivo, rows))
+
+
+def listas(s):
+    return len(nuevas(s))
 
 
 def meta(s, cupo=None):
@@ -38,13 +43,12 @@ def reciente(key, **ago):
 
 
 def toca_buscar(s):
-    """Con la campaña prendida busca según cuántas empresas le quedan; apagada, tranquilo cada 2 horas."""
+    """Con la campaña prendida nunca deja de buscar: cuantas menos empresas nuevas le quedan, más seguido sale. Apagada, tranquilo cada 2 horas.
+    Lo que se gasta por día y por mes lo cuidan los cupos de cada fuente (tasks._fuente_ok)."""
     if not s["envio"].get("activo"):
         return (False, "Ya buscó hace poco") if reciente("ultima_recoleccion", minutes=100) else (True, "")
     n, m = listas(s), meta(s)
-    if n >= 2 * m:
-        return False, "Tiene %s empresas listas: no hace falta buscar más" % n
-    if reciente("ultima_recoleccion", minutes=15 if n < m else 100):
+    if reciente("ultima_recoleccion", minutes=15 if n < m else 60 if n < 2 * m else 100):
         return False, "Ya buscó hace poco"
     return True, ""
 

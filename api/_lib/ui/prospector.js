@@ -2113,7 +2113,7 @@ VIEWS.ajustes = async () => {
           <label class="pr-label">Nombre de la campaña (para las estadísticas)<input class="pr-in" id="e-camp" value="${esc(e.campania)}"></label></div>
         <label class="pr-check"><input type="checkbox" id="e-fotos" ${e.adjuntar_fotos ? 'checked' : ''}> Adjuntar las fotos de los productos</label>
         <label class="pr-check"><input type="checkbox" id="e-simple" ${e.estilo === 'personal' ? 'checked' : ''}> Mandar solo texto, sin logo, fotos ni botones</label>
-        <p class="pr-muted sm">Si alguien contesta, el bot no le vuelve a escribir. Si pide BAJA, queda marcado para siempre.</p>
+        <p class="pr-muted sm">El segundo mail sale solo cuando no quedan empresas nuevas para escribirles. Si alguien contesta, el bot no le vuelve a escribir. Si pide BAJA, queda marcado para siempre.</p>
         <div class="pr-row wrap"><button class="pr-btn sm" id="e-save">Guardar</button>${k.smtp ? '<button class="pr-btn ghost sm" id="m-replies">Revisar respuestas ahora</button>' : ''}</div>`) : ''}
       ${fold('claves', 'Claves y conexiones', [!k.google && 'falta Google Maps', !k.web && 'falta búsqueda web'].filter(Boolean).join(', ') || 'Todo conectado', `
         <table class="pr-table compact"><tbody>${keyRow('IA (Groq)', k.groq, 'Falta GROQ_API_KEY', 'red')}${st.features.mail ? keyRow('Mail', k.smtp, 'Falta SMTP_USER y SMTP_PASS', 'red') : ''}${keyRow('Base de datos', k.supabase, 'Local (prueba)', 'orange')}${keyRow('Google Maps', k.google, 'Opcional: SERPER_API_KEY')}${keyRow('Búsqueda web', k.web, 'Opcional: SERPER_API_KEY')}</tbody></table>

@@ -49,6 +49,9 @@ misma base. No hay copias.
   **Agenda → Sugeridos**. No contacta a nadie.
 - **Envío automático de mails**: arranca **apagado**. Se prende solo desde *Ajustes → Envío automático*,
   con tope diario, intervalo, horario y días. Modo "solo lo que apruebo" o "automático total".
+- **Primero las empresas nuevas**: el segundo mail (a quien no contestó) se escribe y sale solo cuando
+  no queda ninguna nueva lista. Con la campaña prendida nunca deja de buscar: cada 15 min si le quedan
+  pocas, cada 1 h o 1 h 40 si tiene reserva, siempre dentro de los cupos gratis y con los mismos filtros.
 - Las respuestas y los pedidos de **BAJA** se detectan leyendo la bandeja (IMAP): frenan los
   seguimientos y marcan a la empresa.
 
