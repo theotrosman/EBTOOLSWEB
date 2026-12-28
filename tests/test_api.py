@@ -1,4 +1,6 @@
 """La API de prospección: quién entra, qué se acepta y a dónde puede salir."""
+import contextlib
+import io
 import json
 import threading
 import time
@@ -102,6 +104,18 @@ class Entrada(unittest.TestCase):
     def test_un_error_no_muestra_claves(self):
         e = RuntimeError("fallo https://x.com/?key=ABCDEF123456&b=1 Authorization: Bearer zzzzzzzz")
         self.assertNotRegex(router._sin_claves(e), "ABCDEF123456|zzzzzzzz")
+
+    def test_el_diario_se_entiende(self):
+        """Al diario va qué falló en palabras de todos los días; la respuesta cruda de la base queda en los registros del servidor."""
+        crudo = 'Error en usuario_guardar: Supabase 400 panel_usuarios: {"code":"23514","details":"Failing row contains (…)","message":"new row violates check constraint"}'
+        self.assertEqual(store.claro(crudo), "No se pudo guardar un usuario: la base no aceptó un dato.")
+        self.assertEqual(store.claro("Error en usuario_guardar: Supabase Auth 401: no_authorization"), "No se pudo guardar un usuario: la base no dio permiso.")
+        self.assertEqual(store.claro("Enviado a hola@x.com"), "Enviado a hola@x.com")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            store.log(crudo, "error")
+        self.assertIn("23514", err.getvalue())
+        with mock.patch.object(store, "select", return_value=[{"id": 1, "msg": crudo}]):  # lo anotado antes también
+            self.assertNotIn("{", router.a_log({}, {})["log"][0]["msg"])
 
 
 class Usuarios(unittest.TestCase):

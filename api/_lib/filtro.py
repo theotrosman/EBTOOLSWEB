@@ -71,21 +71,6 @@ def marcar(lead, por):
     store.log("%s es competencia (%s): no le escribo" % (lead["name"], por))
 
 
-def repasar():
-    """Pasa el filtro por todas las que hoy figuran como clientes. Devuelve las que salieron."""
-    fuera = []
-    for l in store.select("pr_leads", [("tipo", "eq", "cliente"), ("source", "neq", "Celular"), ("source", "neq", "Simulador")], order="score", desc=True, limit=1000, cols="id,name,source,website,site_text,email,phone,whatsapp"):
-        if de_otro_pais(l):
-            store.update_id("pr_leads", l["id"], {"tipo": "descartar", "score": 0, "last_error": "No es de Argentina"})
-            fuera.append({"id": l["id"], "name": l["name"], "por": "no es de Argentina"})
-            continue
-        por = por_su_web(l)
-        if por:
-            marcar(l, por)
-            fuera.append({"id": l["id"], "name": l["name"], "por": por})
-    return fuera
-
-
 # =========================================================================== sentido común
 # Cuánto hay que juntar para escribirle. Cada fila: normal, exigente, muy exigente.
 UMBRAL = {"vende_lo_mismo": (6, 4, 3), "mas_grande": (8, 7, 6), "interes": (6, 7, 8), "sentido": (5, 6, 7), "confianza": (5, 6, 7)}

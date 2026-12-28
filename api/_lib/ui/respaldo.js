@@ -77,7 +77,7 @@ window.Respaldo = (() => {
       return;
     }
     // ya está apagado para todos: lo que sigue es solo bajar el archivo
-    yo = null; tarjeta({ quien: d.quien, desde: d.cuando }); exportar(d);
+    yo = null; tarjeta(); exportar(d);
   }
   /** Una sección más, al final de Control. */
   function seccion(q) {
@@ -118,12 +118,12 @@ window.Respaldo = (() => {
 
   // ---------- en pausa ----------
   /** En lugar de la entrada: el archivo que se está bajando, y con cuál se reanuda. */
-  function tarjeta(q) {
+  function tarjeta() {
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
     $('admin-view').style.display = 'none'; $('barra')?.remove(); $('login-view').style.display = '';
     const div = Object.assign(document.createElement('div'), { className: 'login-card', id: 'rp-tarjeta' });
-    div.innerHTML = `<img src="assets/logo-ebtools.svg" alt="EBTOOLS" class="login-logo"><h1 class="login-title">El panel está apagado</h1><p class="login-sub">Lo apagó ${esc(q.quien)} el ${esc(new Date(q.desde).toLocaleString('es-AR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }))}. Nadie puede entrar.</p>
-      <div id="rp-bajada"></div><div id="rp-volver"><label class="rp-archivo"><input type="file" id="rp-copia" accept=".html,text/html"><b>Prenderlo con el archivo</b><span>Elegí «EBTOOLS copia del panel», el último que bajaste</span></label></div><p class="login-error" id="rp-mal" role="alert"></p>
+    div.innerHTML = `<img src="assets/logo-ebtools.svg" alt="EBTOOLS" class="login-logo"><h1 class="login-title">Sin conexión</h1><p class="login-sub">El panel está sin conexión. Por el momento no se puede acceder.</p>
+      <div id="rp-bajada"></div><div id="rp-volver"><label class="rp-archivo"><input type="file" id="rp-copia" accept=".html,text/html"><b>Elegir archivo</b></label></div><p class="login-error" id="rp-mal" role="alert"></p>
       <button type="button" class="enlace" id="rp-otra">No tengo el archivo</button><button type="button" class="btn-ghost" id="rp-salir">Salir</button>`;
     $('login-form').replaceWith(div); conPin(div);
     $('rp-copia').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) elegido(f); });
@@ -144,7 +144,7 @@ window.Respaldo = (() => {
       const mb = copia.peso / 1048576; bajar();
       c.innerHTML = `<div class="rp-papel"><b>${esc(copia.nombre)}</b><small>Completo: ${miles(copia.filas)} datos, ${mb < 1 ? miles(Math.ceil(copia.peso / 1024)) + ' KB' : miles(Math.round(mb * 10) / 10) + ' MB'}</small></div><p class="rp-nota">Está en Descargas. Guardalo bien: es la llave para prenderlo y tiene datos de tus clientes.</p><button type="button" class="btn-ghost" data-rp="bajar">Bajarlo de nuevo</button>`;
     } catch (e) {
-      c.innerHTML = `<p class="rp-nota"><b>El panel está apagado, pero el archivo no se terminó de bajar.</b> ${esc(e.aviso || (e.code ? e.message + '.' : 'Se cortó internet.'))} Los datos están a salvo. Probá de nuevo con «No tengo el archivo».</p>`;
+      c.innerHTML = `<p class="rp-nota"><b>El panel ya está cortado, pero el archivo no se terminó de bajar.</b> ${esc(e.aviso || (e.code ? e.message + '.' : 'Se cortó internet.'))} Los datos están a salvo. Probá de nuevo con «No tengo el archivo».</p>`;
       $('rp-otra').hidden = false;
     }
     $('rp-volver').hidden = $('rp-salir').hidden = false;
@@ -163,5 +163,5 @@ window.Respaldo = (() => {
     if (error) { b.disabled = false; $('rp-mal').textContent = error.code ? error.message + '.' : 'No hay internet. Probá de nuevo.'; return; }
     salir();  // las sesiones de antes ya no valen: hay que entrar de nuevo
   }
-  return { abrir: q => q.pausa ? tarjeta(q) : seccion(q) };
+  return { abrir: q => q.pausa ? tarjeta() : seccion(q) };
 })();

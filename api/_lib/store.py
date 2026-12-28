@@ -7,6 +7,7 @@ Filtros: lista de tuplas (columna, operador, valor)
 import json
 import re
 import sqlite3
+import sys
 import threading
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -322,9 +323,24 @@ def parallel(**jobs):
         return {k: f.result() for k, f in futs.items()}
 
 
+PEDIDOS = {"usuario_guardar": "guardar un usuario", "entrar": "entrar al panel", "login": "entrar a Prospección", "preguntar": "contestar una pregunta", "ml_traer": "traer las ventas de Mercado Libre",
+           "ml_conectar": "conectar Mercado Libre", "respaldo_nuevo": "hacer la copia", "cron": "la tarea automática"}
+
+
+def claro(msg):
+    """El diario lo lee gente: qué falló y qué pasó, sin códigos ni la respuesta cruda de la base."""
+    def motivo(m):
+        n = int(m[1])
+        return "la base no dio permiso." if n in (401, 403) else "la base está con problemas: hay que probar de nuevo en un rato." if n >= 500 or n == 429 else "la base no aceptó un dato."
+    t = re.sub(r"Supabase(?: Auth)? (\d{3})\b.*", motivo, str(msg), flags=re.S)
+    return re.sub(r"^Error en (\w+): ", lambda m: "No se pudo %s: " % PEDIDOS[m[1]] if m[1] in PEDIDOS else "Algo falló en Prospección: ", t)
+
+
 def log(msg, level="info"):
+    if claro(msg) != str(msg):  # el detalle, para quien arregla: queda en los registros del servidor
+        print(str(msg)[:1500], file=sys.stderr)
     try:
-        insert("pr_log", {"level": level, "msg": str(msg)[:500], "created_at": now_iso()})
+        insert("pr_log", {"level": level, "msg": claro(msg)[:500], "created_at": now_iso()})
     except Exception:
         pass
 

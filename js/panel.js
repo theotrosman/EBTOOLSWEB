@@ -95,15 +95,16 @@ async function initAuth() {
 /* La sesión no vence: queda en el dispositivo y se renueva sola hasta que la persona toca Salir. Sin internet tampoco se pierde. */
 async function retomar() {
   const guardada = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k));
-  $('login-form').classList.toggle('esperando', guardada);  // para que no parpadee el formulario mientras se fija
+  $('login-form')?.classList.toggle('esperando', guardada);  // para que no parpadee el formulario mientras se fija
   const { data, error } = await sb.auth.getSession();
   if (data.session) return entrar();
   if (guardada && error?.name === 'AuthRetryableFetchError') return sinInternet();
-  $('login-form').classList.remove('esperando');
+  $('login-form')?.classList.remove('esperando');
 }
+const avisoEntrada = t => { const e = $('login-error'); if (e) e.textContent = t; };  // la entrada puede no estar más en pantalla
 function sinInternet() {
-  $('login-form').classList.add('esperando');
-  $('login-error').textContent = 'No se pudo conectar. Tu sesión sigue abierta: apenas vuelva internet, entra sola.';
+  $('login-form')?.classList.add('esperando');
+  avisoEntrada('No se pudo conectar. Tu sesión sigue abierta: apenas vuelva internet, entra sola.');
   setTimeout(retomar, 4000);
 }
 
@@ -212,13 +213,13 @@ async function entrar() {
   if (error && !/^PGRST30/.test(error.code || '')) return sinInternet();
   else if (error || !data?.activo) {
     await sb.auth.signOut({ scope: 'local' });
-    $('login-form').classList.remove('esperando');
-    $('login-error').textContent = error || data?.vencida ? 'Tu sesión se cerró. Volvé a entrar.' : 'Tu usuario está desactivado. Hablá con quien administra el panel.';
+    $('login-form')?.classList.remove('esperando');
+    avisoEntrada(error || data?.vencida ? 'Tu sesión se cerró. Volvé a entrar.' : 'Tu usuario está desactivado. Hablá con quien administra el panel.');
     return;
   } else if (data.pausa) {
     if (yo) { yo = null; return location.reload(); }  // lo tenía abierto: que no quede en pantalla lo de antes
-    $('login-form').classList.add('esperando');
-    $('login-error').textContent = 'El panel no está disponible por ahora. Hablá con quien lo administra.';
+    $('login-form')?.classList.add('esperando');
+    avisoEntrada('El panel está sin conexión. Por el momento no se puede acceder.');
     if (data.reanuda) traerRespaldo(data);
     return;
   } else yo = data;

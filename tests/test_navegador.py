@@ -3,6 +3,7 @@
     pip install -r tests/requisitos.txt && playwright install chromium
     python3 -m unittest tests.test_navegador"""
 import base64
+import datetime
 import json
 import os
 import re
@@ -527,7 +528,7 @@ class Navegador(unittest.TestCase):
         """Entra al panel con esos permisos. Lo que se le pide a la base queda en self.llamadas; `self.cortes` = cuántas veces se corta internet."""
         yo = self.JEFA if permisos == "todo" else {**self.NICO, "permisos": permisos}
         p = self.con_sesion(yo, base, ancho=ancho)
-        self.llamadas, self.cortes, self.contesta = [], 0, {**(contesta or {})}
+        self.llamadas, self.cortes, self.contesta, self.buscado, self.movs = [], 0, {**(contesta or {})}, [], {"vivos": [], "borrados": []}
         self.fondo = {"control_avisos": {"rojos": 0, "que": None, "toca": False, "terminado": None}, "en_pausa": False, "sorpresa_mia": None, **(fondo or {})}
 
         def rpc(r):
@@ -536,6 +537,14 @@ class Navegador(unittest.TestCase):
                 return r.fulfill(status=200, headers=self.CORS)
             if nombre == "stock_lista":
                 return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(list(stock)))
+            if nombre == "movimientos_buscar":
+                b = r.request.post_data_json
+                self.buscado.append(b)
+                l = self.movs["borrados" if b["f"]["borrados"] else "vivos"]
+                gente = {m["quien"]: m["quien_nombre"] for m in l}
+                return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps({
+                    "total": len(l), "entro": sum(m["cantidad"] for m in l if m["tipo"] == "entro"), "salio": -sum(m["cantidad"] for m in l if m["tipo"] == "salio"), "conteos": sum(m["tipo"] == "conteo" for m in l),
+                    "personas": [{"id": k, "nombre": n, "n": sum(m["quien"] == k for m in l)} for k, n in gente.items()], "productos": len({m["product_id"] for m in l}), "filas": l[:b["cuantos"]]}))
             if nombre in ("control_avisos", "en_pausa", "sorpresa_mia"):  # las pide solo, de fondo
                 return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(self.fondo.get(nombre)))
             self.llamadas.append((nombre, r.request.post_data_json))
@@ -544,7 +553,7 @@ class Navegador(unittest.TestCase):
                 return r.abort()
             st, cuerpo = self.contesta.get(nombre, (200, None))
             r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
-        p.route(re.compile(r"/rpc/(stock_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa)"), rpc)
+        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa)"), rpc)
         self.entrar(p)
         expect(p.locator("#admin-view")).to_be_visible()
         p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
@@ -740,8 +749,11 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#toast")).to_contain_text("Guardado")
         self.assertIn(("control_guardar", {"abre_": "07:00", "cierra_": "18:30", "domingos_": False, "cada_": 15}), self.llamadas)
         p.click(".re-dia.mal details summary")
+        self.buscado.clear()
         p.click(".re-dia.mal [data-movs]")
-        expect(p.locator("#st-dia")).to_have_value("2026-01-11")
+        expect(p.locator("#mo-puestos")).to_contain_text("11/01")
+        expect(p.locator("#st-movs")).not_to_be_empty()
+        self.assertEqual((self.buscado[-1]["f"]["desde"], self.buscado[-1]["f"]["hasta"]), ("2026-01-11", "2026-01-11"))
         self.sin_fallas()
 
     def test_sorpresa_armar_y_mandar(self):
@@ -789,7 +801,7 @@ class Navegador(unittest.TestCase):
             bien = pines[-1] == "482913"
             if bien:
                 pasos.append("pausa")
-                self.yo = {**self.JEFA, "admin": False, "pausa": True, "reanuda": True, "quien": "Jefa", "desde": "2026-01-12T12:00:00Z"}
+                self.yo = {**self.JEFA, "admin": False, "pausa": True, "reanuda": True}
             r.fulfill(status=200 if bien else 401, content_type="application/json", body=json.dumps(
                 {"clave": "k%d" % len(pines), "cuando": "2026-01-12T12:00:00Z", "quien": "Jefa", "tablas": [{"tabla": k, "filas": len(v)} for k, v in datos.items()]} if bien else {"error": "Ese no es tu PIN."}))
         def leer(r):
@@ -857,16 +869,17 @@ class Navegador(unittest.TestCase):
         expect(p.locator(".admin-tabs [data-tab=respaldo]")).to_have_count(0)
         self.yo, self.fondo["en_pausa"] = {**self.NICO, "permisos": [], "pausa": True, "reanuda": False}, True
         p.evaluate("mirarPausa()")
-        expect(p.locator("#login-error")).to_contain_text("no está disponible")
+        expect(p.locator("#login-error")).to_contain_text("sin conexión")
         expect(p.locator("#admin-view")).to_be_hidden()
         expect(p.locator("#login-user")).to_be_hidden()
-        self.assertNotIn("apagado", p.content())
+        self.assertNotRegex(p.content(), "(?i)apagado|archivo de la copia", "no se cuenta quién ni por qué")
         self.sin_fallas()
 
     def test_borrar_y_restablecer_movimientos(self):
         m = lambda i, tipo, **k: {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": MALO, "tipo": tipo, "motivo": "rotura", "cantidad": -5, "antes": 100, "despues": 95, "unidad": "caja", "nota": MALO, "corrige": None,
                                   "quien": "x", "quien_nombre": MALO, "situacion": "activo", "diferencia": None, **k}
-        p = self.deposito("todo", self.HAY, {"stock_movimientos": [m(4, "salio", situacion="deshecho"), m(3, "salio")]}, ancho=1280)
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        self.movs["vivos"] = [m(4, "salio", situacion="deshecho"), m(3, "salio")]
         p.click("[data-v=movimientos]")
         expect(p.locator("[data-borrar]")).to_have_count(1)
         expect(p.locator("[data-reponer='4']")).to_have_text("Restablecer")
@@ -879,7 +892,7 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#toast")).to_have_text("Borrado. Ahora quedan 100 cajas")
         (_, a), (_, b) = self.llamadas
         self.assertEqual((a, a["movimiento"], a["reponer"]), (b, 3, False))
-        self.tabla(p, "stock_movimientos", [m(9, "borro", corrige=3), m(3, "salio")])
+        self.movs["borrados"] = [m(9, "borro", corrige=3, de={"producto": MALO, "quien_nombre": MALO, "tipo": "salio", "cantidad": -5, "despues": 95, "unidad": "caja", "created_at": "2026-01-01T10:00:00Z"})]
         p.click("#st-borrados")
         expect(p.locator("#st-movs li").first).to_contain_text("borró el N.º 3")
         p.click("[data-reponer='3']")
@@ -889,12 +902,84 @@ class Navegador(unittest.TestCase):
         self.sin_fallas()
 
     def test_un_empleado_no_borra(self):
-        p = self.deposito(["escaneo"], self.HAY, {"stock_movimientos": [{"id": 3, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": "Clips", "tipo": "salio", "motivo": "rotura", "cantidad": -5, "antes": 100, "despues": 95, "unidad": "caja",
-                                                                                 "nota": "", "corrige": None, "quien": "x", "quien_nombre": "Nico", "situacion": "activo"}]})
+        p = self.deposito(["escaneo"], self.HAY)
+        self.movs["vivos"] = [self.mov(3, "salio", motivo="rotura")]
         p.click("[data-v=movimientos]")
         expect(p.locator("#st-movs li")).to_have_count(1)
         self.assertEqual(p.locator("[data-borrar]").count(), 0)
         self.assertFalse(p.is_visible("#st-borrados"))
+        p.click("#mo-filtros")
+        self.assertEqual(p.locator("#mo-panel legend").all_inner_texts(), ["Qué hizo", "Por qué", "Entre qué fechas", "Cantidad", "Ver primero"], "sin quién, sin revisar y sin conteos")
+        self.assertEqual(p.locator("#mo-panel [data-v=conteo]").count(), 0)
+        self.assertFalse(p.is_visible("#mo-exportar"))
+
+    @staticmethod
+    def mov(i, tipo="salio", **k):
+        return {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": "Clips E 510", "tipo": tipo, "motivo": "venta", "cantidad": -5 if tipo == "salio" else 5, "antes": 100, "despues": 95, "unidad": "caja", "nota": "", "corrige": None,
+                "quien": "00000000-0000-4000-8000-000000000001", "quien_nombre": "Nico Peréz", "situacion": "activo", "diferencia": None, "venta": None, "de": None, **k}
+
+    def test_baches_buscar_movimientos(self):
+        hoy = datetime.date.today()
+        venta = {"id": 41, "cliente": "Carnicería Lópéz " + MALO, "canal": "directo", "referencia": ""}
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        self.movs["vivos"] = [self.mov(9, venta=venta, nota="=HYPERLINK(1)", created_at=hoy.isoformat() + "T15:00:00Z"), self.mov(8, "entro", motivo="compra", quien="00000000-0000-4000-8000-000000000002", quien_nombre="Lucas")]
+        p.click("[data-v=movimientos]")
+        expect(p.locator("#st-movs h4").first).to_have_text("Hoy")
+        expect(p.locator("#mo-cuenta")).to_contain_text("2 movimientos")
+        expect(p.locator(".mo-venta")).to_contain_text("Carnicería Lópéz")
+        ultimo = lambda: self.buscado[-1]["f"]
+
+        def espera(cond):
+            for _ in range(60):
+                if cond():
+                    return
+                p.wait_for_timeout(50)
+            self.fail("no se pidió: %s" % ultimo())
+
+        # se escribe como se habla: lo que es fecha se separa
+        p.fill("#mo-texto", "lopez nico hoy")
+        espera(lambda: ultimo()["texto"] == "lopez nico")
+        self.assertEqual(ultimo(), {"texto": "lopez nico", "borrados": False, "desde": hoy.isoformat(), "hasta": hoy.isoformat()})
+        expect(p.locator("mark", has_text="Lópéz")).to_have_count(1)
+        expect(p.locator("mark", has_text="Nico").first).to_be_visible()
+        expect(p.locator("#mo-rangos .on")).to_have_text("Hoy")
+        p.click("#mo-rangos [data-rango=ayer]")
+        expect(p.locator("#mo-texto")).to_have_value("lopez nico")
+        espera(lambda: ultimo()["desde"] == (hoy - datetime.timedelta(days=1)).isoformat())
+        p.click("#mo-rangos [data-rango='']")
+        p.fill("#mo-texto", "rotura 5/1/2026")
+        espera(lambda: ultimo()["texto"] == "rotura")
+        self.assertEqual((ultimo()["desde"], ultimo()["hasta"]), ("2026-01-05", "2026-01-05"))
+        p.fill("#mo-texto", "")
+        espera(lambda: "desde" not in ultimo())
+        # filtros: se suman, se ven y se sacan de a uno
+        p.click("#mo-filtros")
+        p.click("#mo-panel [data-v=salio]")
+        p.click("#mo-panel [data-v=sinventa]")
+        p.fill("#mo-min", "3")
+        p.press("#mo-min", "Tab")
+        espera(lambda: "min" in ultimo())
+        self.assertEqual(ultimo(), {"texto": "", "borrados": False, "acciones": ["salio"], "solo": ["sinventa"], "min": 3})
+        expect(p.locator("#mo-puestos [data-quitar]")).to_have_count(4)
+        p.click("[data-quitar='acciones:salio']")
+        espera(lambda: "acciones" not in ultimo())
+        p.click("[data-quitar=todo]")
+        espera(lambda: ultimo() == {"texto": "", "borrados": False})
+        expect(p.locator("#mo-puestos [data-quitar]")).to_have_count(0)
+        # tocar un nombre, un producto o una venta en la lista filtra por eso
+        for que, sale in (("venta:41", {"venta": 41}), ("producto:7", {"producto": 7}), ("persona:00000000-0000-4000-8000-000000000002", {"quienes": ["00000000-0000-4000-8000-000000000002"]})):
+            p.locator(f"#st-movs [data-ir-a='{que}']").first.click()
+            espera(lambda: set(sale) <= set(ultimo()))
+            self.assertEqual({k: ultimo()[k] for k in sale}, sale)
+        # la planilla: lo que parece una fórmula va como texto
+        with p.expect_download() as d:
+            p.click("#mo-exportar")
+        with open(d.value.path(), encoding="utf-8-sig") as f:
+            filas = f.read().splitlines()
+        self.assertEqual(len(filas), 3)
+        self.assertIn("'=HYPERLINK(1)", filas[1])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
 
     def tabla(self, p, nombre, filas):
         p.route(f"**/rest/v1/{nombre}*", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(filas)))
@@ -918,6 +1003,7 @@ class Navegador(unittest.TestCase):
         m = lambda i, tipo, c, a, d, quien="Nico": {"id": i, "created_at": "2026-01-01T10:00:00Z", "product_id": 7, "producto": MALO, "tipo": tipo, "motivo": {"conteo": "falta"}.get(tipo, "venta"), "cantidad": c, "antes": a, "despues": d,
                                                     "unidad": "caja", "nota": MALO, "corrige": None, "quien": "x", "quien_nombre": quien, "situacion": "activo", "diferencia": c if tipo == "conteo" else None}
         p = self.deposito("todo", self.HAY, {"stock_movimientos": [m(6, "conteo", -5, 190, 185)]})
+        self.movs["vivos"] = [m(6, "conteo", -5, 190, 185)]
         p.click("[data-v=baches]")
         expect(p.locator(".st-bache strong")).to_have_text("Faltan 5 cajas")
         p.route("**/rest/v1/stock_movimientos*", lambda r: r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps([m(5, "salio", -10, 200, 190), m(4, "salio", -40, 240, 200, "Lucas"), m(3, "salio", -10, 250, 240), m(2, "conteo", -1, 251, 250), m(1, "salio", -1, 252, 251)])))
@@ -974,6 +1060,7 @@ class Navegador(unittest.TestCase):
         p = self.deposito("todo", ancho=1280, pestana="etiquetas")
         p.fill("#et-buscar", "picadora")
         p.click("#et-res button")
+        self.assertFalse(p.is_checked("#et-color"), "de fábrica, para la impresora de etiquetas: blanco y negro")
         p.select_option("#et-tam", "60x40")
         p.fill("#et-copias", "3")
         expect(p.locator("#et-imprimir")).to_have_text("Imprimir 3 stickers")
@@ -1003,7 +1090,7 @@ class Navegador(unittest.TestCase):
               x.drawImage(im, 530 - im.width * k / 2, 530 - im.height * k / 2, im.width * k, im.height * k); out.push(jsQR(x.getImageData(0, 0, 1060, 1060).data, 1060, 1060)?.data || ''); }
             return out; }"""
         for caso, dice in (((7, None, "60x60", "uso", "color"), "7"), ((7, None, "100x50", "insumos", "color"), "7/insumos"), ((None, "clips", "60x80", "insumos", "color"), "clips"), ((None, "picadoras", "80x80", "uso", "color"), "picadoras"),
-                           ((7, None, "50x25", "uso", "negro"), "7"), ((7, None, "50x30", "insumos", "negro"), "7/insumos")):
+                           ((7, None, "60x60", "uso", "negro"), "7"), ((7, None, "100x50", "insumos", "negro"), "7/insumos"), ((None, "picadoras", "60x80", "uso", "negro"), "picadoras"), ((7, None, "50x25", "uso", "negro"), "7"), ((7, None, "50x30", "insumos", "negro"), "7/insumos")):
             with self.subTest(caso):
                 self.assertEqual(p.evaluate(leer, list(caso)), ["https://www.ebtools.com.ar/q/" + dice] * 3)
 

@@ -268,11 +268,6 @@ def a_tick(b, s):
     return tasks.tick(budget_s=min(_int(b.get("budget"), 25), 45))
 
 
-def a_tasks(b, s):
-    return {"pendientes": tasks.pending_count(),
-            "errores": store.select("pr_tasks", [("status", "eq", "error")], order="id", desc=True, limit=20)}
-
-
 def a_tasks_clear(b, s):
     store.update("pr_tasks", [("status", "in", ["pendiente", "procesando"])], {"status": "cancelada"})
     tasks.set_paused(False)
@@ -378,11 +373,6 @@ def a_contacto(b, s):
     if not b.get("probar") and out.get("site_text"):
         tasks.enqueue_analysis([lead], "contactos")
     return {"hallado": {k: v for k, v in out.items() if k != "site_text"}, "pistas": pistas, **({"vistos": vistos} if b.get("probar") else {})}
-
-
-def a_contactos_buscar(b, s):
-    """Pone en cola las que faltan, de a tandas."""
-    return {"en_cola": tasks.contactos_step(s, min(max(_int(b.get("n"), 40), 1), 80))}
 
 
 def a_registro(b, s):
@@ -546,16 +536,6 @@ def a_registro_export(b, s):
     return {"csv": "\ufeff" + out.getvalue()}
 
 
-def a_filtrar(b, s):
-    """Con id, muestra si esa empresa es competencia y por qué, sin tocar nada. Sin id, repasa a todas las que figuran como clientes."""
-    if b.get("id"):
-        lead = _lead(b["id"])
-        sitio = filtro.adentro_de_su_sitio(lead)
-        f = {} if sitio else filtro.juzgar(lead, catalog.by_ids((lead.get("analysis") or {}).get("productos") or []), s, True)[0]
-        return {"name": lead["name"], "por_su_web": filtro.por_su_web(lead), "adentro_de_su_sitio": sitio, "juicio": f}
-    return {"fuera": filtro.repasar()}
-
-
 def a_filtro_corregir(b, s):
     """Vos decís qué es: queda marcado y el filtro lo usa de ejemplo de ahí en más."""
     if b.get("fallo") not in ("compite", "no", "si"):
@@ -684,18 +664,12 @@ def a_campaign(b, s):
     return dict(mail.campaign_state(s), hizo=hizo)
 
 
-def a_autopilot_run(b, s):
-    """Ejecuta UN paso del piloto ahora (respeta todo: si está apagado no hace nada)."""
-    _need_mail()
-    return mail.autopilot_step(s)
-
-
 def a_stats(b, s):
     return stats.mail_stats(days=_int(b.get("days"), 30) if b.get("days") not in (None, "", 0, "0") else None)
 
 
 def a_log(b, s):
-    return {"log": store.select("pr_log", order="id", desc=True, limit=100)}
+    return {"log": [dict(r, msg=store.claro(r["msg"])) for r in store.select("pr_log", order="id", desc=True, limit=100)]}
 
 
 # ---------- simulador ----------
@@ -1086,7 +1060,7 @@ def handle(method, query, body, headers, ip):
                 return usuarios.respaldo(quien, body.get("pin"), auth._ip_hash(ip))
             return 200, {k: (UI_DIR / ("respaldo." + k)).read_text(encoding="utf-8") for k in ("js", "css")}
         if auth.pausa() and not (auth.yo(headers.get("x-panel", "")) or {}).get("admin"):  # reanudado solo para quien administra: a esa persona sí
-            return 423, {"error": "El panel no está disponible por ahora."}
+            return 423, {"error": "El panel está sin conexión. Por el momento no se puede acceder."}
         if a == "pin_status":
             return 200, auth.status(headers.get("x-device", ""), ip)
         if a == "login":
@@ -1132,4 +1106,4 @@ def handle(method, query, body, headers, ip):
     except Exception as e:  # nunca devolvemos un 500 mudo: el panel muestra el motivo
         store.log("Error en %s: %s" % (a, _sin_claves(e)), "error")
         # a quien no entró con el PIN no se le cuenta qué falló adentro
-        return 500, {"error": _sin_claves(e)[:400] if adentro else "Algo falló de nuestro lado. Probá de nuevo en un rato."}
+        return 500, {"error": store.claro(_sin_claves(e))[:400] if adentro else "Algo falló de nuestro lado. Probá de nuevo en un rato."}

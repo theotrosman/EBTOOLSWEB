@@ -17,7 +17,7 @@ const Stock = (() => {
   };
   const dibujo = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DIBUJOS[k]}</svg>`;
   const POR_VEZ = 40;
-  let filas = new Map(), gente = [], vista = 'productos', busca = '', filtro = '', familia = '', deProducto = null, quien = '', dia = '', hasta = POR_VEZ, borrados = false;
+  let filas = new Map(), gente = [], vista = 'productos', busca = '', filtro = '', familia = '', hasta = POR_VEZ, borrados = false;
   let h = null;  // la hoja abierta: { p, modo, motivo, n, pedido, listo }
 
   const mueve = () => yo.admin || yo.permisos.includes('escaneo');
@@ -234,13 +234,36 @@ const Stock = (() => {
   }
 
   // ---------- movimientos ----------
-  const renglon = m => {
+  const CANAL = { mercadolibre: 'Mercado Libre', directo: 'Particular', qr: 'Pedido por QR' };
+  const ACCIONES = [['salio', 'Restó'], ['entro', 'Sumó'], ['conteo', 'Contó'], ['correccion', 'Deshizo']], REVISAR = [['sinventa', 'Salió sin venta'], ['nodio', 'Conteo que no dio'], ['hora', 'Fuera de hora'], ['foto', 'Con foto']];
+  const vacio = () => ({ texto: '', rango: '', desde: '', hasta: '', quienes: [], acciones: [], motivos: [], canales: [], solo: [], min: '', max: '', producto: null, venta: null, orden: '' });
+  let F = vacio(), marca = [];
+  const dia8 = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, haceDias = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
+  const RANGOS = { hoy: ['Hoy', () => [haceDias(0), haceDias(0)]], ayer: ['Ayer', () => [haceDias(1), haceDias(1)]], semana: ['Últimos 7 días', () => [haceDias(6), haceDias(0)]], mes: ['Este mes', () => { const d = haceDias(0); d.setDate(1); return [d, haceDias(0)]; }] };
+  /** En la caja también se puede escribir cuándo: "nando ayer", "rotura 12/01", "clips este mes". Lo que es fecha se separa de lo que se busca. */
+  function leer(texto) {
+    let t = ' ' + texto + ' ', de = null, cual = '';
+    for (const [k, r] of [['hoy', /\s(de )?hoy(?=\s)/i], ['ayer', /\s(de )?ayer(?=\s)/i], ['semana', /\s(de )?(esta|la|[uú]ltima) semana(?=\s)/i], ['mes', /\s(de )?(este|el) mes(?=\s)/i]]) if (!de && r.test(t)) { cual = k; de = RANGOS[k][1]().map(dia8); t = t.replace(r, ' '); }
+    const m = !de && /\s(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?(?=\s)/.exec(t);
+    if (m) { const hoy = haceDias(0), d = new Date(m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : hoy.getFullYear(), m[2] - 1, m[1], 12); if (d.getDate() === Number(m[1]) && d.getMonth() === m[2] - 1) { if (!m[3] && d > hoy) d.setFullYear(d.getFullYear() - 1); de = [dia8(d), dia8(d)]; t = t.replace(m[0], ' '); } }
+    return { texto: t.trim().replace(/\s+/g, ' '), fechas: de, rango: cual };
+  }
+  /** Lo buscado, resaltado. Compara sin tildes, letra por letra, para no correrse. */
+  function resaltar(s) {
+    s = String(s ?? ''); if (!marca.length) return esc(s);
+    const letras = [...s], pl = letras.map(c => plano(c)[0] || ' ').join(''), si = letras.map(() => false);
+    for (const w of marca) for (let i = pl.indexOf(w); i >= 0; i = pl.indexOf(w, i + 1)) si.fill(true, i, i + w.length);
+    let r = ''; letras.forEach((c, i) => { if (si[i] && !si[i - 1]) r += '<mark>'; r += esc(c); if (si[i] && !si[i + 1]) r += '</mark>'; }); return r;
+  }
+  const enlace = (que, id, html) => `<button type="button" class="mo-ir" data-ir-a="${que}:${esc(id)}">${html}</button>`;
+  const renglon = (m, soloHora) => {
     const c = m.diferencia ?? m.cantidad, antes = m.tipo === 'conteo' && m.antes !== null ? m.despues - c : m.antes, motivo = m.tipo !== 'conteo' || m.motivo === 'primero' ? m.motivo : c ? (c < 0 ? 'falta' : 'sobra') : 'coincide', que = m.tipo === 'conteo' ? 'contó' : m.tipo === 'correccion' ? 'deshizo' : c > 0 ? 'sumó' : 'restó';
     const cuanto = m.tipo === 'conteo' ? cosas(m.despues, m.unidad) : m.tipo === 'correccion' ? `el N.º ${m.corrige}` : cosas(Math.abs(c), m.unidad);
     const clase = m.tipo === 'conteo' ? (motivo === 'falta' ? 'borro' : motivo === 'sobra' ? 'freno' : 'cambio') : m.tipo === 'correccion' ? 'freno' : c > 0 ? 'creo' : 'cambio';
     const por = m.tipo === 'conteo' ? { primero: 'primer conteo', coincide: 'coincide justo', falta: `faltan ${cosas(-c, m.unidad)}`, sobra: `sobran ${cosas(c, m.unidad)}` }[motivo] : m.tipo === 'correccion' ? (m.situacion === 'viejo' ? 'después se restableció' : '') : NOMBRES[m.motivo] || m.motivo;
-    return `<li class="${clase}">${Usuarios.cara(m.quien, m.quien_nombre, `<i>${dibujo(m.tipo)}</i>`)}<p><b>${esc(m.quien_nombre)}</b> <em>${que}</em> ${esc(cuanto)} de <b>${esc(m.producto)}</b>
-      <small>${esc([por, m.nota].filter(Boolean).join(' · '))}${por || m.nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small>${yo.admin && m.foto ? `<button type="button" class="enlace" data-foto="${esc(m.foto)}">Ver la foto</button>` : ''}</p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}">${esc(cuando(m.created_at))}</time></div>${accion(m)}</li>`;
+    const v = m.venta, quienFue = yo.admin && soloHora ? enlace('persona', m.quien, resaltar(m.quien_nombre)) : `<b>${resaltar(m.quien_nombre)}</b>`, prod = soloHora ? enlace('producto', m.product_id, resaltar(m.producto)) : `<b>${resaltar(m.producto)}</b>`;
+    return `<li class="${clase}">${Usuarios.cara(m.quien, m.quien_nombre, `<i>${dibujo(m.tipo)}</i>`)}<p>${quienFue} <em>${que}</em> ${esc(cuanto)} de ${prod}
+      <small>${[por, m.nota].filter(Boolean).map(resaltar).join(' · ')}${por || m.nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small>${v ? `<span class="mo-venta">${enlace('venta', v.id, `Venta N.º ${esc(v.id)}`)} de <b>${resaltar(v.cliente)}</b><span class="ve-canal ${esc(v.canal)}">${esc(CANAL[v.canal] || v.canal)}</span></span>` : ''}${yo.admin && m.foto ? `<button type="button" class="enlace" data-foto="${esc(m.foto)}">Ver la foto</button>` : ''}</p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}" title="${esc(cuando(m.created_at))}">${esc(soloHora ? new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : cuando(m.created_at))}</time></div>${accion(m)}</li>`;
   };
   /** Quien administra puede borrar cualquiera, y volver a poner uno borrado o deshecho. */
   const accion = m => !yo.admin || !m.situacion || m.tipo === 'correccion' ? '' : m.situacion === 'activo' ? `<button type="button" class="icon-btn" data-borrar="${esc(m.id)}" aria-label="Borrar el movimiento N.º ${esc(m.id)}" title="Borrar">${dibujo('tacho')}</button>`
@@ -261,20 +284,61 @@ const Stock = (() => {
     toast(`${reponer ? 'Restablecido' : 'Borrado'}. ${data.despues === null ? 'Hay que contar el producto de nuevo' : data.cantidad ? `Ahora quedan ${cosas(data.despues, data.unidad)}` : 'La cantidad de ahora no cambia'}`);
     cargar();
   }
+  /** Lo que se le pide a la base: lo escrito más los filtros. */
+  function pedido() {
+    const l = leer(F.texto), [desde, hasta_] = l.fechas || [F.desde, F.hasta], f = { texto: l.texto, borrados };
+    if (desde) f.desde = desde; if (hasta_) f.hasta = hasta_;
+    for (const k of ['quienes', 'acciones', 'motivos', 'canales', 'solo']) if (F[k].length) f[k] = F[k];
+    for (const k of ['min', 'max']) if (F[k] !== '') f[k] = Number(F[k]);
+    for (const k of ['producto', 'venta', 'orden']) if (F[k]) f[k] = F[k];
+    return f;
+  }
+  const grupo = (titulo, k, l) => l.length ? `<fieldset><legend>${titulo}</legend><div>${l.map(([v, n]) => `<button type="button" class="pill${F[k].includes(v) ? ' on' : ''}" data-k="${k}" data-v="${esc(v)}" aria-pressed="${F[k].includes(v)}">${esc(n)}</button>`).join('')}</div></fieldset>` : '';
+  function pintarFiltros() {
+    const l = leer(F.texto), libre = !l.fechas && !F.desde && !F.hasta, rango = l.fechas ? l.rango : F.rango;  // la fecha escrita manda
+    $('mo-rangos').innerHTML = `<button type="button" class="pill${libre ? ' on' : ''}" data-rango="">Todo</button>` + Object.entries(RANGOS).map(([k, [n]]) => `<button type="button" class="pill${rango === k ? ' on' : ''}" data-rango="${k}">${n}</button>`).join('') + `<button type="button" class="pill${!libre && !rango ? ' on' : ''}" data-rango="otro">Otras fechas</button>`;
+    $('mo-panel').innerHTML = (yo.admin ? grupo('Quién', 'quienes', gente.map(u => [u.id, u.nombre])) : '') + grupo('Qué hizo', 'acciones', ACCIONES.filter(([k]) => yo.admin || k !== 'conteo')) + grupo('Por qué', 'motivos', [...MOTIVOS.salio, ...MOTIVOS.entro])
+      + (yo.admin ? grupo('Venta de', 'canales', Object.entries(CANAL)) + grupo('Para revisar', 'solo', REVISAR) : '')
+      + `<fieldset><legend>Entre qué fechas</legend><div class="mo-dos"><label>Desde<input type="date" id="mo-desde" value="${esc(F.desde)}"></label><label>Hasta<input type="date" id="mo-hasta" value="${esc(F.hasta)}"></label></div></fieldset>
+      <fieldset><legend>Cantidad</legend><div class="mo-dos"><label>De<input id="mo-min" inputmode="numeric" maxlength="6" value="${esc(F.min)}"></label><label>A<input id="mo-max" inputmode="numeric" maxlength="6" value="${esc(F.max)}"></label></div></fieldset>
+      <fieldset><legend>Ver primero</legend><div>${[['', 'Lo más nuevo'], ['viejo', 'Lo más viejo'], ['cantidad', 'Las cantidades más grandes']].map(([k, n]) => `<button type="button" class="pill${F.orden === k ? ' on' : ''}" data-orden="${k}" aria-pressed="${F.orden === k}">${n}</button>`).join('')}</div></fieldset>`;
+    const de = Object.fromEntries([...gente.map(u => [u.id, u.nombre]), ...ACCIONES, ...MOTIVOS.salio, ...MOTIVOS.entro, ...Object.entries(CANAL), ...REVISAR]), corta = d => d.split('-').reverse().slice(0, 2).join('/'), puestos = [];
+    for (const k of ['quienes', 'acciones', 'motivos', 'canales', 'solo']) for (const v of F[k]) puestos.push([k + ':' + v, de[v] || v]);
+    if (F.producto) puestos.push(['producto', state.products.find(p => p.id === F.producto)?.name || 'Un producto']);
+    if (F.venta) puestos.push(['venta', `Venta N.º ${F.venta}`]);
+    if (!F.rango && (F.desde || F.hasta)) puestos.push(['fechas', F.desde === F.hasta ? corta(F.desde) : `${F.desde ? 'desde ' + corta(F.desde) : ''} ${F.hasta ? 'hasta ' + corta(F.hasta) : ''}`.trim()]);
+    if (F.min !== '' || F.max !== '') puestos.push(['cantidad', `Cantidad ${F.min !== '' ? 'desde ' + F.min : ''} ${F.max !== '' ? 'hasta ' + F.max : ''}`.replace(/\s+/g, ' ').trim()]);
+    $('mo-puestos').innerHTML = puestos.map(([k, n]) => `<button type="button" class="mo-puesto" data-quitar="${esc(k)}" aria-label="Sacar el filtro ${esc(n)}">${esc(n)}<span aria-hidden="true">×</span></button>`).join('') + (puestos.length || F.texto ? '<button type="button" class="enlace" data-quitar="todo">Limpiar todo</button>' : '');
+    const n = puestos.length, g = $('mo-filtros').querySelector('b'); g.textContent = n || ''; g.hidden = !n;
+  }
+  /** Se movió algo de la búsqueda: se vuelve a la primera página. */
+  const cambio = cosa => { Object.assign(F, cosa); hasta = POR_VEZ; pintarFiltros(); pintarMovimientos(); };
+  let turno = 0;
   async function pintarMovimientos() {
-    let q = sb.from('stock_movimientos').select(yo.admin ? '*,situacion,diferencia' : '*,situacion').order('id', { ascending: false }).limit(hasta + 1);
-    q = borrados ? q.in('tipo', ['borro', 'repuso']) : q.in('tipo', ['entro', 'salio', 'conteo', 'correccion']).neq('situacion', 'borrado');
-    if (deProducto) q = q.eq('product_id', deProducto);
-    if (quien) q = q.eq('quien', quien);
-    if (dia) { const d = new Date(dia + 'T00:00'), m = new Date(d); m.setDate(m.getDate() + 1); q = q.gte('created_at', d.toISOString()).lt('created_at', m.toISOString()); }
-    const { data, error } = await q;
-    let de = new Map();
-    if (borrados && data?.length) de = new Map(((await sb.from('stock_movimientos').select('*').in('id', [...new Set(data.map(m => m.corrige))])).data || []).map(m => [m.id, m]));
+    const t = ++turno, f = pedido(), { data, error } = await sb.rpc('movimientos_buscar', { f, cuantos: hasta });
+    if (t !== turno) return;  // ya se escribió otra cosa
+    marca = plano(f.texto).split(/[\s,;]+/).filter(w => w.length > 1);
     $('st-borrados').textContent = borrados ? 'Volver a los movimientos' : 'Ver borrados';
-    $('st-solo').hidden = !deProducto;
-    $('st-solo').querySelector('span').textContent = deProducto ? 'Solo ' + (state.products.find(p => p.id === deProducto)?.name || '') : '';
-    $('st-movs').innerHTML = error ? `<li class="empty">${esc(fallo(error))}</li>` : data.slice(0, hasta).map(m => borrados ? borrado(m, de.get(m.corrige)) : renglon(m)).join('') || `<li class="empty">${borrados ? 'No hay movimientos borrados.' : deProducto || quien || dia ? 'No hay movimientos con eso.' : 'Todavía no hay movimientos.'}</li>`;
-    $('st-mas').hidden = !data || data.length <= hasta;
+    $('mo-exportar').hidden = !yo.admin || borrados || !data?.total;
+    if (error) { $('mo-cuenta').textContent = ''; $('st-mas').hidden = true; $('st-movs').innerHTML = `<p class="empty">${esc(fallo(error))}</p>`; return; }
+    const { total, entro, salio, conteos, personas, productos } = data, uno = (n, a, b) => `<b>${miles(n)}</b> ${n === 1 ? a : b}`;
+    $('mo-cuenta').innerHTML = !total ? '' : [uno(total, borrados ? 'borrado o restablecido' : 'movimiento', borrados ? 'borrados o restablecidos' : 'movimientos'), salio && uno(salio, 'salió', 'salieron'), entro && uno(entro, 'entró', 'entraron'), conteos && uno(conteos, 'conteo', 'conteos'), productos > 1 && uno(productos, 'producto', 'productos')].filter(Boolean).map(x => `<span>${x}</span>`).join('')
+      + (yo.admin && personas.length > 1 ? `<span class="mo-gente">${personas.slice(0, 6).map(p => `<button type="button" data-ir-a="persona:${esc(p.id)}">${esc(p.nombre)} <b>${miles(p.n)}</b></button>`).join('')}</span>` : '');
+    const hoy = dia8(new Date()), ayer = dia8(haceDias(1)), dias = [];
+    for (const m of data.filas) { const d = dia8(new Date(m.created_at)); if (F.orden === 'cantidad') { if (!dias.length) dias.push(['', []]); } else if (dias.at(-1)?.[0] !== d) dias.push([d, []]); dias.at(-1)[1].push(m); }
+    $('st-movs').innerHTML = dias.map(([d, l]) => `<section>${d ? `<h4>${d === hoy ? 'Hoy' : d === ayer ? 'Ayer' : esc(new Date(d + 'T12:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) === hoy.slice(0, 4) ? {} : { year: 'numeric' }) }))}</h4>` : ''}<ul class="us-historial">${l.map(m => borrados ? borrado(m, m.de) : renglon(m, !!d)).join('')}</ul></section>`).join('')
+      || `<p class="empty">${borrados && !F.texto ? 'No hay movimientos borrados.' : F.texto || $('mo-puestos').children.length || F.desde ? 'No hay ningún movimiento con eso. Probá con menos palabras o sacá un filtro.' : 'Todavía no hay movimientos.'}</p>`;
+    $('st-mas').hidden = total <= data.filas.length;
+  }
+  /** Lo que se está viendo, en una planilla. Lo que empieza con =, +, - o @ va con un apóstrofo: así Excel no lo toma como una fórmula. */
+  async function exportar(b) {
+    b.disabled = true; const { data, error } = await sb.rpc('movimientos_buscar', { f: pedido(), cuantos: 5000 }); b.disabled = false;
+    if (error) return toast(fallo(error), true);
+    const celda = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+$/.test(s)) s = "'" + s; return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }, QUE = Object.fromEntries(ACCIONES);
+    const filas_ = data.filas.map(m => { const d = new Date(m.created_at), c = m.diferencia ?? m.cantidad; return [m.id, d.toLocaleDateString('es-AR'), d.toLocaleTimeString('es-AR', { hour12: false }), m.quien_nombre, QUE[m.tipo] || m.tipo, c, m.unidad, m.producto, NOMBRES[m.motivo] || m.motivo, m.nota, m.venta?.id, m.venta?.cliente, m.venta && CANAL[m.venta.canal], m.antes, m.despues]; });
+    const csv = '\ufeff' + [['N.º', 'Fecha', 'Hora', 'Quién', 'Qué hizo', 'Cantidad', 'Unidad', 'Producto', 'Por qué', 'Nota', 'Venta', 'Cliente', 'De dónde', 'Había', 'Quedó'], ...filas_].map(r => r.map(celda).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `movimientos-${dia8(new Date())}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    if (data.total > data.filas.length) toast(`Van los primeros ${miles(data.filas.length)} de ${miles(data.total)}. Achicá las fechas para tener todos.`, true);
   }
 
   // ---------- baches: conteos que no dieron ----------
@@ -326,22 +390,19 @@ const Stock = (() => {
     if (vista === 'baches') await pintarBaches();
   }
   /** Desde un resumen: los movimientos de ese día. */
-  function verDia(d) { dia = $('st-dia').value = d; quien = ''; deProducto = null; hasta = POR_VEZ; ver('movimientos'); }
+  function verDia(d) { F = { ...vacio(), desde: d, hasta: d }; $('mo-texto').value = ''; hasta = POR_VEZ; ver('movimientos'); }
   function ver(v) {
     vista = v; borrados = false;
     document.querySelectorAll('#st-vistas button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     ['productos', 'movimientos', 'baches'].forEach(k => { $('st-' + k).hidden = k !== v; });
-    if (v === 'movimientos') pintarMovimientos();
+    if (v === 'movimientos') { pintarFiltros(); pintarMovimientos(); }
     if (v === 'baches') pintarBaches();
   }
   async function abrir() {
     $('st-vistas').hidden = !mueve();
     document.querySelectorAll('#tab-stock [data-admin]').forEach(x => { x.hidden = !yo.admin; });
     $('st-intro').textContent = !mueve() ? 'Tocá un producto y poné cuántos hay.' : cuenta() ? 'Tocá un producto para sumar, restar o contar.' : 'Tocá un producto para sumar o restar.';
-    if (yo.admin) {
-      gente = await Usuarios.cargarGente();
-      $('st-quien').innerHTML = '<option value="">Todos</option>' + gente.map(u => `<option value="${esc(u.id)}"${u.id === quien ? ' selected' : ''}>${esc(u.nombre)}</option>`).join('');
-    }
+    if (yo.admin) gente = await Usuarios.cargarGente();
     await cargar();
     if (mueve()) Ventas.traer();  // que las de Mercado Libre ya estén cuando escaneen
   }
@@ -354,10 +415,16 @@ const Stock = (() => {
     $('st-buscar').addEventListener('input', e => { busca = e.target.value; pintarProductos(); });
     $('st-pills').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; pintarProductos(); } });
     $('st-lista').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) abrirHoja(Number(b.dataset.p)); });
-    $('st-vistas').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { deProducto = null; ver(b.dataset.v); } });
-    $('st-quien').addEventListener('change', e => { quien = e.target.value; hasta = POR_VEZ; pintarMovimientos(); });
-    $('st-dia').addEventListener('change', e => { dia = e.target.value; hasta = POR_VEZ; pintarMovimientos(); });
-    $('st-solo').addEventListener('click', () => { deProducto = null; hasta = POR_VEZ; pintarMovimientos(); });
+    $('st-vistas').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) ver(b.dataset.v); });
+    let espera = 0; $('mo-texto').addEventListener('input', e => { clearTimeout(espera); espera = setTimeout(() => cambio({ texto: e.target.value.trim() }), 250); });
+    $('mo-filtros').addEventListener('click', e => { const p = $('mo-panel'); p.hidden = !p.hidden; e.currentTarget.setAttribute('aria-expanded', String(!p.hidden)); });
+    $('mo-rangos').addEventListener('click', e => { const b = e.target.closest('[data-rango]'); if (!b) return; const k = b.dataset.rango; if (k === 'otro') { $('mo-panel').hidden = false; $('mo-filtros').setAttribute('aria-expanded', 'true'); return $('mo-desde').focus(); } const [desde, hasta_] = k ? RANGOS[k][1]().map(dia8) : ['', '']; const { texto } = leer(F.texto); $('mo-texto').value = texto; cambio({ texto, rango: k, desde, hasta: hasta_ }); });
+    $('mo-panel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const { k, v, orden } = b.dataset; if (orden !== undefined) return cambio({ orden }); cambio({ [k]: F[k].includes(v) ? F[k].filter(x => x !== v) : [...F[k], v] }); $('mo-panel').querySelector(`[data-k="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); });
+    $('mo-panel').addEventListener('change', e => { const n = e.target.value.replace(/\D/g, ''); ({ 'mo-desde': () => cambio({ rango: '', desde: e.target.value }), 'mo-hasta': () => cambio({ rango: '', hasta: e.target.value }), 'mo-min': () => cambio({ min: n }), 'mo-max': () => cambio({ max: n }) })[e.target.id]?.(); });
+    $('mo-panel').addEventListener('submit', e => e.preventDefault());
+    $('mo-puestos').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if (!b) return; const [k, ...r] = b.dataset.quitar.split(':'), v = r.join(':'); if (k === 'todo') { $('mo-texto').value = ''; return cambio(vacio()); } cambio(k === 'fechas' ? { desde: '', hasta: '', rango: '' } : k === 'cantidad' ? { min: '', max: '' } : v ? { [k]: F[k].filter(x => x !== v) } : { [k]: null }); });
+    $('st-movimientos').addEventListener('click', e => { const b = e.target.closest('[data-ir-a]'); if (!b) return; const [k, id] = b.dataset.irA.split(':'); cambio(k === 'persona' ? { quienes: [id] } : { [k]: Number(id) }); $('mo-puestos').scrollIntoView({ block: 'nearest' }); });
+    $('mo-exportar').addEventListener('click', e => exportar(e.currentTarget));
     $('st-mas').addEventListener('click', () => { hasta += POR_VEZ; pintarMovimientos(); });
     $('st-revisar').addEventListener('click', revisar);
     $('st-borrados').addEventListener('click', () => { borrados = !borrados; hasta = POR_VEZ; pintarMovimientos(); });
@@ -385,7 +452,7 @@ const Stock = (() => {
         buscar: async () => { const era = h; b.disabled = true; b.textContent = 'Buscando…'; await Ventas.traer(true); if (h === era) { h.venta = undefined; elegirVenta(); } },
         nueva: () => { const era = h; Ventas.anotar({ items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
         etiqueta: () => { cerrarHoja(); pestana('etiquetas').click(); Etiquetas.abrir(id); },
-        movimientos: () => { cerrarHoja(); deProducto = id; hasta = POR_VEZ; ver('movimientos'); } })[x.h]?.();
+        movimientos: () => { cerrarHoja(); F = { ...vacio(), producto: id }; $('mo-texto').value = ''; hasta = POR_VEZ; ver('movimientos'); } })[x.h]?.();
     });
   });
   return { abrir, cerrarHoja, escaneado, verDia };

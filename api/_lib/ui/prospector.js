@@ -41,8 +41,8 @@ const ACT = {
   analyze_now: 'La IA está analizando la empresa', report: 'La IA está armando el informe', sim_generate: 'La IA está armando la prueba',
   sim_analyze_url: 'Leyendo la web y analizándola con IA', sim_reply: 'La IA está escribiendo la respuesta', email_send: 'Enviando el mail',
   email_test: 'Enviando el mail', mail_custom: 'Enviando el mail', mail_report: 'Revisando tu Gmail', mail_test: 'Probando la conexión del mail', check_replies: 'Buscando respuestas en tu casilla',
-  autopilot_run: 'Preparando los envíos', harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
-  registro: 'Trayendo el registro', registro_anotar: 'Anotando', registro_verificar: 'Comparando cada renglón con tu Gmail', registro_export: 'Armando el archivo', rubros: 'Trayendo los rubros', rubro_agregar: 'La IA está pensando cómo encontrarlos', rubro_cambiar: 'Guardando', filtro_corregir: 'Guardando lo que me enseñaste', contacto: 'Buscando su mail y teléfono en Google y en la web', contactos_buscar: 'Preparando la búsqueda de contactos', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
+  harvest_now: 'Preparando la búsqueda', search_start: 'Preparando la búsqueda', page_import: 'Preparando la lectura',
+  registro: 'Trayendo el registro', registro_anotar: 'Anotando', registro_verificar: 'Comparando cada renglón con tu Gmail', registro_export: 'Armando el archivo', rubros: 'Trayendo los rubros', rubro_agregar: 'La IA está pensando cómo encontrarlos', rubro_cambiar: 'Guardando', filtro_corregir: 'Guardando lo que me enseñaste', contacto: 'Buscando su mail y teléfono en Google y en la web', leads_bulk: 'Aplicando los cambios', leads_export: 'Armando el archivo', settings_save: 'Guardando los ajustes', lead_add: 'Guardando el cliente',
   email_update: 'Guardando el mail', stats: 'Calculando las estadísticas', board: 'Trayendo las tarjetas', leads: 'Trayendo las empresas', lead: 'Abriendo la empresa',
 };
 const W = { list: [], btn: null, t: 0, timer: null };

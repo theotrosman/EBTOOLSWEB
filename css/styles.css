@@ -67,12 +67,6 @@ body { font-family: var(--font); background: var(--white); color: var(--black); 
   margin-bottom: 20px;
 }
 
-.hero-title .accent {
-  color: var(--orange);
-  display: inline-block;
-  min-width: 220px;
-}
-
 .hero-sub {
   font-size: 1.02rem; color: var(--gray-500);
   max-width: 440px; line-height: 1.7;
@@ -378,7 +372,6 @@ section { padding: 112px 5%; }
 .about-list-title { font-size: 0.88rem; font-weight: 700; color: var(--white); margin-bottom: 2px; }
 .about-list-text { font-size: 0.78rem; color: rgba(255,255,255,0.4); line-height: 1.55; }
 
-
 /* ===================== CONTACT ===================== */
 .contact-section { background: transparent; }
 .contact-section .section-sub { margin-bottom: 0; }
@@ -634,7 +627,7 @@ footer { background: var(--gray-900); padding: 48px 5% 28px; }
   }
   .hero-right { order: -1; }
   .hero-title { font-size: clamp(2rem, 7vw, 2.8rem); }
-  .hero-title .accent { min-width: 0; }
+  
   .hero-eyebrow { justify-content: center; }
   .hero-sub { margin: 0 auto 28px; max-width: 480px; }
   .hero-btns { justify-content: center; }
