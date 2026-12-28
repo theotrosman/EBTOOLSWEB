@@ -8,12 +8,12 @@ window.Usar = function (s) {
   s.classList.add('viva');
   // qué hacer en cada momento, escrito sobre el dibujo mientras anda
   var dice = document.createElement('p'); dice.className = 'dice'; dice.setAttribute('aria-hidden', 'true'); esc.appendChild(dice);
-  function decir(v, c, f) {
+  function decir(v, c, f, r) {
     var ya = -1;
     dice.innerHTML = '<i></i>'.repeat(f.length) + '<span></span>';
     (function mira() {
       if (capa !== c) return;
-      var t = v.duration ? v.currentTime / v.duration : 0, n = 0;
+      var t = v.duration ? (v.currentTime / v.duration - r[0]) / (r[1] - r[0]) : 0, n = 0;
       f.forEach(function (x, k) { if (t >= x[0]) n = k; });
       if (n !== ya) {
         ya = n; dice.lastChild.textContent = f[n][1]; dice.lastChild.style.animation = 'none'; void dice.offsetWidth; dice.lastChild.style.animation = '';
@@ -25,7 +25,7 @@ window.Usar = function (s) {
 
   /* ---------- el escenario ---------- */
   function mostrar(n) {
-    var p = ps[n], d = p.dataset, c = document.createElement('div'), v = null, listo = false;
+    var p = ps[n], d = p.dataset, c = document.createElement('div'), v = null, listo = false, r = d.r ? d.r.split(',').map(Number) : [0, 1];
     c.className = 'capa ' + (d.t === '3d' ? 'd3' : d.t === 'clip' ? 'clip real' : d.t);
     c.style.setProperty('--p', 'url(' + d.p + ')');
     if (d.v && !quieto) {
@@ -37,21 +37,25 @@ window.Usar = function (s) {
     }
     capa = c; vid = v; clearTimeout(reloj); esc.classList.remove('tocar'); s.classList.remove('pausa');
     esc.insertBefore(c, esc.firstChild);
+    function dura() { return (v.duration || 3.4) * (r[1] - r[0]); }
+    function fin() { if (capa !== c || v.seeking) return; if (solo) return sigue(); v.currentTime = r[0] * v.duration; barra(p, dura()); andar(v); }
     function entrar() {
       if (listo || capa !== c) return;
       listo = true;
       if (d.t === 'foto' && !sobreBlanco(c.firstChild)) c.classList.add('real');
       s.style.setProperty('--f', d.f);
       c.classList.add('on');
-      dice.classList.toggle('on', !!(v && d.c)); if (v && d.c) decir(v, c, JSON.parse(d.c));
+      dice.classList.toggle('on', !!(v && d.c)); if (v && d.c) decir(v, c, JSON.parse(d.c), r);
       // se van todas las de antes, también las que no llegaron a cargar: si no, la primera foto queda tapando
       [].slice.call(esc.querySelectorAll('.capa')).forEach(function (o) { if (o !== c) { o.classList.remove('on'); setTimeout(function () { o.remove(); }, 420); } });
-      barra(p, v ? v.duration || 3.4 : 4.4);
+      barra(p, v ? dura() : 4.4);
       if (v) { if (visto) andar(v); } else if (solo && visto) reloj = setTimeout(sigue, 4400);
     }
     if (v) {
-      v.addEventListener('loadeddata', entrar); v.addEventListener('error', entrar);
-      v.addEventListener('ended', function () { if (capa !== c) return; if (solo) sigue(); else { barra(p, v.duration); andar(v); } });
+      // algunos pasos muestran solo una parte del dibujo principal
+      if (r[0]) { v.addEventListener('loadedmetadata', function () { v.currentTime = r[0] * v.duration; }); v.addEventListener('seeked', entrar); } else v.addEventListener('loadeddata', entrar);
+      v.addEventListener('error', entrar); v.addEventListener('ended', fin);
+      if (r[1] < 1) v.addEventListener('timeupdate', function () { if (v.duration && v.currentTime >= r[1] * v.duration) fin(); });
     } else { var f = c.firstChild; if (f.complete && f.naturalWidth) entrar(); else { f.onload = f.onerror = entrar; } }
     setTimeout(entrar, 1500);  // con mala señal, igual se ve la foto fija
     // el que sigue se va bajando mientras se mira este

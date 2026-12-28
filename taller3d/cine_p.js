@@ -60,9 +60,9 @@ const cargarNeum = (grande, n, emp) => () => { const A = G(conPico(() => neumC(g
 [['', false, 2], ['-grande', true, 1]].forEach(([s, g, n]) => { esc('cargar-abrochar-aire' + s, 'naranja', [30, 26, 300, 14, 52, 4], n > 1 ? 3.6 : 2.8, cargarNeum(g, n, false), { velo: .05, tapa: .3 }); esc('empujador-abrochar-aire' + s, 'amarillo', [30, 26, 300, 14, 52, 4], 2.8, cargarNeum(g, n, true), { velo: .05, tapa: .4 }); });
 
 // ---------- tijeras extensibles: estirar los mangos y abrirla ----------
-[['podar-larga', 'bypass'], ['podar-yunque', 'yunque']].forEach(([k, tipo]) => {
-  esc('estirar-' + k, 'naranja', [-22, 12, 440, 0, 78, 0], 3, () => { const c = cizallon(tipo)(), es = []; c.g.traverse(o => { if (o.name === 'estira') es.push(o); }); c.cerrar(.1); poner(c.g, 0, 160, 0); const fl = [-1, 1].map(() => flecha(26, M.blanco, .9)), F = fl.map(f => G(f)); return { o: G(c.g, F), cada(t) { const s = tr(t, .16, .52) - tr(t, .94, 1); es.forEach(e => { e.position.y = 28 * (1 - s); }); F.forEach((f, i) => { const q = i ? 1 : -1; f.position.set(q * 48, 66 - 14 * s, 6); f.rotation.z = PI + q * .36; f.scale.setScalar(iv(t, .06, .14, .5, .6) || .001); }); } }; }, { velo: .04, tapa: .5, area: 170 });
-  esc('abrir-' + k, 'amarillo', [-40, 10, 330, 4, 122, 10], 3, () => { const e = C[k].hacer(); return { o: e.o, cada(t) { e.cada(t < .5 ? .3 * sv(t / .5) : .3 * (1 - sv(cl((t - .9) / .1)))); } }; }, { velo: .04, tapa: .6, area: 180 });
+[['podar-larga', 'bypass'], ['podar-yunque', 'yunque'], ['podar-cerco', 'cerco']].forEach(([k, tipo]) => {
+  esc('estirar-' + k, 'naranja', tipo === 'cerco' ? [-22, 12, 520, 0, 112, 0] : [-22, 12, 440, 0, 78, 0], 3, () => { const c = cizallon(tipo)(), es = []; c.g.traverse(o => { if (o.name === 'estira') es.push(o); }); c.cerrar(.1); poner(c.g, 0, 160, 0); const fl = [-1, 1].map(() => flecha(26, M.blanco, .9)), F = fl.map(f => G(f)); return { o: G(c.g, F), cada(t) { const s = tr(t, .16, .52) - tr(t, .94, 1); es.forEach(e => { e.position.y = 28 * (1 - s); }); F.forEach((f, i) => { const q = i ? 1 : -1; f.position.set(q * 48, 66 - 14 * s, 6); f.rotation.z = PI + q * .36; f.scale.setScalar(iv(t, .06, .14, .5, .6) || .001); }); } }; }, { velo: .04, tapa: .5, area: 170 });
+  if (tipo !== 'cerco') esc('abrir-' + k, 'amarillo', [-40, 10, 330, 4, 122, 10], 3, () => { const e = C[k].hacer(); return { o: e.o, cada(t) { e.cada(t < .5 ? .3 * sv(t / .5) : .3 * (1 - sv(cl((t - .9) / .1)))); } }; }, { velo: .04, tapa: .6, area: 180 });
 });
 
 // ---------- lubricador: el aceite entra por el tornillo del costado ----------

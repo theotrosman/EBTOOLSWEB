@@ -74,3 +74,8 @@ esc('cortar-linea', 'naranja', [20, 14, 244, 12, 38, 0], 3, () => { const pal = 
 conFlecha('filtro', [16, 12, 260, 0, 52, 0], 0, 22, 26); conFlecha('filtro-doble', [16, 12, 330, 0, 54, 0], 0, 20, 28); conFlecha('regulador', [18, 12, 240, 4, 46, 0], 8, 10, 14, .8); conFlecha('regulador-caudal', [16, 12, 210, 4, 32, 0], 2, 0, 16);
 
 export { lubric, OILA };
+
+// ---------- limpiar antes y después de engrasar ----------
+const trapito = () => bulto(9, mat('#f2eee4', { roughness: 1, clearcoat: 0 }), 1.35, .75, .75, .13), TIERRA = mat('#6b4a2c', { roughness: 1, clearcoat: 0 });
+esc('limpiar-alemite', 'naranja', [18, 20, 200, 0, 40, 0], 3, () => { const tp = trapito(), su = rep(16, i => { const a = h(i) * 6.28, y = h(i, 1); return poner(bulto(1.1 + h(i, 2) * .9, TIERRA, 1, .8, 1, .2), Math.cos(a) * mez(5.4, 2.4, y), mez(40, 51, y), Math.sin(a) * mez(5.4, 2.4, y)); }); return { o: G(rotula(), su, tp), cada(t) { const e = iv(t, .06, .18, .78, .92), s = t * PI * 9; tp.position.set(mez(56, 5 * Math.sin(s), e), mez(74, 47 + 3 * Math.cos(s * .5), e), 7); tp.rotation.y = s * .5; su.forEach((o, i) => { o.visible = t < .22 + i * .034; }); } }; }, { velo: .05, tapa: .4 });
+esc('limpiar-grasa', 'amarillo', [18, 15, 250, 0, 30, 0], 3, () => { const s = sale(), tp = trapito(); return { o: G(rotula(), s, tp), cada(t) { const e = iv(t, .05, .16, .84, .95), a = mez(PI * 1.1, -PI * .1, tr(t, .16, .82)); tp.position.set(mez(70, Math.cos(a) * 21, e), mez(60, 14, e), mez(30, Math.abs(Math.sin(a)) * 21 + 3, e)); tp.rotation.y = a; s.forEach((o, i) => { const an = i / 9 * PI * 2, q = cl((t - (an <= PI ? mez(.72, .2, an / PI) : .3)) / .1); o.scale.set(1.2 * (1 - q) + .001, .8 * (1 - q) + .001, 1 - q + .001); }); } }; }, { velo: .05, tapa: .34 });

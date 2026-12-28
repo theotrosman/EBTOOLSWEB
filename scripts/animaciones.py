@@ -40,19 +40,19 @@ PASOS = {
     "mano|Nunca metas la mano en marcha": "no-mano-*", "mano|Nunca metas los dedos": "no-mano-*", "mano|Lejos del fuego y con el motor frío": "lejos-fuego", "ojo|Lejos del fuego": "lejos-fuego", "ojo|Lejos de los cables": "lejos-cables-*",
     # luz
     "enchufe|Apagala y desenchufala": "desenchufar", "enchufe|Desenchufala antes de lavar": "desenchufar", "enchufe|Desenchufá la máquina": "desenchufar", "enchufe|Desenchufá la picadora": "desenchufar", "enchufe|Perilla en cero y desenchufala": "desenchufar",
-    "enchufe|Todo apagado": "desenchufar", "enchufe|Cortá la luz y vaciá el tanque": "corte-luz", "mano|Que lo ponga un electricista": "*",
+    "enchufe|Todo apagado": "desenchufar", "enchufe|Cortá la luz y vaciá el tanque": "corte-luz", "mano|Que lo ponga un electricista": "corte-luz",
     # aire
     "aire|Aire limpio y seco": "filtro", "aire|Aire limpio, entre 2 y 3,5 bar": "filtro", "aire|Conectá el aire": "conectar-aire", "aire|Recién ahora, conectá el aire": "conectar-aire", "aire|Conectá y esperá que gire": "*", "aire|Conectá, esperá que gire y cortá": "*",
     "aire|Cortá el aire al terminar": "cortar-aire", "aire|Desconectá el aire": "cortar-aire", "aire|Desconectá el aire al terminar": "cortar-aire", "aire|Elegí el sentido y conectá": "conectar-aire", "aire|Enchufá la pieza al acople": "conectar-aire",
     "aire|Entre 50 y 70 PSI": "regulador", "aire|Sin presión en la línea": "cortar-linea", "aire|Vaciá el tanque": "vaciar-tanque", "aire|Conectala sin presión": "acople", "aire|Apretalo derecho en la válvula": "*", "aire|Apretá el pico en la válvula": "*",
-    "cinta|Teflón en la rosca": "teflon", "cinta|Teflón y apretá": "teflon", "apretar|Apretá con llave": "apretar-llave", "apretar|Un lado en la manguera y otro en la herramienta": "apretar-llave", "agua|Probá con agua y jabón": "jabon",
+    "cinta|Teflón en la rosca": "teflon", "cinta|Teflón y apretá": "teflon", "apretar|Apretá con llave": "apretar-llave", "apretar|Enroscala en el inflador": "apretar-llave", "mano|Poné el pico y bajá la traba": "*", "apretar|Un lado en la manguera y otro en la herramienta": "apretar-llave", "agua|Probá con agua y jabón": "jabon",
     "ojo|Mirá la flecha": "flecha-*", "ojo|Mirá que sea la misma rosca": "misma-rosca", "agua|Vaciá el agua seguido": "purgar-*", "ojo|Cerca de la herramienta": "*", "aceite|Cargá aceite para neumáticas": "aceite-lubricador", "bien|Rellenalo antes de que se vacíe": "aceite-lubricador",
     "presion|Girá la perilla de a poco": "*", "presion|Inflá de a poco": "*", "presion|Leé el número": "*", "presion|Probá que corte solo": "*", "ojo|Con la rueda fría": "tapita", "ojo|Mirá la presión que lleva": "manometro", "bien|Poné la tapita": "tapita",
     "ojo|Revisala antes de usarla": "revisar-*", "mano|Desplegala sin nudos": "*", "caja|Soltá el aire y enrollala": "*", "caja|Soltá el aire y enrollala#manguera-desplegar": "manguera-enrollar",
     # aceite y grasa
     "aceite|Dos gotas de aceite por día": "aceitar-*", "aceite|Una gota de aceite": "aceitar-*", "aceite|Limpialo antes de guardarlo": "limpiar-*",
     "aceite|Limpiá la savia y aceitá": "aceitar-*", "aceite|Limpiá y aceitá": "aceitar-*", "aceite|Secala y cerrala": "aceitar-*", "balde|Cargá la grasa": "cargar-grasa", "apretar|Encajá la punta derecha": "*", "apretar|Limpiá y encajá la punta": "*",
-    "agua|Limpiá el alemite": "*", "bien|Limpiá lo que sobra": "*",
+    "agua|Limpiá el alemite": "limpiar-alemite", "bien|Limpiá lo que sobra": "limpiar-grasa",
     # lavar
     "agua|Desarmá, lavá y secá": "lavar-piezas", "agua|Desarmá, lavá y secá@picadora-manual": "lavar-cuchilla", "agua|Desarmá, lavá y secá@mezcladora-manual": "lavar-paletas", "agua|Desarmá, lavá y secá@hamburguesas": "lavar-molde",
     "agua|Lavala antes de que se seque la masa": "lavar-piezas", "agua|Lavala apenas terminás": "lavar-revocadora", "agua|Sacá los tapones del costado y lavala": "lavar-*", "agua|Lavala enseguida": "lavar-*", "agua|Lavala enseguida@cortadora-papas": "lavar-reja", "agua|Lavala enseguida@textura": "lavar-textura",
@@ -69,18 +69,42 @@ PASOS = {
     "ojo|Usalas siempre en pareja": "cuchilla-gira", "carne|Carne en tiras y bien fría": "carne-tiras", "manija|Girá parejo": "*", "manija|Girá la manija": "*",
     "balde|Sumá los condimentos": "condimentar-*", "carne|Papel, carne y otro papel": "hamburguesa-poner", "carne|Poné la carne": "hamburguesa-poner", "manija|Bajá la palanca hasta el fondo": "*", "manija|Bajá la palanca hasta el fondo@hamburguesas": "hamburguesa-bajar",
     "bien|Subila y sacala con el papel": "hamburguesa-sacar", "carne|Poné el bife por arriba": "*", "carne|Soltá el bife por arriba": "*", "ojo|Pasalo dos veces": "*", "mano|Prendela y deslizá el carro": "*", "hilo|Poné el rollo de hilo en la rueda": "poner-hilo",
-    "cuchilla|Poné la cuchilla y ajustala": "*", "manija|Poné la papa y bajá la palanca": "*", "cuchilla|Poné el disco": "*", "bien|Probá con poco": "*", "balde|Queso duro, pan seco o chocolate": "*", "cuchilla|Cortá la fruta al medio": "cortar-fruta",
+    "cuchilla|Poné la cuchilla y ajustala": "cuchilla-*", "manija|Poné la papa y bajá la palanca": "*", "cuchilla|Poné el disco": "disco-*", "bien|Probá con poco": "*", "balde|Queso duro, pan seco o chocolate": "*", "cuchilla|Cortá la fruta al medio": "cortar-fruta",
     "manija|Ponela y bajá la palanca": "*", "bien|Sacá la cáscara": "*", "bolsa|Poné la tripa": "tripa", "caja|Guardalos secos": "guardar", "ojo|Que sea el de tu máquina": "*", "bien|Colgalo para secar": "*-secar", "mano|Ponételo sobre la ropa": "*-puesto",
     # construcción y agro
     "mano|Cerrá los mangos hasta el fondo": "*", "ojo|Mirá el anillo": "anillo", "ojo|A 5 o 10 cm y siempre moviendo": "*", "cinta|Envolvé con cinta para injertos": "encintar", "cinta|Uní y encintá": "encintar", "cinta|Poné el rollo en el tambor": "rollo-*", "clip|Cargá los clips en el riel de metal": "clips-*", "mano|Metela en el tallo y cerrá una vez": "tomar-*", "mano|Abrí la mano": "abrir-*", "mano|Tirá para atrás y cerrá hasta el fondo": "cerrar-*",
     "cinta|Envolvé tirante": "*", "corte|Uní las dos partes": "unir-injerto", "ojo|Revisalo": "*", "corte|Cortá las dos partes": "injertar-corte", "corte|Cortá alejándote del cuerpo": "*", "corte|Limpiá el corte": "pasta-corte", "balde|Cubrilo todo": "*", "caja|Cerrá bien el pote": "pasta-tapa",
-    "corte|Cortá en diagonal": "*", "ojo|Mirá el grosor": "*", "corte|Cortá parado al costado": "cortar-costado-*", "apretar|Trabá bien el largo": "trabar-largo-*", "apretar|Trabá bien la pértiga": "trabar-largo-*", "mano|Estirá los dos mangos igual": "estirar-*", "corte|Abrila y poné la rama bien adentro": "abrir-*", "corte|Cerrá con los dos brazos": "*",
+    "corte|Cortá en diagonal": "diagonal-*", "corte|Emparejá de a tramos": "*", "ojo|Mirá el grosor": "*", "corte|Cortá parado al costado": "cortar-costado-*", "apretar|Trabá bien el largo": "trabar-largo-*", "apretar|Trabá bien la pértiga": "trabar-largo-*", "mano|Estirá los dos mangos igual": "estirar-*", "corte|Abrila y poné la rama bien adentro": "abrir-*", "corte|Cerrá con los dos brazos": "*",
     # neumáticas
-    "apretar|Poné el disco o la piedra": "poner-piedra", "apretar|Poné el tubo de impacto": "poner-tubo-*", "mano|Empezá la tuerca a mano": "*", "apretar|Poné el cincel": "cincel", "mano|Apoyá antes de apretar": "*", "mano|Trabajá sin forzar": "*",
+    "apretar|Poné el disco o la piedra": "poner-piedra", "apretar|Poné el tubo de impacto": "poner-tubo-*", "mano|Empezá la tuerca a mano": "tuerca-mano", "apretar|Poné el cincel": "cincel", "mano|Apoyá antes de apretar": "*", "mano|Trabajá sin forzar": "*",
     "apretar|Sacá el viejo": "*", "mano|Probá que trabe el cincel": "cincel", "apretar|Boquilla del mismo diámetro": "*", "mano|Remache hasta el fondo": "*", "balde|Arena seca y tamizada": "tamizar-arena", "ojo|Movela siempre": "*", "mano|Movela siempre": "*",
-    "balde|Colá y diluí la pintura": "colar-pintura", "ojo|Probá en un cartón": "*", "mano|Pasadas parejas": "*", "balde|Cargá el material bien mezclado": "cargar-tolva", "mano|Usá una por vez": "*",
+    "balde|Colá y diluí la pintura": "colar-pintura", "ojo|Probá en un cartón": "carton-*", "mano|Pasadas parejas": "*", "balde|Cargá el material bien mezclado": "cargar-tolva", "mano|Usá una por vez": "*",
     "ojo|Fijate que sea la medida": "*", "apretar|Ponelo y ajustá": "*", "bien|Probá despacio": "*",
 }
+
+
+# los pasos que usan una parte del dibujo principal: (desde, hasta) y, si hace falta, lo que se lee en esa parte
+_podar = (0, .32, [(0, "Tiene que entrar cómoda entre los filos")])
+TRAMOS = {
+    "aire|Apretalo derecho en la válvula": (0, .32), "presion|Leé el número": (.24, 1), "aire|Apretá el pico en la válvula": (0, .24), "presion|Inflá de a poco": (.2, 1),
+    "apretar|Ponelo y ajustá": (0, .4), "bien|Probá despacio": (.38, 1), "ojo|Fijate que sea la medida": (0, .36, [(0, "El agujero tiene que ser igual al del viejo")]),
+    "manija|Ponela y bajá la palanca": (0, .6), "bien|Sacá la cáscara": (.6, 1), "carne|Poné el bife por arriba": (0, .36), "manija|Girá la manija": (.26, 1), "ojo|Pasalo dos veces": (0, 1, [(0, "Girá el bife y pasalo otra vez")]),
+    "mano|Desplegala sin nudos#manguera-espiral": (0, .52), "mano|Desplegala sin nudos#manguera-naranja": (0, .52), "caja|Soltá el aire y enrollala#manguera-espiral": (.5, 1), "caja|Soltá el aire y enrollala#manguera-naranja": (.5, 1),
+    "ojo|Mirá el grosor": _podar, "ojo|Revisalo": (.76, 1, [(0, "Cuando prenda, aflojala")]), "apretar|Boquilla del mismo diámetro": (0, .38, [(0, "El remache entra justo en la boquilla")]),
+    "apretar|Encajá la punta derecha": (0, .8), "balde|Queso duro, pan seco o chocolate": (0, .5), "mano|Poné el pico y bajá la traba": (.42, 1), "ojo|Que sea el de tu máquina": (0, 1, [(0, "Este es para las que usan clip 711")]),
+}
+
+
+def tramo(ver, titulo, h):
+    """(desde, hasta, textos) si ese paso muestra solo una parte del dibujo h; None si lo muestra entero."""
+    c = f"{ver}|{titulo}"
+    r = TRAMOS.get(f"{c}#{h}") or TRAMOS.get(c)
+    if not r:
+        return None
+    a, b = r[:2]
+    f = [(d, t) for d, t in fases(h)]
+    dentro = [x for k, x in enumerate(f) if x[0] < b - .02 and (f[k + 1][0] if k + 1 < len(f) else 1) > a + .02]
+    return a, b, r[2] if len(r) > 2 else [(max(0, round((d - a) / (b - a), 3)), t) for d, t in dentro]
 
 
 def heroe(i):
@@ -239,7 +263,7 @@ FASES = {
     "tiernizar": [(0, "Soltá el bife por arriba"), (.28, "Girá la manija"), (.6, "Sale por abajo")], "tiernizar-elec": [(0, "Soltá el bife por arriba"), (.3, "Pasa solo entre las cuchillas"), (.6, "Sale por abajo")],
     "fiambre": [(0, "Deslizá el carro, parejo"), (.5, "En cada pasada corta una feta")], "bastones": [(0, "Poné la papa"), (.26, "Bajá la palanca de una sola vez"), (.5, "Salen todos los bastones juntos")],
     "multi": [(0, "Meté la verdura por el caño"), (.28, "Bajala con el empujador"), (.52, "Sale cortada por abajo")], "cubetear": [(0, "El disco de arriba corta la rodaja"), (.5, "La rejilla de abajo la hace cubos")], "rallar": [(0, "Poné el queso por la boca"), (.3, "Apretalo con la palanca"), (.56, "Sale rallado al recipiente")],
-    "exprimir": [(0, "Media fruta, boca abajo"), (.28, "Bajá la palanca"), (.52, "El jugo cae en el vaso"), (.78, "Subila y sacá la cáscara")], "exprimir-palanca": "exprimir", "exprimir-limon": [(0, "El corte, para el lado de los agujeros"), (.36, "Cerrá y apretá los mangos"), (.64, "El jugo cae solo")], "cortar-fruta": [(0, "Cortala al medio"), (.52, "Dos mitades, listas para exprimir")],
+    "exprimir": [(0, "Media fruta, boca abajo"), (.28, "Bajá la palanca"), (.52, "El jugo cae en el vaso"), (.78, "Subila y sacá la cáscara")], "exprimir-palanca": "exprimir", "exprimir-limon": [(0, "El corte, para el lado de los agujeros"), (.3, "Cerrá y apretá los mangos"), (.8, "Abrilo y sacá la cáscara")], "cortar-fruta": [(0, "Cortala al medio"), (.52, "Dos mitades, listas para exprimir")],
     "papas*": [(0, "Papas lavadas y agua corriendo"), (.2, "El fondo gira y las pela"), (.6, "Abrí la puerta"), (.74, "Salen solas")], "agua-papas-*": [(0, "Con el agua corriendo"), (.3, "Cargá las papas lavadas")], "salir-papas-*": [(0, "Abrí la puerta"), (.32, "Salen solas al canasto")],
     # ropa
     "delantal-puesto": [(0, "Colgalo del cuello"), (.35, "Atalo en la cintura")], "delantal-negro-puesto": "delantal-puesto", "delantal-mangas-puesto": [(0, "Colgalo del cuello"), (.35, "Atalo y ponete las mangas")], "delantal-entero-puesto": [(0, "Pasá los brazos por las mangas"), (.35, "Atalo en la cintura")], "mangas-puesto": [(0, "Una manga"), (.32, "Y la otra")],
@@ -253,6 +277,8 @@ FASES = {
     "estirar-podar-*": [(0, "Apretá la traba y tirá"), (.5, "Soltala: tiene que quedar trabada")], "abrir-podar-*": [(0, "Abrila del todo"), (.28, "La rama, bien cerca del eje")],
     "serruchar": [(0, "Apoyá los dientes en la rama"), (.14, "Ida y vuelta, sin apretar"), (.8, "Cuidado cuando cae la rama")], "serruchar-pertiga": "serruchar", "cortar-costado-*": [(0, "Parate al costado"), (.52, "Así la rama cae lejos tuyo")], "trabar-largo-*": [(0, "Estirá hasta el largo que necesitás"), (.48, "Trabala antes de levantarla")],
     "limpiar-serruchar": [(0, "Una gota de aceite en el trapo"), (.6, "Repasá la hoja de punta a punta")],
+    "cuchilla-bastones": [(0, "El filo, para el lado de la papa"), (.42, "Ajustá las dos mariposas")], "disco-cubetear": [(0, "Primero la rejilla"), (.42, "Después el disco de corte"), (.74, "Bien asentado, sin juego")], "diagonal-podar": [(0, "Poné la tijera en diagonal"), (.32, "Cerrá de una sola vez"), (.56, "El corte queda inclinado")],
+    "carton-*": [(0, "Primero, en un cartón"), (.5, "Ajustá hasta que salga parejo")], "tuerca-mano": [(0, "Apoyala derecha en la rosca"), (.26, "Dale las primeras vueltas a mano")],
     # aceite
     "aceitar-pinza*": [(0, "Limpiala"), (.14, "La gota va justo en el eje"), (.68, "Abrila y cerrala para que entre")], "aceitar-podar*": "aceitar-pinza*", "aceitar-navaja*": [(0, "Limpiá la hoja"), (.14, "La gota va donde gira la hoja"), (.68, "Cerrala con cuidado")], "aceitar-clipear-red": [(0, "Limpiala"), (.14, "La gota va en el eje de la palanca"), (.68, "Movela para que entre")],
     "aceitar-abrochar-aire*": [(0, "Dala vuelta, con el aire desconectado"), (.14, "Dos gotas en la entrada de aire"), (.74, "Conectá: el aire las reparte")], "aceitar-*": [(0, "Dala vuelta, con el aire desconectado"), (.14, "Una gota en la entrada de aire"), (.66, "Conectá: el aire la reparte")],
@@ -295,4 +321,4 @@ CREMA = {"aceite-lubricador", "rollo-atar", "tomar-atar", "cerrar-atar", "cortar
 
 def fondo(k):
     b = k.removesuffix("-puesto").removesuffix("-secar")
-    return "naranja" if b in NARANJA or k.startswith(("lavar-", "desinfectar-", "no-persona-", "condimentar-", "poner-tubo-", "purgar-", "agua-", "armar-", "cargar-clipear", "cargar-abrochar", "desagote-", "estirar-", "llenar-", "salir-", "sacar-pinza", "poner-pinza")) else "crema" if k in CREMA or k.startswith(("flecha-", "lejos-cables-", "revisar-", "tuerca")) else "amarillo"
+    return "naranja" if b in NARANJA or k.startswith(("lavar-", "desinfectar-", "no-persona-", "condimentar-", "poner-tubo-", "purgar-", "agua-", "armar-", "cargar-clipear", "cargar-abrochar", "desagote-", "estirar-", "cuchilla-bastones", "diagonal-", "limpiar-alemite", "llenar-", "salir-", "sacar-pinza", "poner-pinza")) else "crema" if k in CREMA or k.startswith(("flecha-", "lejos-cables-", "revisar-", "tuerca", "carton-")) else "amarillo"

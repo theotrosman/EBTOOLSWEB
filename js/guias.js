@@ -387,6 +387,14 @@ window.GUIAS = (() => {
     "mano|Abrí la mano|La cinta sale y queda estirada del otro lado del tallo.",
     "mano|Tirá para atrás y cerrá hasta el fondo|La cinta abraza el tallo. Este segundo apretón la abrocha y la corta sola.",
     "f:product-images/products/7945d095-a533-4dc1-bafc-56fd7beb4f6d.png|Así tiene que quedar|Con un poco de lugar para que el tallo crezca.",
+    "aire|Sin presión en la línea|Cortá el aire antes de cambiarla.",
+    "apretar|Enroscala en el inflador|Es rosca macho de 1/4. Ajustala con llave, sin pasarte.",
+    "mano|Poné el pico y bajá la traba|Queda agarrado a la válvula y te deja las manos libres.",
+    "ojo|Mirá el grosor|Es para brotes y ramas verdes de hasta 8 mm. No la uses en madera seca o dura.",
+    "mano|Estirá los dos mangos igual|Tiene seis largos, de 80 a 115 cm. Apretá la traba, tirá y soltá: tiene que quedar trabada.",
+    "corte|Emparejá de a tramos|Las hojas a la altura que querés, abriendo y cerrando mientras avanzás.",
+    "agua|Limpiá la hoja|Sacale la savia después de usarla.",
+    "aceite|Una gota de aceite|En la articulación. Guardala cerrada.",
   ];
   const G = [
     [[334,335,0,1,2,3,4],["Clip C506","150 clips por carga","De 50 a 120 mm"],[5,6,7]],
@@ -482,8 +490,10 @@ window.GUIAS = (() => {
     [[364,250,251,252,253],["Cortes U, V y Omega"],[254,255]],
     [[369,370,371,372,373],["Hoja de 360 mm","410 g","Para pértiga de 25 mm"],[]],
     [[369,374,375,372],["De 1,40 a 2,45 m","24 mm de diámetro","De acero"],[]],
+    [[382,301,383,384],["36 cm","Rosca macho de 1/4","Pico con traba"],[]],
+    [[385,386,387,388,389],["De 80 a 115 cm","Hoja de 25 cm","Hasta 8 mm"],[]],
   ];
-  const DE = {5:0,54:1,55:2,14:3,56:4,179:5,1:6,6:7,137:8,2:9,4:10,138:85,140:11,139:12,16:13,11:14,103:15,10:16,60:17,70:18,63:19,64:20,65:21,68:22,80:23,73:24,89:25,94:26,100:27,77:28,101:29,8:30,165:31,84:32,13:33,164:34,66:35,67:36,79:37,72:38,74:38,75:38,99:38,173:38,174:38,175:38,176:38,177:38,187:38,188:38,189:38,9:39,71:40,171:86,167:87,83:41,169:88,82:42,166:43,170:89,168:44,90:45,102:46,78:47,85:47,86:47,88:48,91:48,92:48,96:48,12:49,87:49,172:49,69:50,95:51,81:52,7:53,104:54,93:55,3:56,134:57,135:58,136:59,17:60,142:90,146:61,163:61,162:62,148:63,149:64,150:65,28:66,33:67,127:68,34:69,21:70,39:71,115:72,37:73,38:74,57:75,58:75,161:76,61:83,154:77,155:84,160:78,159:79,143:80,158:81,76:82,18:91,19:92};
+  const DE = {147:94,109:93,5:0,54:1,55:2,14:3,56:4,179:5,1:6,6:7,137:8,2:9,4:10,138:85,140:11,139:12,16:13,11:14,103:15,10:16,60:17,70:18,63:19,64:20,65:21,68:22,80:23,73:24,89:25,94:26,100:27,77:28,101:29,8:30,165:31,84:32,13:33,164:34,66:35,67:36,79:37,72:38,74:38,75:38,99:38,173:38,174:38,175:38,176:38,177:38,187:38,188:38,189:38,9:39,71:40,171:86,167:87,83:41,169:88,82:42,166:43,170:89,168:44,90:45,102:46,78:47,85:47,86:47,88:48,91:48,92:48,96:48,12:49,87:49,172:49,69:50,95:51,81:52,7:53,104:54,93:55,3:56,134:57,135:58,136:59,17:60,142:90,146:61,163:61,162:62,148:63,149:64,150:65,28:66,33:67,127:68,34:69,21:70,39:71,115:72,37:73,38:74,57:75,58:75,161:76,61:83,154:77,155:84,160:78,159:79,143:80,158:81,76:82,18:91,19:92};
   const partir = i => T[i].split('|');
   return id => { const g = Object.hasOwn(DE, id) && G[DE[id]]; return g ? { pasos: g[0].map(i => { const [ver, titulo, detalle] = partir(i); return { ver, titulo, detalle }; }), datos: g[1], fallas: g[2].map(partir) } : null; };
 })();

@@ -107,10 +107,10 @@ def seccion(p, prods, foto_de, nombre):
     heroe = _heroe(p, tipo, prods)
     filas = []
 
-    def fila(clase, titulo, detalle, media, dice=()):
+    def fila(clase, titulo, detalle, media, dice=(), parte=""):
         t, src, tapa, mini, color = media
         dice = f' data-c="{e(json.dumps(dice, ensure_ascii=False, separators=(",", ":")))}"' if dice else ""
-        filas.append(f'<li class="{clase}" data-t="{t}"{f" data-v={chr(34)}{src}{chr(34)}" if src else ""} data-p="{tapa}" data-f="{color}"{dice}><button type="button"><span class="pm"><img src="{mini}" alt="" loading="lazy" decoding="async" width="104" height="78"></span><b>{e(titulo)}</b></button>'
+        filas.append(f'<li class="{clase}" data-t="{t}"{f" data-v={chr(34)}{src}{chr(34)}" if src else ""} data-p="{tapa}" data-f="{color}"{dice}{parte}><button type="button"><span class="pm"><img src="{mini}" alt="" loading="lazy" decoding="async" width="104" height="78"></span><b>{e(titulo)}</b></button>'
                      f'{f"<p>{e(detalle)}</p>" if detalle else ""}</li>')
 
     def dibujo(k):
@@ -128,13 +128,16 @@ def seccion(p, prods, foto_de, nombre):
             if not f:
                 continue
             media = ("foto", "", f[0], f[1], COLOR["crema"])
-        dice = ()
+        dice, parte = (), ""
         if ver[:2] not in ("v:", "f:"):
             k = anim.paso(ver, titulo, tipo, p["id"]) or heroe
             if not k or not _hay(f"/assets/3d/{k}.mp4"):
                 continue
             media, dice = dibujo(k), anim.fases(k)
-        fila("p", titulo, detalle, media, dice)
+            r = k == heroe and anim.tramo(ver, titulo, heroe)
+            if r:
+                dice, parte = r[2], f' data-r="{r[0]},{r[1]}"'
+        fila("p", titulo, detalle, media, dice, parte)
     if len(filas) < 2:
         return ""
     prim = re.search(r'data-t="(\w+)".*?data-p="([^"]+)" data-f="([^"]+)"', filas[0])
