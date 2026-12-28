@@ -1,9 +1,7 @@
 /* EBTOOLS — "Cómo se usa" de cada ficha: el dibujo 3D (o el video real) grande, y los pasos que avanzan solos.
    Los pasos ya vienen escritos en la página (scripts/usar.py): esto solo los hace andar. */
-(function () {
+window.Usar = function (s) {
   'use strict';
-  var s = document.getElementById('como-se-usa');
-  if (!s) return;
   var esc = s.querySelector('.escena'), lista = s.querySelector('.pasos'), ps = [].slice.call(lista.children);
   var quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 881px)');
   var i = 0, solo = !quieto, visto = false, empezo = false, capa = esc.querySelector('.capa'), vid = null, reloj = 0, proximo = null, moviendo = 0;
@@ -12,7 +10,8 @@
   /* ---------- el escenario ---------- */
   function mostrar(n) {
     var p = ps[n], d = p.dataset, c = document.createElement('div'), v = null, listo = false;
-    c.className = 'capa ' + (d.t === '3d' ? 'd3' : d.t);
+    c.className = 'capa ' + (d.t === '3d' ? 'd3' : d.t === 'clip' ? 'clip real' : d.t);
+    c.style.setProperty('--p', 'url(' + d.p + ')');
     if (d.v && !quieto) {
       v = document.createElement('video');
       v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.poster = d.p; v.src = d.v; v.setAttribute('aria-hidden', 'true');
@@ -25,6 +24,7 @@
     function entrar() {
       if (listo || capa !== c) return;
       listo = true;
+      if (d.t === 'foto' && !sobreBlanco(c.firstChild)) c.classList.add('real');
       s.style.setProperty('--f', d.f);
       c.classList.add('on');
       // se van todas las de antes, también las que no llegaron a cargar: si no, la primera foto queda tapando
@@ -40,6 +40,16 @@
     // el que sigue se va bajando mientras se mira este
     var q = ps[(n + 1) % ps.length].dataset.v;
     if (q && !quieto && visto) { proximo = document.createElement('video'); proximo.muted = true; proximo.preload = 'auto'; proximo.src = q; }
+  }
+  /* ¿la foto es de producto, sobre fondo blanco? Se mira el borde, en chiquito */
+  function sobreBlanco(im) {
+    try {
+      var N = 12, t = document.createElement('canvas'), x = t.getContext('2d'), claros = 0, total = 0;
+      t.width = t.height = N; x.drawImage(im, 0, 0, N, N);
+      var q = x.getImageData(0, 0, N, N).data;
+      for (var f = 0; f < N; f++) for (var g = 0; g < N; g++) if (!f || !g || f === N - 1 || g === N - 1) { var k = (f * N + g) * 4; total++; if (Math.min(q[k], q[k + 1], q[k + 2]) > 236) claros++; }
+      return claros > total * .6;
+    } catch (e) { return true; }
   }
   function andar(v) { var r = v.play(); if (r && r.catch) r.catch(function () { esc.classList.add('tocar'); }); }
   function barra(p, seg) { p.style.setProperty('--d', (seg || 3.4) + 's'); p.classList.remove('corre'); void p.offsetWidth; if (visto && !quieto) p.classList.add('corre'); }
@@ -115,4 +125,5 @@
     boton.addEventListener('click', function (e) { e.stopPropagation(); girar(!esc.classList.contains('girando')); });
     esc.appendChild(boton);
   }
-})();
+};
+if (document.getElementById('como-se-usa')) window.Usar(document.getElementById('como-se-usa'));

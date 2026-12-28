@@ -222,6 +222,16 @@ class Repo(unittest.TestCase):
 
 
 class Ficha(unittest.TestCase):
+    def test_titulos_y_listas(self):
+        """Un título suelto abre su parte, aunque no lleve dos puntos; y lo que cierra después de una lista no es un punto más."""
+        intro, tabla, resto = ficha.ficha("Sirve para todo.\n\nVentajas Profesionales\n\n- Rápida\n- Pareja\n\nUso Fácil y Rápido\nCargá la mezcla, apretá la palanca y avanzá parejo por toda la pared, sin apuro y sin frenar en ningún momento.\n\n"
+                                          "Características principales:\n\n3 Cuchillas para distintos cortes:\n\n8x8 mm\n\n10x10 mm\n\nGajo\n\nCuerpo firme\n\n¡No necesita mezclas especiales! Presión de trabajo: 3 a 6 bar\nPeso:25kg")
+        self.assertIn("<h2>Ventajas profesionales</h2><ul><li>Rápida</li><li>Pareja</li></ul>", resto)
+        self.assertIn("<h2>Uso fácil y rápido</h2><p>Cargá", resto)
+        self.assertIn("<b>3 Cuchillas para distintos cortes:</b> 8x8 mm, 10x10 mm, Gajo</li><li>Cuerpo firme</li>", resto)
+        self.assertIn("<td>3 a 6 bar</td>", tabla)
+        self.assertIn("<td>25 kg</td>", tabla)
+
     def test_reparte_sin_perder(self):
         intro, tabla, resto = ficha.ficha("Rallador Industrial\n\nRalla queso en segundos, sin esfuerzo.\nCARACTERÍSTICAS\n- Peso: 18 kg\nPotencia 550 W\n• Fácil de limpiar\nIncluye 2 discos:\nFino: 3 mm\nGrueso: 8 mm", "Rallador Industrial")
         self.assertEqual(intro, "<p>Ralla queso en segundos, sin esfuerzo.</p>")

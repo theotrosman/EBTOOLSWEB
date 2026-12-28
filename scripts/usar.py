@@ -93,7 +93,7 @@ def _heroe(p, tipo, prods):
     return anim.heroe(p["id"]) or next((anim.heroe(q["id"]) for q in prods if p["id"] not in guias().propias and guias().tipo(q) == tipo and anim.heroe(q["id"])), None)
 
 
-V = 2  # subirlo cuando se rehacen dibujos que ya estaban publicados: si no, el que ya entró sigue viendo los viejos
+V = 3  # subirlo cuando se rehacen dibujos que ya estaban publicados: si no, el que ya entró sigue viendo los viejos
 
 
 def _hay(rel):

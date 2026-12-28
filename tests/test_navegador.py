@@ -1425,7 +1425,7 @@ class Navegador(unittest.TestCase):
         p.click("[data-cuantas='3']")
         expect(p.locator("#q-pila .p-cosas > g")).to_have_count(3)
         self.assertFalse(p.is_visible("[name=nombre]"), "primero cuántas, después los datos")
-        self.assertFalse(p.is_visible("#q-tuto"), "la guía no va abajo del pedido: tiene su botón")
+        self.assertFalse(p.is_visible("#q-animada"), "la guía no va abajo del pedido: tiene su botón")
         origen = p.url.split("/q/")[0]
         expect(p.locator("[data-h=seguir]")).to_have_text("Pedir 3 cajas")
         p.click("[data-h=seguir]")
@@ -1468,7 +1468,7 @@ class Navegador(unittest.TestCase):
         self.assertFalse(p.is_visible("[name=nombre]"))
         expect(p.locator("h1").first).to_have_text("Clips C506")
         p.click("[data-ver=guia]")
-        expect(p.locator("#q-tuto")).to_be_visible()
+        expect(p.locator("#q-animada .pasos li").first).to_be_visible()
         self.assertFalse(p.is_visible(".q-barra"))
         p.click("[data-ver=pedir]")
         p.click("[data-h=cambiar]")
@@ -1481,8 +1481,25 @@ class Navegador(unittest.TestCase):
         self.assertNotEqual(mandado[0]["pedido"], mandado[1]["pedido"])
         self.sin_fallas()
 
+    def test_guia_qr_animada(self):
+        """Al escanear se ven los mismos pasos animados que en la página del producto, y andan igual."""
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/q/57", base=self.CLIPS, ancho=ancho)
+                p.click("[data-ver=guia]")
+                pasos = p.locator("#q-animada .usar.viva .pasos li")
+                expect(pasos.first).to_contain_text("Así trabaja")
+                expect(p.locator("#q-tuto")).to_have_count(0)
+                pasos.nth(2).locator("button").click()
+                expect(pasos.nth(2)).to_have_class(re.compile("ya"))
+                expect(p.locator(".escena .capa")).to_have_count(1)
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_tutorial_por_pasos(self):
+        """Si los pasos animados no llegan, queda la guía de siempre."""
         p = self.abrir("/q/picadoras", base=self.CLIPS, ancho=390)
+        p.route("**/producto/*", lambda r: r.abort())
         p.click("[data-n='22']")
         p.click("text=Eléctrica")
         titulo = p.locator("#q-paso h3")
