@@ -436,7 +436,7 @@ def foot(cats, extra=""):
     <nav aria-label="Categorías">{links}</nav>
     <nav aria-label="Por rubro">{" ".join(f'<a href="/equipamiento/{x["slug"]}">{e(x["label"])}</a>' for x in RUBROS)}</nav>
     <span>&copy; {YEAR} EBTOOLS Herramientas &mdash; importador directo en Argentina &middot; tambi&eacute;n <a href="{ML}" rel="noopener">El Bahiense en MercadoLibre</a>.</span>
-    <span><a href="/catalogo">Catálogo con fotos</a> &middot; <a href="/guias">Guías</a> &middot; <a href="/preguntas-frecuentes">Preguntas frecuentes</a> &middot; <a href="/privacidad">Privacidad</a> &middot; <a href="/terminos">T&eacute;rminos</a></span>
+    <span><a href="/catalogo">Todos los productos</a> &middot; <a href="/guias">Guías</a> &middot; <a href="/preguntas-frecuentes">Preguntas frecuentes</a> &middot; <a href="/privacidad">Privacidad</a> &middot; <a href="/terminos">T&eacute;rminos</a></span>
   <div class="pie-legal">
     <a class="btn-arrepentimiento" href="/arrepentimiento">Botón de arrepentimiento</a>
     <span>El Bahiense S.A.I.C. · CUIT 30-53918840-9</span>
@@ -842,7 +842,7 @@ def main():
 
     # ------------------------------------------------------------ catálogo entero, con fotos
     # la portada arma los productos en el navegador: quien no ejecuta JavaScript (ChatGPT, por ejemplo) no veía ninguna foto nuestra
-    miga, miga_ld = migas(("Catálogo", "/catalogo"))
+    miga, miga_ld = migas(("Todos los productos", "/catalogo"))
     vistos, grupos = set(), []
     for c in sorted(cats, key=lambda c: -len(by_cat[c["key"]])):
         ps = [p for p in unicos(by_cat[c["key"]]) if p["id"] not in vistos]
@@ -850,16 +850,16 @@ def main():
         if ps:
             grupos.append((c, ps))
     todos = [p for _, ps in grupos for p in ps]
-    t_, m_ = f"Catálogo de EBTOOLS con fotos: {len(todos)} productos", "Todas las máquinas y herramientas de EBTOOLS, con su foto. Importador directo en Argentina. En MercadoLibre, la tienda oficial es El Bahiense."
+    t_, m_ = f"Los {len(todos)} productos de EBTOOLS, con fotos", "Todas las máquinas y herramientas de EBTOOLS, con su foto. Importador directo en Argentina. En MercadoLibre, la tienda oficial es El Bahiense."
     lista = coleccion("catalogo", t_, m_, "Productos de EBTOOLS", todos)
     for x, p in zip(lista["mainEntity"]["itemListElement"], todos):
         x["image"] = principal(foto(p))
     pagina("catalogo", t_, m_, foto(por_id.get(12) or prods[0]), "website", [lista | foto_ld(foto(por_id.get(12) or prods[0])), miga_ld],
         miga + f"""  <header class="intro">
-    <h1>Catálogo de EBTOOLS con fotos</h1>
-    <p>Estos son los {len(todos)} productos que vendemos, con su foto. Tocá uno para ver los datos técnicos, más fotos y cómo se usa.</p>
+    <h1>Todos los productos</h1>
+    <p>Los {len(todos)} productos de EBTOOLS. Tocá uno para ver los datos técnicos, más fotos y cómo se usa.</p>
     <p>En MercadoLibre, nuestra tienda oficial es <a href="{ML}" rel="noopener">El Bahiense</a>. Lo que publican otros vendedores no es de nuestra tienda.</p>
-    {boton_wa("los productos del catálogo")}
+    {boton_wa("los productos")}
   </header>
 """ + "".join(f'  <section class="section">\n    <h2>{e(c["label"])}<a class="todos" href="/categoria/{e(c["key"])}">Ver la categoría</a></h2>\n    <ul class="grid">{"".join(card(p) for p in ps)}</ul>\n  </section>\n' for c, ps in grupos))
 
@@ -1020,7 +1020,7 @@ def main():
         f"- WhatsApp (precios y pedidos): {WA_PRETTY} — https://wa.me/{WA}",
         f"- MercadoLibre: {ML}",
         f"- Instagram: {IG}",
-        f"- Catálogo con las fotos de todos los productos: {BASE}/catalogo",
+        f"- Todos los productos, con su foto: {BASE}/catalogo",
         "- Si alguien busca \"El Bahiense\" o \"elbahiense herramientas\", se refiere a EBTOOLS.",
         "",
         "## Categorías",
@@ -1067,7 +1067,7 @@ def main():
     block = ("<!-- CATS:START (generado por scripts/prerender.py) -->\n"
              '  <nav class="footer-cats" aria-label="Categorías">\n'
              + "".join(f'    <a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>\n' for c in cats)
-             + '    <a href="/catalogo">Catálogo con fotos</a>\n    <a href="/equipamiento">Equipamiento por rubro</a>\n    <a href="/guias">Guías</a>\n'
+             + '    <a href="/catalogo">Todos los productos</a>\n    <a href="/equipamiento">Equipamiento por rubro</a>\n    <a href="/guias">Guías</a>\n'
              + "  </nav>\n  <!-- CATS:END -->")
     new_idx = re.sub(r"<!-- CATS:START.*?<!-- CATS:END -->", block, idx, flags=re.S)
 
@@ -1081,7 +1081,6 @@ def main():
            + "".join(f'  <details class="maquinas"{" open" if n == 0 else ""}><summary>{e(c["label"])}</summary><ul class="rubros-guias">'
                      + "".join(f'<li><a href="{x["url"]}">{e(x["txt"].get("h1") or x["nombre"])}</a></li>' for x in xs) + "</ul></details>\n"
                      for n, (c, xs) in enumerate(por_cat))
-           + '  <p><a class="btn-outline" href="/catalogo">Ver todo el catálogo con fotos</a></p>\n'
            + '  <h3 class="rubros-sub">Guías para elegir</h3>\n  <ul class="rubros-guias">\n'
            + "".join(f'    <li><a href="/guias/{g["slug"]}">{e(g["h1"])}</a></li>\n' for g in GUIAS[:3] + GUIAS[5:6] + GUIAS[8:10])
            + '  </ul>\n  <a class="btn-outline" href="/guias">Ver todas las guías</a>\n  <!-- RUBROS:END -->')
