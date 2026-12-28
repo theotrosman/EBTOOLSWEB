@@ -6,6 +6,22 @@ window.Usar = function (s) {
   var quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 881px)');
   var i = 0, solo = !quieto, visto = false, empezo = false, capa = esc.querySelector('.capa'), vid = null, reloj = 0, proximo = null, moviendo = 0;
   s.classList.add('viva');
+  // qué hacer en cada momento, escrito sobre el dibujo mientras anda
+  var dice = document.createElement('p'); dice.className = 'dice'; dice.setAttribute('aria-hidden', 'true'); esc.appendChild(dice);
+  function decir(v, c, f) {
+    var ya = -1;
+    dice.innerHTML = '<i></i>'.repeat(f.length) + '<span></span>';
+    (function mira() {
+      if (capa !== c) return;
+      var t = v.duration ? v.currentTime / v.duration : 0, n = 0;
+      f.forEach(function (x, k) { if (t >= x[0]) n = k; });
+      if (n !== ya) {
+        ya = n; dice.lastChild.textContent = f[n][1]; dice.lastChild.style.animation = 'none'; void dice.offsetWidth; dice.lastChild.style.animation = '';
+        [].forEach.call(dice.querySelectorAll('i'), function (o, k) { o.className = k <= n ? 'ya' : ''; });
+      }
+      requestAnimationFrame(mira);
+    })();
+  }
 
   /* ---------- el escenario ---------- */
   function mostrar(n) {
@@ -19,7 +35,7 @@ window.Usar = function (s) {
     } else {
       var im = document.createElement('img'); im.src = d.p; im.alt = ''; c.appendChild(im);
     }
-    capa = c; vid = v; clearTimeout(reloj);
+    capa = c; vid = v; clearTimeout(reloj); esc.classList.remove('tocar'); s.classList.remove('pausa');
     esc.insertBefore(c, esc.firstChild);
     function entrar() {
       if (listo || capa !== c) return;
@@ -27,6 +43,7 @@ window.Usar = function (s) {
       if (d.t === 'foto' && !sobreBlanco(c.firstChild)) c.classList.add('real');
       s.style.setProperty('--f', d.f);
       c.classList.add('on');
+      dice.classList.toggle('on', !!(v && d.c)); if (v && d.c) decir(v, c, JSON.parse(d.c));
       // se van todas las de antes, también las que no llegaron a cargar: si no, la primera foto queda tapando
       [].slice.call(esc.querySelectorAll('.capa')).forEach(function (o) { if (o !== c) { o.classList.remove('on'); setTimeout(function () { o.remove(); }, 420); } });
       barra(p, v ? v.duration || 3.4 : 4.4);
@@ -88,9 +105,10 @@ window.Usar = function (s) {
   new IntersectionObserver(function (es) {
     visto = es[es.length - 1].isIntersecting;
     if (visto && !empezo) { empezo = true; mostrar(i); return; }
-    if (vid) { if (visto) { andar(vid); ps[i].classList.add('corre'); } else { vid.pause(); ps[i].classList.remove('corre'); } }
+    if (vid) { if (visto) { if (!s.classList.contains('pausa')) andar(vid); ps[i].classList.add('corre'); } else { vid.pause(); ps[i].classList.remove('corre'); } }
     else if (empezo) { clearTimeout(reloj); if (visto && solo) reloj = setTimeout(sigue, 4400); }
   }, { threshold: .25 }).observe(esc);
-  esc.addEventListener('click', function () { if (esc.classList.contains('tocar') && vid) { esc.classList.remove('tocar'); vid.play(); } });
+  // tocarlo lo frena, para mirar tranquilo; otra vez, y sigue
+  esc.addEventListener('click', function () { if (!vid) return; var p = !vid.paused; esc.classList.toggle('tocar', p); s.classList.toggle('pausa', p); if (p) vid.pause(); else vid.play(); });
 };
 if (document.getElementById('como-se-usa')) window.Usar(document.getElementById('como-se-usa'));

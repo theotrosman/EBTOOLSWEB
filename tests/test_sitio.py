@@ -47,7 +47,7 @@ class Paginas(unittest.TestCase):
         titulos = {f"{x[0]}|{x[1]}" for pasos in [*g.generales.values(), *(p for p, _ in g.propias.values())] for x in pasos}
         for clave, dibujo in animaciones.PASOS.items():
             self.assertIn(re.split("[@#]", clave)[0], titulos, "ese paso ya no existe")
-        dibujos = set(animaciones.HEROE.values()) | {k for k in animaciones.PASOS.values() if "*" not in k}
+        dibujos = set(animaciones.HEROE.values()) | {k for k in animaciones.PASOS.values() if "*" not in k and "%" not in k} | {f"mirar-numero-{n}" for n in animaciones.NUMERO.values()}
         for k in dibujos:
             for f in (f"{k}.mp4", f"{k}.webp", f"{k}-mini.webp"):
                 self.assertTrue((RAIZ / "assets/3d" / f).exists(), f)
@@ -60,7 +60,9 @@ class Paginas(unittest.TestCase):
         self.assertEqual(ve("aceite", "Una gota de aceite", "poda", 15), "aceitar-podar")
         self.assertEqual(ve("agua", "Vaciá el agua seguido", "filtro", 37), "purgar-trampa-agua")
         self.assertEqual(ve("agua", "Lavá la pistola de pintar", "kit-aire", 121), "lavar-pintar-succion-gris")
-        self.assertEqual(ve("manija", "Girá la manija", "picadora-manual", 66), "picar")
+        self.assertEqual(ve("manija", "Girá la manija", "picadora-manual", 66), "picar-mesa")
+        self.assertEqual(ve("clip", "Cargá los clips por arriba", "clipeadora-electrica", 179), "cargar-clipear-tolva")
+        self.assertEqual(ve("ojo", "Fijate que sea tu número", "cuchilla-disco", 174), "mirar-numero-42")
         self.assertIsNone(ve("v:1-1", "Sacá el empujador", "pinza", 1))
         for f in sorted((RAIZ / "producto").glob("*.html")):
             i, h = f.stem, f.read_text(encoding="utf-8").split('id="como-se-usa"')[-1].split("</section>")[0]
@@ -70,6 +72,20 @@ class Paginas(unittest.TestCase):
                     if k.endswith("-" + otro) and k not in animaciones.PASOS.values() and k != suyo:
                         with self.subTest(f.name, dibujo=k):
                             self.assertTrue(suyo in k, f"{k} es de otra máquina")
+
+    # los que comparten un video o una foto porque son la misma máquina en otra medida, o lo que se le pone a esa máquina
+    MISMA = [{1, 154}, {3, 134, 135, 136}, {4, 159}, {5, 57, 58}, {6, 61}, {9, 71}, {12, 87, 172}, {14, 161}, {16, 143, 158}, {17, 142}, {10, 60, 63, 64, 65, 68, 70, 73, 76, 80, 89, 94}, {77, 100, 101},
+             {13, 84, 164, 165}, {78, 85, 86}, {82, 83}, {166, 167}, {88, 91, 92, 96}, {137, 160}, {146, 163}]
+
+    def test_ningun_video_de_otra_maquina(self):
+        """Los videos y las fotos reales de los pasos son de ese producto o de uno igual."""
+        for f in sorted((RAIZ / "producto").glob("*.html")):
+            if not f.stem.isdigit():
+                continue
+            i, h = int(f.stem), f.read_text(encoding="utf-8").split('id="como-se-usa"')[-1].split("</section>")[0]
+            for de in {int(a or b) for a, b in re.findall(r'/assets/guias/(\d+)-|/fotos/(\d+)-', h)} - {i}:
+                with self.subTest(f.name, de=de):
+                    self.assertTrue(any({i, de} <= m for m in self.MISMA), f"muestra algo del producto {de}")
 
     def test_fichas_con_dibujos(self):
         """Todas las fichas traen los pasos escritos en la página, y lo que muestran está en el sitio."""
@@ -84,6 +100,22 @@ class Paginas(unittest.TestCase):
                 for ruta in set(re.findall(r'(?:src|data-[vp])="(/[^"]+)"', seccion)):
                     self.assertTrue((RAIZ / ruta.lstrip("/").split("?")[0]).exists(), ruta)
                 self.assertNotIn("supabase", seccion)
+
+    def test_textos_de_cada_momento(self):
+        """Lo que se lee sobre el dibujo: corto, en orden y con tiempo para leerlo; y llega a la página."""
+        for k in animaciones.FASES:
+            f = animaciones.fases(k.rstrip("*"))
+            with self.subTest(k):
+                self.assertGreater(len(f), 1)
+                cuando = [x[0] for x in f]
+                self.assertEqual(cuando[0], 0)
+                self.assertEqual(cuando, sorted(set(cuando)))
+                self.assertLess(cuando[-1], 1)
+                self.assertLessEqual(max(len(x[1]) for x in f), 46)
+                self.assertGreaterEqual(animaciones.dura(k.rstrip("*"), 1), 1.5 * len(f))
+        h = (RAIZ / "producto/16.html").read_text(encoding="utf-8")
+        for _, texto in animaciones.fases("atar"):
+            self.assertIn(html.escape(texto), h)
 
     def test_hay_paginas(self):
         self.assertGreater(len(PUBLICAS), 200)

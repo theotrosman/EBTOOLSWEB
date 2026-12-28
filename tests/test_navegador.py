@@ -1486,6 +1486,24 @@ class Navegador(unittest.TestCase):
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.sin_fallas()
 
+    def test_pasos_explicados(self):
+        """Sobre el dibujo se va leyendo qué hacer en cada momento; si se toca, frena, y si se vuelve a tocar, sigue."""
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/producto/16", base=self.CLIPS, ancho=ancho)
+                p.emulate_media(reduced_motion="no-preference")
+                p.reload()
+                p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+                dice = p.locator("#como-se-usa .dice.on")
+                expect(dice).to_have_text("Meté el tallo adentro de la boca")
+                expect(dice).to_have_text("Cerrá: agarra la cinta", timeout=9000)
+                p.locator("#como-se-usa .escena").click(position={"x": 60, "y": 60})
+                self.assertTrue(p.evaluate("document.querySelector('.escena .capa.on video').paused"))
+                p.locator("#como-se-usa .escena").click(position={"x": 60, "y": 60})
+                self.assertFalse(p.evaluate("document.querySelector('.escena .capa.on video').paused"))
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+
     def test_tutorial_por_pasos(self):
         """Si los pasos animados no llegan, queda la guía de siempre."""
         p = self.abrir("/q/picadoras", base=self.CLIPS, ancho=390)

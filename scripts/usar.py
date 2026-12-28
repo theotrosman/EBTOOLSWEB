@@ -107,16 +107,17 @@ def seccion(p, prods, foto_de, nombre):
     heroe = _heroe(p, tipo, prods)
     filas = []
 
-    def fila(clase, titulo, detalle, media):
+    def fila(clase, titulo, detalle, media, dice=()):
         t, src, tapa, mini, color = media
-        filas.append(f'<li class="{clase}" data-t="{t}"{f" data-v={chr(34)}{src}{chr(34)}" if src else ""} data-p="{tapa}" data-f="{color}"><button type="button"><span class="pm"><img src="{mini}" alt="" loading="lazy" decoding="async" width="104" height="78"></span><b>{e(titulo)}</b></button>'
+        dice = f' data-c="{e(json.dumps(dice, ensure_ascii=False, separators=(",", ":")))}"' if dice else ""
+        filas.append(f'<li class="{clase}" data-t="{t}"{f" data-v={chr(34)}{src}{chr(34)}" if src else ""} data-p="{tapa}" data-f="{color}"{dice}><button type="button"><span class="pm"><img src="{mini}" alt="" loading="lazy" decoding="async" width="104" height="78"></span><b>{e(titulo)}</b></button>'
                      f'{f"<p>{e(detalle)}</p>" if detalle else ""}</li>')
 
     def dibujo(k):
         return ("3d", *(f"/assets/3d/{k}{fin}?v={V}" for fin in (".mp4", ".webp", "-mini.webp")), COLOR[anim.fondo(k)])
 
     if heroe and _hay(f"/assets/3d/{heroe}.mp4"):
-        fila("pt", "Así trabaja", anim.TEXTO.get(heroe, ""), dibujo(heroe))
+        fila("pt", "Así trabaja", anim.TEXTO.get(heroe, ""), dibujo(heroe), anim.fases(heroe))
     for paso in pasos:
         ver, titulo, detalle = (paso + ["", ""])[:3]
         if ver.startswith("v:"):
@@ -127,12 +128,13 @@ def seccion(p, prods, foto_de, nombre):
             if not f:
                 continue
             media = ("foto", "", f[0], f[1], COLOR["crema"])
-        else:
+        dice = ()
+        if ver[:2] not in ("v:", "f:"):
             k = anim.paso(ver, titulo, tipo, p["id"]) or heroe
             if not k or not _hay(f"/assets/3d/{k}.mp4"):
                 continue
-            media = dibujo(k)
-        fila("p", titulo, detalle, media)
+            media, dice = dibujo(k), anim.fases(k)
+        fila("p", titulo, detalle, media, dice)
     if len(filas) < 2:
         return ""
     prim = re.search(r'data-t="(\w+)".*?data-p="([^"]+)" data-f="([^"]+)"', filas[0])

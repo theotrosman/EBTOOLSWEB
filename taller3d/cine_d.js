@@ -1,7 +1,7 @@
 // Los pasos que muestran la máquina de cada ficha: aceitar, desinfectar, lavar, cuidar los dedos y usar el delantal.
 import { T, V, PI, G, M, mat, poner, bloque, cil, torno, bola, tubo, aro, forma, redondo, malla, bulto, rep, liso, barra, C, esc, cl, sv, tr, iv, golpe, h, mez, AGUA, AIREC, chorro, texto, NEGROP, CHAPA, cubeta, MADERA } from './cine.js';
 import { ROJOH, DORADO, GRISP, AZULP, pistola, soplete, sinAire, conPico, impactoP, impactoG, martillo, recta, revoc, CARGA } from './cine_n.js';
-import { pinzaV, pinzaR, pinzaL, navajaM, cizallon, serrucho, neumC, podadora_ } from './cine_c.js';
+import { atadoraV, pinzaV, pinzaR, pinzaL, navajaM, cizallon, serrucho, neumC, podadora_ } from './cine_c.js';
 import { atadoraEmb } from './cine_g.js'; import { tela } from './cine_h.js'; import { lavar, PIEL, persona, cartel } from './cine_y.js';
 
 /** La máquina de otra escena, sola */
@@ -10,12 +10,12 @@ const TRAPO = mat('#f2eee4', { roughness: 1, clearcoat: 0 }), trapo = () => bult
 const doblar = (o, x, y, z, rz = 0, e = 1) => { const g = G(o); g.position.set(x, y, z); g.rotation.z = rz; g.scale.setScalar(e); return G(g); };
 
 // ---------- una gota de aceite, justo donde va ----------
-const OR = mat('#e08a00', { roughness: .08, clearcoat: 1 }), PELI = mat('#f0a51c', { roughness: .04, clearcoat: 1, transparent: true, opacity: .78 }), ACA = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .95 }),
+const OR = mat('#e08a00', { roughness: .08, clearcoat: 1 }), PELI = mat('#c98612', { roughness: .02, clearcoat: 1, transparent: true, opacity: .5 }), ACA = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .95 }),
   aceitera = () => G(poner(torno([[0, 0], [11, 0], [12, 1], [12, 24], [10, 28], [4, 32], [3.4, 34], [0, 34]], ROJOH), 0, 0, 0), poner(torno([[3, 0], [1.2, 14], [.8, 26], [.4, 26], [2, 0]], M.blanco), 0, 33, 0));
 /** La gota en P (en el mundo): un anillo marca el lugar, la cámara se acerca, cae y se desparrama. giro = para dónde mira la cámara, así la aceitera queda de costado y no tapa.
     dentro = la gota entra en un agujero en vez de quedar arriba. Devuelve { o, cada(t), cerca(t) } */
-const gota = (P, giro, { veces = 1, dentro = false, alto = 5, r = 5 } = {}) => {
-  const bo = aceitera(), B = G(bo), go = bola(1.5, OR), an = poner(aro(r + 3, .55, ACA), P.x, P.y + .6, P.z, PI / 2), pe = poner(bola(1, PELI), P.x, P.y, P.z), T0 = .36, C = .16; B.rotation.y = giro * PI / 180; an.children.forEach?.(x => { x.castShadow = false; });
+export const gota = (P, giro, { veces = 1, dentro = false, alto = 5, r = 3.6, sube = 0 } = {}) => {
+  const bo = aceitera(), B = G(bo), go = bola(1.5, OR), an = poner(aro(r + 3.4, .55, ACA), P.x, P.y + .6 + sube, P.z, PI / 2), pe = poner(bola(1, PELI), P.x, P.y, P.z), T0 = .36, C = .16; B.rotation.y = giro * PI / 180; an.children.forEach?.(x => { x.castShadow = false; });
   const fin = T0 + C * veces;
   return { o: G(B, go, an, pe), fin, cerca: t => tr(t, .14, .3) * (1 - tr(t, fin + .04, fin + .2)), cada(t) {
     const k = iv(t, .2, .33, fin, fin + .1); B.position.set(P.x, P.y + alto + 13 * (1 - k), P.z); bo.position.set(46.3 + 30 * (1 - k), 36.6, 0); bo.rotation.z = 2.24; bo.scale.setScalar(Math.max(.001, iv(t, .16, .22, fin + .04, fin + .12)));
@@ -24,12 +24,12 @@ const gota = (P, giro, { veces = 1, dentro = false, alto = 5, r = 5 } = {}) => {
     const e = tr(t, T0 + C * .68, T0 + C * .68 + .1); pe.visible = !dentro && e > .01 && t < .985; pe.scale.set(mez(1.4, r, e), .55, mez(1.4, r, e)); } }; };
 /** La herramienta apoyada en la mesa con la articulación para arriba: así se ve dónde cae la gota.
     eje: la articulación en el dibujo de la herramienta (x, y y hasta dónde sobresale). trapo: de dónde a dónde se limpia antes */
-const aceitar = (hacer, [px, py, pz], limpia, { escala = 1, rumbo = 0, grueso = 7, repasar = false } = {}, giro) => () => {
+const aceitar = (hacer, [px, py, pz], limpia, { escala = 1, rumbo = 0, grueso = 7, sube = 0 } = {}, giro) => () => {
   const m = hacer(), A = G(m.g), B = G(A), Q = G(B); A.position.set(-px, -py, 0); B.rotation.x = -PI / 2; Q.rotation.y = rumbo; Q.scale.setScalar(escala); Q.position.y = grueso * escala;
-  const P = V(0, (grueso + pz) * escala, 0), tp = trapo(), g = gota(P, giro), lugar = ([x, y]) => V((x - px) * escala, P.y + 3, -(y - py) * escala).applyAxisAngle(V(0, 1, 0), rumbo), [a, b] = limpia.map(lugar), Z = G(tp);
+  const P = V(0, (grueso + pz) * escala, 0), tp = trapo(), g = gota(P, giro, { sube }), lugar = ([x, y]) => V((x - px) * escala, P.y + 3, -(y - py) * escala).applyAxisAngle(V(0, 1, 0), rumbo), [a, b] = limpia.map(lugar), Z = G(tp);
   return { o: G(Q, g.o, Z), cerca: g.cerca, cada(t) {
-    g.cada(t); const cie = t > .74 ? .5 - .5 * Math.cos((t - .74) / .26 * PI * 4) : 0; if (!repasar) m.cerrar?.(cie);
-    const l = cl(t / .16), s = repasar && t > .6 ? .5 - .5 * Math.cos(cl((t - .66) / .3) * PI * 4) : .5 - .5 * Math.cos(l * PI * 3), f = repasar ? tr(t, .13, .2) * (1 - tr(t, .6, .68)) : tr(t, .13, .2); Z.position.set(mez(a.x, b.x, s) - 60 * f, mez(a.y, b.y, s) + 40 * f, mez(a.z, b.z, s) + 30 * f); tp.rotation.y = Math.sin(s * PI * 2) * .3; tp.scale.set(1, .6, 1); Z.visible = f < .97; } }; };
+    g.cada(t); const cie = t > .74 ? .5 - .5 * Math.cos((t - .74) / .26 * PI * 4) : 0; m.cerrar?.(cie);
+    const s = .5 - .5 * Math.cos(cl(t / .16) * PI * 3), f = tr(t, .13, .2); Z.position.set(mez(a.x, b.x, s) - 60 * f, mez(a.y, b.y, s) + 40 * f, mez(a.z, b.z, s) + 30 * f); tp.rotation.y = Math.sin(s * PI * 2) * .3; tp.scale.set(1, .6, 1); Z.visible = f < .97; } }; };
 const A_ = (k, cam, hacer, eje, limpia, op = {}, extra = {}) => esc('aceitar-' + k, 'amarillo', cam, 4.2, () => { const e = aceitar(hacer, eje, limpia, op, cam[0])(); return { ...e, cam: t => { const q = e.cerca(t); return [0, 4 * q, (Math.min(132, cam[2] * .5) - cam[2]) * q, -cam[3] * q, (8 - cam[4]) * q, -cam[5] * q]; } }; }, { velo: .04, tapa: .43, ...extra });
 A_('pinza', [22, 40, 250, 6, 0, 12], pinzaV, [22, 3, 6.5], [[0, 4], [40, 2]], { rumbo: .25 });
 A_('pinza-roja', [22, 40, 250, 26, 0, 6], pinzaR, [22, 0, 6.5], [[-10, 2], [40, 2]], { rumbo: .2 });
@@ -39,11 +39,12 @@ A_('podar-yunque', [22, 40, 270, 0, 0, 22], cizallon('yunque'), [0, -20, 5.5], [
 A_('podar-larga', [22, 40, 270, 0, 0, 22], cizallon('bypass'), [0, -20, 5.5], [[2, 8], [0, -18]], { rumbo: -.5, escala: .8 });
 A_('podar-cerco', [22, 40, 290, 0, 0, 14], cizallon('cerco'), [0, -20, 5.5], [[2, 30], [0, -18]], { rumbo: -.5, escala: .8 });
 A_('podar-altura', [22, 40, 250, 0, 0, 14], () => { const g = sacar('podar-altura'); g.position.set(0, 0, 0); const cab = g.children[0]; return { g, cerrar(k) { cab.rotation.z = mez(-.6, .06, k); } }; }, [0, 0, 4.8], [[2, 26], [0, 2]], { rumbo: -.6 });
-const quieto = pert => () => ({ g: serrucho(pert) });
-A_('serruchar', [22, 40, 270, 0, 0, 0], quieto(false), [-46, 1, .9], [[-92, -4], [-8, 0]], { rumbo: .15, grueso: 4, repasar: true });
-A_('serruchar-pertiga', [22, 40, 280, 6, 0, 0], quieto(true), [-46, 1, .9], [[-92, -4], [-8, 0]], { rumbo: .15, grueso: 4, repasar: true });
+/** El serrucho no lleva gotas: el aceite va en el trapo, y el trapo repasa la hoja de punta a punta */
+esc('limpiar-serruchar', 'amarillo', [22, 40, 345, -22, 2, 10], 4.2, () => {
+  const s = serrucho(false), Q = G(s), tp = trapo(), g = gota(V(0, 0, 0), 22, { alto: 8, r: 3 }), Z = G(tp, g.o), A = V(-6, 0, 46); Q.rotation.x = -PI / 2; const B = G(Q); B.rotation.y = .15; B.position.y = 4; g.o.position.y = 6.4;
+  return { o: G(B, Z), cada(t) { g.cada(t * .92); const va = tr(t, .6, .68) - tr(t, .95, 1), k = .5 - .5 * Math.cos(cl((t - .68) / .27) * PI * 4), x = mez(-88, -6, k), P = V(x, 0, 2).applyAxisAngle(V(0, 1, 0), .15); Z.position.set(mez(A.x, P.x, va), mez(5, 10, va) + 16 * Math.sin(va * PI), mez(A.z, P.z, va)); tp.scale.set(1.5, .7, 1.3); tp.rotation.y = va * Math.sin(k * PI * 2) * .25; } }; }, { velo: .04, tapa: .43 });
 Object.entries({ navaja: { col: '#c3341c' }, 'navaja-doble': { col: '#96502c', doble: true }, 'navaja-recta': { col: '#8a4f22', recta: true } }).forEach(([k, op]) => {
-  A_(k, [22, 40, 230, 6, 0, 2], () => { const n = navajaM(op); return { g: n.g, cerrar(c) { n.ho.rotation.z = (PI - (op.recta ? .1 : .3)) * (c > 0 ? 1 : 0); }, ho: n.ho }; }, [-5.6, 0, 1.2], [[-46, op.recta ? 0 : -4], [-10, 0]], { rumbo: .2, grueso: 4.6 });
+  A_(k, [22, 40, 230, 6, 0, 2], () => { const n = navajaM(op); return { g: n.g, cerrar(c) { n.ho.rotation.z = (PI - (op.recta ? .1 : .3)) * (c > 0 ? 1 : 0); }, ho: n.ho }; }, [-5.6, 0, 1.2], [[-46, op.recta ? 0 : -4], [-10, 0]], { rumbo: .2, grueso: 4.6, sube: 4 });
   // al final se cierra una sola vez, para el lado del filo
   const h0 = C['aceitar-' + k].hacer; C['aceitar-' + k].hacer = () => { const e = h0(), cada = e.cada; let ho; e.o.traverse(x => { if (x.name === 'hoja') ho = x; }); return { ...e, cada(t) { cada(t); if (ho) ho.rotation.z = (PI - (op.recta ? .1 : .3)) * tr(t, .76, .92); } }; };
   esc('desinfectar-' + k, 'naranja', [18, 12, 280, 4, 58, 0], 3, desinfectar(() => doblar(navajaM(op).g, -20, 56, 0, -PI / 2)), { tapa: .1 });
@@ -53,7 +54,7 @@ esc('aceitar-clipear-red', 'amarillo', [-24, 15, 380, 6, 68, 2], 4.2, () => { co
 /** Neumáticas: la herramienta dada vuelta, con la entrada de aire para arriba, y la gota que entra por el pico */
 const porAire = (k, hacer, veces = 1) => esc('aceitar-' + k, 'amarillo', [26, 20, 100, 0, 0, 0], veces > 1 ? 4.8 : 4.2, () => {
   const m = conPico(hacer), [x, y, a] = m.userData.pico, A = G(m); m.position.set(-x, -y, 0); A.rotation.z = PI - a; A.updateMatrixWorld(true); const c = new T.Box3().setFromObject(A), T0 = -c.min.y + .5, lar = Math.max(c.max.x - c.min.x, (T0 + 46) * 1.15), Q = G(A); Q.position.y = T0;
-  const P = V(0, T0, 0), g = gota(P, 26, { veces, dentro: true, alto: 4, r: 2.6 }), D = lar * 2.35, cx = (c.max.x + c.min.x) / 2;
+  const P = V(0, T0, 0), g = gota(P, 26, { veces, dentro: true, alto: 4, r: 2.6 }), D = lar * 1.75, cx = (c.max.x + c.min.x) / 2;
   return { o: G(Q, g.o), cada: g.cada, cam: t => { const q = g.cerca(t); return [0, 20 * q, mez(D, 104, q) - 100, mez(cx * .8, 0, q), mez(T0 * .5 + 16, T0 + 1, q), 0]; } }; }, { velo: .04, tapa: .43, area: 170 });
 const suelta = k => () => { const m = C[k].hacer().o.getObjectByName('maquina'); m.removeFromParent(); m.rotation.set(0, 0, 0); m.scale.setScalar(1); return m; };
 porAire('impacto', () => impactoP().g); porAire('impacto-largo', () => impactoG().g); porAire('martillo', () => martillo().g); porAire('amolar', () => recta(false).g); porAire('cortar-metal', () => recta(true).g);
@@ -79,7 +80,7 @@ L_('lavar-revocadora', () => { const g = revoc(false); g.traverse(o => { if (o.m
 esc('limpiar-deposito', 'naranja', [18, 18, 250, 2, 46, 0], 3.2, () => { const SO = mat('#bfe3f5', { transparent: true, opacity: .75, roughness: .05, clearcoat: 1 }), RT = mat('#d8202c', { transparent: true, opacity: .5, roughness: .15, clearcoat: 1, depthWrite: false }), va = G(torno([[0, 0], [15, 0], [16, 2], [16, 24], [15, 24], [15, 2], [0, 1.4]], RT), torno([[16, 22.4], [16.8, 22.4], [16.8, 24.6], [15, 24.6]], ROJOH)), nv = cil(14.6, 14.6, 1, SO), la = G(torno([[0, 0], [13, 0], [13.6, 1], [13.6, 30], [12.6, 31], [5, 34], [5, 38], [4, 38], [4, 34], [0, 33]], M.acero), malla(new T.CylinderGeometry(13.9, 13.9, 20, 60, 1, true), mat('#f4f5f0')), poner(texto('SOLVENTE', 21, '#c2322b', .26), 0, 0, 14.1)), hi = cil(1, 1, 1, SO); la.children[1].position.y = 16; la.children[2].position.y = 16;
   const tp = trapo(), LA = G(la), VA = G(va, nv); return { o: G(VA, LA, hi, tp), cada(t) { const e = iv(t, .04, .2, .54, .68); LA.position.set(mez(46, 32, e), mez(0, 74, e), 0); LA.rotation.z = 1.95 * e; const f = iv(t, .2, .25, .5, .54), n = mez(.5, 9, tr(t, .22, .54)); hi.visible = f > .05; hi.scale.set(f, 60 - n, f); hi.position.set(-3.2, 2 + n + (60 - n) / 2, 0); nv.scale.y = n; nv.position.y = 1.6 + n / 2; const s = tr(t, .62, .7) - tr(t, .94, .99); VA.position.set(-6, 0, 0); VA.rotation.z = .1 * Math.sin(t * PI * 12) * s; const w = iv(t, .64, .72, .92, .98); tp.visible = w > .02; tp.scale.setScalar(Math.max(.001, w)); tp.position.set(-6 + 17 * Math.cos(t * 26), 14 + 4 * Math.sin(t * 40), 14 + 5 * Math.sin(t * 26)); } }; }, { velo: .05, tapa: .4 });
 // las atadoras se limpian con un trapo
-esc('limpiar-atar', 'amarillo', [22, 30, 300, 28, 44, 6], 3, () => { const g = sacar('atar'), tp = trapo(); g.position.set(30, 48, 0); return { o: G(g, tp), cada(t) { const s = t * PI * 8, e = iv(t, .04, .16, .84, .96); tp.position.set(mez(-20, 22 + 9 * Math.sin(s), e), mez(80, 55, e), 5 + 6 * Math.cos(s * .5)); tp.rotation.z = .2 * Math.sin(s); } }; }, { velo: .05, tapa: .5 });
+esc('limpiar-atar', 'amarillo', [19, 22, 250, -26, 54, 0], 3, () => { const m = atadoraV(), tp = trapo(); m.cerrar(0); poner(m.g, 0, 56, 0); return { o: G(m.g, tp), cada(t) { const s = t * PI * 8, e = iv(t, .04, .16, .84, .96); tp.position.set(mez(-96, -58 + 10 * Math.sin(s), e), mez(96, 56, e), 3 + 5 * Math.cos(s * .5)); tp.rotation.z = .2 * Math.sin(s); } }; }, { velo: .05, tapa: .5 });
 esc('limpiar-atar-embutido', 'amarillo', [-26, 24, 290, 0, 34, 4], 3.2, () => { const a = atadoraEmb(false), tp = trapo(), SU = [mat('#c0473c', { roughness: .8 }), mat('#ffffff', { roughness: 1, clearcoat: 0 })], su = rep(22, i => { const w = i % 3 === 0, o = w ? tubo([V(-4, 0, 0), V(-1, .2, 2), V(3, 0, -1), V(6, .1, 1)], .45, SU[1], 16) : bulto(1.5 + h(i) * 1.2, SU[0], 1.3, .4, 1, .2); o.position.set(-58 + h(i, 1) * 64, 29.2, -16 + h(i, 2) * 34); o.rotation.y = h(i, 3) * 6; return o; }); return { o: G(a.g, su, tp), cada(t) { const u = cl((t - .1) / .74), x = mez(-62, 3, u), e = iv(t, .02, .1, .86, .95); tp.position.set(x - 20 * (1 - e), 33 + 34 * (1 - e), 15 * Math.sin(u * PI * 9)); tp.rotation.y = Math.sin(u * PI * 9) * .4; su.forEach(o => { o.visible = o.position.x > x - 2 && u < .97; }); } }; }, { velo: .05, tapa: .4 });
 
 // ---------- los dedos lejos: el cartel, con la máquina de la ficha andando atrás ----------
@@ -100,3 +101,5 @@ const puesto = (col, { mangas = false, entero = false, solo = false } = {}) => (
   if (entero) ms.push(...[-1, 1].map(s => tubo([V(s * 12, 74.6, 0), V(s * 16, 70, .4), V(s * 18.4, 65, 1)], 5, k, 20)));
   const MS = ms.map(m => G(m)); return { o: G(p, D, solo ? [] : poner(ci, 0, 56, 0), MS), cada(t) { const a = tr(t, .06, .32), b = tr(t, .36, .54), c = tr(t, .34, .56); D.position.set(0, 10 * (1 - a), 60 * (1 - a)); ci.scale.set(mez(1.5, 1, b), 1, mez(1.5, 1, b)); ci.visible = t > .36; MS.forEach((m, i) => { const q = solo ? tr(t, .1 + (i % 2) * .2, .34 + (i % 2) * .2) : entero ? a : c, s = i % 2 ? 1 : -1; m.visible = q > .02; m.position.set(entero ? 0 : -s * 6 * (1 - q), entero ? 10 * (1 - q) : -14 * (1 - q), entero ? 60 * (1 - q) : 34 * (1 - q)); }); const R = .5 * Math.sin(cl((t - .56) / .4) * PI * 2); [p, D, ci, ...MS].forEach(o => { o.rotation.y = R; }); } }; };
 for (const [k, f, col, op] of [['delantal', 'naranja', '#ffffff', {}], ['delantal-mangas', 'naranja', '#ffffff', { mangas: true }], ['delantal-negro', 'amarillo', '#1d1f24', {}], ['delantal-entero', 'naranja', '#ffffff', { entero: true }], ['mangas', 'naranja', '#ffffff', { solo: true }]]) esc(k + '-puesto', f, [18, 8, 270, 0, 53, 0], 3.4, puesto(col, op), { velo: .06, tapa: .55 });
+
+export { conCartel, L_ };

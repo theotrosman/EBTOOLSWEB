@@ -127,8 +127,10 @@ const revelarCine = t => new T.ShaderMaterial({ uniforms: { t: { value: t }, fon
   void main(){vec4 a=texture2D(t,u);a*=velo;vec3 c=a.a>0.?a.rgb/a.a:vec3(0.);c=neutro(c);c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));
   float r=length((u-luz)*vec2(1.,.8));vec3 f=fondo*(1.05-.17*smoothstep(.1,.85,r));f=min(f,vec3(1.));gl_FragColor=vec4(mix(f,c,clamp(a.a,0.,1.)),1.);}` });
 /** def: { fondo, cam: [giro°, alto°, lejos, x, y, z], hacer() → { o, cada(t), cuadro(t) } } */
+/** La cámara que se mueve sola: planos = [[momento, [giro, alto, lejos, x, y, z]], …]. Entre uno y otro va suave; dos en el mismo momento es un corte */
+const seguirPlanos = (L, base) => t => { let i = 0; while (i < L.length - 1 && L[i + 1][0] <= t) i++; const [t0, a] = L[i], [t1, b] = L[i + 1] || L[i], x = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 0, k = x * x * (3 - 2 * x); return base.map((q, n) => { const u = (a || base)[n], v = (b || base)[n]; return u + (v - u) * k - q; }); };
 export function montar(def) {
-  s = 7; const { o, cada, cuadro, cam: seguir } = def.hacer(), e = new T.Scene(), [ga, el, d, x, y, z] = def.cam, blanco = V(x, y, z); e.environment = env; e.environmentIntensity = .42; e.add(o);
+  s = 7; const { o, cada, cuadro, cam: sigue } = def.hacer(), seguir = def.planos ? seguirPlanos(def.planos, def.cam) : sigue, e = new T.Scene(), [ga, el, d, x, y, z] = def.cam, blanco = V(x, y, z); e.environment = env; e.environmentIntensity = .42; e.add(o);
   if (def.piso !== null) { const p = new T.Mesh(new T.PlaneGeometry(1400, 1400), new T.ShadowMaterial({ opacity: def.sombra ?? .3 })); p.rotation.x = -PI / 2; p.position.y = def.piso ?? 0; p.receiveShadow = true; e.add(p); }
   if (def.pared !== undefined) { const p = new T.Mesh(new T.PlaneGeometry(1400, 1400), new T.ShadowMaterial({ opacity: .26 })); p.position.z = def.pared; p.receiveShadow = true; e.add(p); }
   const sol = new T.DirectionalLight('#fff4e4', 2.0), cielo = new T.DirectionalLight('#f1f5ff', 2.35);
