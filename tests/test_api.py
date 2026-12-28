@@ -10,7 +10,7 @@ from datetime import date
 from unittest import mock
 
 from tests import RAIZ
-from _lib import ajeno, auth, cerebro, config, http, mail, mercadolibre, registro, ritmo, router, store, telefono, usuarios
+from _lib import ajeno, auth, cerebro, config, contactos, filtro, http, mail, mercadolibre, registro, ritmo, router, sources, store, tasks, telefono, usuarios
 
 
 def pedir(a, body=None, token="", device="dispositivo-1", ip="8.8.8.8", metodo="POST", **cab):
@@ -573,6 +573,68 @@ class Campania(unittest.TestCase):
                 for minutos, toca in ((espera - 2, False), (espera + 2, True)):
                     store.set_kv("ultima_recoleccion", store.ago_iso(minutes=minutos))
                     self.assertEqual(cerebro.toca_buscar(self.s)[0], toca, (tiene, minutos))
+
+
+class BusquedasGratis(unittest.TestCase):
+    """Las de Serper se regalan una sola vez: tienen que durar y no faltarles nunca a los filtros."""
+    def setUp(self):
+        for t in ("pr_leads", "pr_tasks", "pr_searches"):
+            store.delete(t, [("id", "gt", 0)])
+        for k in ("web_uso", "web_saldo", "web_caido", "filtro_sitios", "usos_busqueda", "ultima_recoleccion"):
+            store.set_kv(k, None)
+        self.s = json.loads(json.dumps(config.DEFAULT_SETTINGS))
+        self.s["envio"]["activo"] = True
+        self.saldo, self.pedidos = 2500, []
+        for obj, nombre, valor in ((sources, "SERPER_API_KEY", "x"), (sources, "web_quedan", lambda: self.saldo), (sources.http, "post", self._serper),
+                                   (cerebro, "renovar_busquedas", lambda s: None)):
+            p = mock.patch.object(obj, nombre, valor)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _serper(self, url, json_body=None, **k):
+        self.pedidos.append(json_body)
+        return mock.Mock(status=200, json=lambda: {"organic": [], "places": [], "credits": 2 if json_body.get("num", 10) > 10 else 1})
+
+    def test_duran_meses_y_queda_la_reserva(self):
+        dias = 0
+        while True:
+            hoy = sources.web_cupo(40, "n") + sources.web_cupo(80, "c")
+            if not hoy:
+                break
+            self.saldo, dias = self.saldo - hoy, dias + 1
+        self.assertGreater(dias, 150)
+        self.assertGreaterEqual(self.saldo, sources.RESERVA - 1)
+
+    def test_los_filtros_no_tienen_tope(self):
+        self.saldo = 100
+        self.assertEqual((sources.web_cupo(40, "n"), sources.web_cupo(80, "c"), contactos.alcanza_para()), (0, 0, 0))
+        filtro.adentro_de_su_sitio({"website": "https://chacinadossur.com.ar"})
+        self.assertEqual(len(self.pedidos), 1)
+        self.assertEqual({k: sources.web_uso()[k] for k in "ncf"}, {"n": 0, "c": 0, "f": 1})
+
+    def test_cada_busqueda_gasta_una_y_no_se_repite(self):
+        with mock.patch.object(cerebro, "elegir_fuente", return_value="web"), mock.patch.object(tasks.random, "random", return_value=.9):
+            for _ in range(6):
+                tasks.harvest_step(self.s, force=True)
+                for t in store.select("pr_tasks", [("status", "eq", "pendiente")]):
+                    tasks._run(t, self.s)
+                    store.update_id("pr_tasks", t["id"], {"status": "ok"})
+        self.assertEqual(sources.web_uso()["n"], len(self.pedidos))
+        self.assertEqual(len({(p["q"], p.get("page")) for p in self.pedidos}), len(self.pedidos))
+
+    def test_con_empresas_de_sobra_busca_sin_gastar(self):
+        with mock.patch.object(cerebro, "listas", return_value=500):
+            tasks.harvest_step(self.s)
+            self.assertEqual(tasks.contactos_step(self.s), 0)
+        fuentes = {t["payload"]["source"] for t in store.select("pr_tasks")}
+        self.assertTrue(fuentes and fuentes <= {"osm", "datos"}, fuentes)
+
+    def test_los_contactos_no_se_pasan_del_dia(self):
+        for n in range(20):
+            store.insert("pr_leads", {"name": "Baudracco %s" % chr(65 + n), "website": "https://baudracco%d.com.ar" % n, "tipo": "cliente", "score": 80, "status": "analizado",
+                                      "do_not_contact": False, "source": "Web", "created_at": store.now_iso()})
+        self.saldo = 1000  # le tocan 4 por día: alcanza para 2 empresas
+        self.assertEqual(tasks.contactos_step(self.s), 2)
 
 
 class Publicacion(unittest.TestCase):

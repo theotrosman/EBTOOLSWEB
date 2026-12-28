@@ -190,7 +190,7 @@ def buscar(lead, vistos=None):
         pistas.append("Su web: " + leads.domain_of(web))
     elif propias(name):
         hallados = []
-        for x in sources.web('"%s" %s email' % (name.replace('"', ""), zona), lead.get("province") or "Argentina", 10, contactos=True):
+        for x in sources.web('"%s" %s email' % (name.replace('"', ""), zona), lead.get("province") or "Argentina", 10, para="c"):
             host, text = leads.domain_of(x["url"]), "%s %s" % (x["title"], x["snippet"])
             vistos.append("%s · %s" % (x["url"], text[:300]))
             suyo = (host == dom if dom else _host_propio(name, host)) and not _de_directorio(host)
@@ -267,4 +267,9 @@ def elegir(s, n):
 
 
 def disponible():
-    return sources.web_available() and not cerebro.reciente("web_caido", hours=24) and sources.web_uso()["c"] < sources.web_cupo(80)
+    return sources.web_available() and not cerebro.reciente("web_caido", hours=24)
+
+
+def alcanza_para():
+    """Cuántas empresas más se pueden buscar solas hoy: cada una gasta hasta dos búsquedas."""
+    return max(0, -(-(sources.web_cupo(80, "c") - sources.web_uso()["c"]) // 2))

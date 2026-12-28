@@ -37,6 +37,11 @@ def meta(s, cupo=None):
     return max(10, 3 * (cupo or ritmo.hoy(s)["cupo"]))
 
 
+def sobran(s):
+    """¿Tiene empresas listas para muchos días? Entonces sigue buscando, pero solo donde no se gasta cupo."""
+    return bool(s["envio"].get("activo")) and listas(s) >= 2 * meta(s)
+
+
 def reciente(key, **ago):
     v = store.get_kv(key)
     return bool(v) and store.parse_iso(v) > store.parse_iso(store.ago_iso(**ago))
