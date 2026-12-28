@@ -2506,7 +2506,7 @@ function initCelular() {
   window.addEventListener('popstate', () => {
     if ($('admin-view').style.display === 'none') return;
     const activa = document.querySelector('.admin-tabs .tab.active')?.dataset.tab, pr = [...document.querySelectorAll('.pr-modal-bg')].pop(), chat = document.querySelector('#guia-c:not([hidden])'), op = document.querySelector('.pr-menu[open]');
-    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : $('escaner').open ? Escaner.cerrar : $('ve-hoja').open ? Ventas.cerrarHoja : $('st-hoja').open ? Stock.cerrarHoja : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
+    const cerrar = _responder ? () => _responder('seguir') : $('menu').classList.contains('abierta') ? () => abrirMenu(false) : $('modal').style.display === 'flex' ? cerrarModal : $('escaner').open ? Escaner.cerrar : $('li-hoja').open ? Limpiar.cerrar : $('ve-hoja').open ? Ventas.cerrarHoja : $('st-hoja').open ? Stock.cerrarHoja : pr ? () => pr.querySelector('.pr-x')?.click() : chat ? () => $('guia-x').click() : op ? () => op.removeAttribute('open') : null;
     if (cerrar) { cerrar(); history.pushState(null, '', '#' + activa); return; }
     const t = pestana(location.hash.slice(1)) || document.querySelector('.admin-tabs .tab');
     if (t && !t.classList.contains('active')) t.click();

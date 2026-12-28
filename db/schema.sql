@@ -1627,8 +1627,9 @@ begin
 end $$;
 
 -- La única entrada: qué borrar (movimientos, ventas, pedidos o historial) y cuáles. Una venta se va con sus movimientos, y el stock queda como si no hubiera
--- salido. Devuelve las fotos de roturas que quedaron sin movimiento, para que el panel las borre.
-create or replace function limpiar(que text, ids bigint[])
+-- salido. `visto`: la fecha del más nuevo de los elegidos; los números del final se vuelven a usar, y así no se borra otra cosa con un número que ya cambió
+-- de dueño. Devuelve las fotos de roturas que quedaron sin movimiento, para que el panel las borre.
+create or replace function limpiar(que text, ids bigint[], visto timestamptz)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   movs bigint[];
@@ -1638,10 +1639,13 @@ declare
   n int;
   d date;
   x jsonb;
+  cambio boolean;
 begin
   perform solo_admin();
   if coalesce(cardinality(ids), 0) = 0 then raise exception 'Elegí qué borrar'; end if;
   if que not in ('movimientos', 'ventas', 'pedidos', 'historial') then raise exception 'Eso no se puede borrar'; end if;
+  execute format('select exists (select 1 from %I t where t.id = any ($1) and t.created_at > $2)', case que when 'movimientos' then 'stock_movimientos' when 'historial' then 'panel_historial' else que end) into cambio using ids, visto;
+  if cambio or visto is null then raise exception 'La lista cambió mientras la mirabas. Recargá la página y elegí de nuevo'; end if;
   perform set_config('panel.limpiar', 'si', true);
   if que = 'historial' then
     select count(*) into n from panel_historial h where h.id = any (ids);
@@ -1683,8 +1687,8 @@ begin
   return jsonb_build_object('borrados', n, 'fotos', to_jsonb(coalesce(fotos, '{}')));
 end $$;
 revoke all on function stock_quedaba(bigint, text, bigint, bigint), limpiar_historial(bigint[]), limpiar_movimientos(bigint[]) from public, anon, authenticated;
-revoke all on function limpiar(text, bigint[]) from public, anon;
-grant execute on function limpiar(text, bigint[]) to authenticated;
+revoke all on function limpiar(text, bigint[], timestamptz) from public, anon;
+grant execute on function limpiar(text, bigint[], timestamptz) to authenticated;
 
 -- ---------- BUSCAR MOVIMIENTOS ----------
 -- Sin tildes ni mayúsculas, para comparar.

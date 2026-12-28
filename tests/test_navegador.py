@@ -553,7 +553,7 @@ class Navegador(unittest.TestCase):
                 return r.abort()
             st, cuerpo = self.contesta.get(nombre, (200, None))
             r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
-        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa)"), rpc)
+        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa|limpiar)"), rpc)
         self.entrar(p)
         expect(p.locator("#admin-view")).to_be_visible()
         p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
@@ -954,12 +954,14 @@ class Navegador(unittest.TestCase):
         p.click("[data-v=movimientos]")
         expect(p.locator("[data-borrar]")).to_have_count(1)
         expect(p.locator("[data-reponer='4']")).to_have_text("Restablecer")
-        p.on("dialog", lambda d: d.accept())
         self.cortes = 1
         p.click("[data-borrar='3']")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar el movimiento N.º 3?")
+        p.click("[data-l=guardar]")
         expect(p.locator("#toast")).to_contain_text("no se anota dos veces")
         self.contesta["stock_borrar"] = (200, {"numero": 9, "cantidad": 5, "antes": 95, "despues": 100, "unidad": "caja"})
         p.click("[data-borrar='3']")
+        p.click("[data-l=guardar]")
         expect(p.locator("#toast")).to_have_text("Borrado. Ahora quedan 100 cajas")
         (_, a), (_, b) = self.llamadas
         self.assertEqual((a, a["movimiento"], a["reponer"]), (b, 3, False))
@@ -969,6 +971,71 @@ class Navegador(unittest.TestCase):
         p.click("[data-reponer='3']")
         expect(p.locator("#toast")).to_contain_text("Restablecido")
         self.assertTrue(self.llamadas[-1][1]["reponer"])
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_borrar_para_siempre(self):
+        """Quien administra saca las pruebas: de a una, o todas las que muestra la búsqueda escribiendo cuántas son."""
+        p = self.deposito("todo", self.HAY, ancho=1280)
+        self.movs["vivos"] = [self.mov(i, created_at="2026-01-01T10:00:0%dZ" % i) for i in (5, 4, 3)]
+        borradas = []
+        p.route("**/storage/v1/object/roturas", lambda r: (borradas.append(r.request.post_data_json), r.fulfill(status=200, headers=self.CORS, content_type="application/json", body="[]"))[1])
+        p.evaluate("localStorage.setItem('st_revisado', '{\"total\":5}')")
+        p.click("[data-v=movimientos]")
+        p.click("[data-borrar='4']")
+        self.contesta["limpiar"] = (400, {"code": "P0001", "message": "La lista cambió " + MALO})
+        p.click("[data-l=borrar]")
+        expect(p.locator("#li-error")).to_contain_text("La lista cambió")
+        self.contesta["limpiar"] = (200, {"borrados": 1, "fotos": ["a.jpg"]})
+        p.click("[data-l=borrar]")
+        expect(p.locator("#toast")).to_have_text("Borrado para siempre")
+        self.assertEqual(self.llamadas[-1], ("limpiar", {"que": "movimientos", "ids": [4], "visto": "2026-01-01T10:00:04Z"}))
+        self.assertEqual((borradas, p.evaluate("localStorage.getItem('st_revisado')")), ([{"prefixes": ["a.jpg"]}], None))
+        # todas
+        expect(p.locator("#mo-limpiar")).to_have_text("Borrar todos")
+        p.fill("#mo-texto", "clips")
+        expect(p.locator("#mo-limpiar")).to_have_text("Borrar estos")
+        p.click("#mo-limpiar")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar 3 movimientos?")
+        self.assertEqual(p.locator("[data-l=guardar]").count(), 0)
+        p.fill("#li-n", "2")
+        self.assertTrue(p.is_disabled("[data-l=borrar]"))
+        p.fill("#li-n", "3")
+        self.contesta["limpiar"] = (200, {"borrados": 3, "fotos": []})
+        p.keyboard.press("Enter")
+        expect(p.locator("#toast")).to_have_text("Se borraron 3")
+        self.assertEqual(self.llamadas[-1][1], {"que": "movimientos", "ids": [5, 4, 3], "visto": "2026-01-01T10:00:05Z"})
+        # en Borrados, solo lo que sigue borrado
+        self.movs["borrados"] = [self.mov(9, "borro", corrige=3, de=self.mov(3)), self.mov(8, "repuso", corrige=5, de=self.mov(5))]
+        p.click("#st-borrados")
+        expect(p.locator("#st-movs [data-borrar]")).to_have_count(1)
+        p.click("#mo-limpiar")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar el movimiento N.º 9?")
+        p.click("[data-l=cerrar]")
+        self.assertIsNone(p.evaluate("window.__x || null"))
+        self.sin_fallas()
+
+    def test_borrar_ventas_pedidos_e_historial(self):
+        cuando = "2026-01-01T10:00:00Z"
+        pedido = {"id": 12, "created_at": cuando, "items": [], "nombre": MALO, "contacto": "11 5555 0142", "direccion": "", "estado": "nuevo", "atendio": "", "atendido_at": None}
+        renglon = lambda i: {"id": i, "created_at": cuando, "quien": None, "quien_nombre": MALO, "accion": "creó", "cosa": "ventas", "cosa_id": "31", "nombre": MALO, "detalle": ""}
+        base = {"ventas": [{**self.VENTA, "canal": "directo"}, {**self.VENTA, "id": 30, "ml_id": "2000"}], "pedidos": [pedido], "panel_historial": [renglon(8), renglon(7)], "panel_usuarios": []}
+        p = self.deposito("todo", self.HAY, base, ancho=1280, pestana="ventas", contesta={"limpiar": (200, {"borrados": 1, "fotos": []})})
+        ir = lambda k: p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", k)
+        expect(p.locator("#ve-lista .ve-item")).to_have_count(2)
+        self.assertEqual(p.locator("#ve-lista [data-limpiar]").count(), 1, "las de Mercado Libre volverían a entrar")
+        for pestana, boton, que, id_ in (("ventas", "#ve-lista [data-limpiar='31']", "ventas", 31), ("pedidos", "#pe-lista [data-limpiar='12']", "pedidos", 12), ("usuarios", "#us-historial [data-limpiar='7']", "historial", 7)):
+            ir(pestana)
+            p.click(boton)
+            p.click("[data-l=borrar]")
+            expect(p.locator("#li-hoja")).to_be_hidden()
+            self.assertEqual(self.llamadas[-1], ("limpiar", {"que": que, "ids": [id_], "visto": cuando}))
+        p.click("#us-limpiar")
+        expect(p.locator("#li-t")).to_have_text("¿Borrar 2 renglones del historial?")
+        p.fill("#li-n", "2")
+        p.click("[data-l=borrar]")
+        expect(p.locator("#toast")).to_have_text("Se borraron 2")
+        self.assertEqual(self.llamadas[-1][1]["ids"], [8, 7])
         self.assertIsNone(p.evaluate("window.__x || null"))
         self.sin_fallas()
 
@@ -982,7 +1049,7 @@ class Navegador(unittest.TestCase):
         p.click("#mo-filtros")
         self.assertEqual(p.locator("#mo-panel legend").all_inner_texts(), ["Qué hizo", "Por qué", "Entre qué fechas", "Cantidad", "Ver primero"], "sin quién, sin revisar y sin conteos")
         self.assertEqual(p.locator("#mo-panel [data-v=conteo]").count(), 0)
-        self.assertFalse(p.is_visible("#mo-exportar"))
+        self.assertFalse(p.is_visible("#mo-exportar") or p.is_visible("#mo-limpiar"))
 
     @staticmethod
     def mov(i, tipo="salio", **k):

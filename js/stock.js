@@ -287,15 +287,14 @@ const Stock = (() => {
       <small>${[por, nota].filter(Boolean).map(resaltar).join(' · ')}${por || nota ? ' · ' : ''}${antes === null ? '' : miles(antes) + ' → '}${miles(m.despues)}</small>${v ? `<span class="mo-venta">${enlace('venta', v.id, `Venta N.º ${esc(v.id)}`)} de <b>${resaltar(v.cliente)}</b><span class="ve-canal ${esc(v.canal)}">${esc(CANAL[v.canal] || v.canal)}</span>${v.confirmacion === 'pendiente' ? '<span class="tag warn">Sin confirmar</span>' : v.confirmacion === 'rechazada' ? '<span class="tag so-mal">No la reconocen</span>' : ''}</span>` : ''}${yo.admin && m.foto ? `<button type="button" class="enlace" data-foto="${esc(m.foto)}">Ver la foto</button>` : ''}</p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}" title="${esc(cuando(m.created_at))}">${esc(soloHora ? new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : cuando(m.created_at))}</time></div>${accion(m)}</li>`;
   };
   /** Quien administra puede borrar cualquiera, y volver a poner uno borrado o deshecho. */
-  const accion = m => !yo.admin || !m.situacion || m.tipo === 'correccion' ? '' : m.situacion === 'activo' ? `<button type="button" class="icon-btn" data-borrar="${esc(m.id)}" aria-label="Borrar el movimiento N.º ${esc(m.id)}" title="Borrar">${dibujo('tacho')}</button>`
+  const accion = m => !yo.admin || !m.situacion || m.tipo === 'correccion' ? '' : m.situacion === 'activo' ? `<button type="button" class="icon-btn" data-borrar="${esc(m.id)}" data-cuando="${esc(m.created_at)}" aria-label="Borrar el movimiento N.º ${esc(m.id)}" title="Borrar">${dibujo('tacho')}</button>`
     : `<button type="button" class="btn-ghost st-reponer" data-reponer="${esc(m.id)}">Restablecer</button>`;
   /** Lo que se borró: el movimiento como era, quién lo sacó y cuándo. Lo restablecido también queda acá, para que no falte ningún número. */
   const borrado = (m, de) => `<li class="${m.tipo === 'borro' ? 'borro' : 'creo'}">${Usuarios.cara(m.quien, m.quien_nombre, `<i>${dibujo(m.tipo)}</i>`)}<p><b>${esc(m.quien_nombre)}</b> <em>${m.tipo === 'borro' ? 'borró' : 'restableció'}</em> el N.º ${esc(m.corrige)}
-      <small>${de ? `${esc(de.quien_nombre)} ${de.tipo === 'conteo' ? 'contó' : de.cantidad > 0 ? 'sumó' : 'restó'} ${esc(cosas(de.tipo === 'conteo' ? de.despues : Math.abs(de.cantidad), de.unidad))} de ${esc(de.producto)}, ${esc(cuando(de.created_at))}` : esc(m.producto)}</small></p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}">${esc(cuando(m.created_at))}</time></div>${m.tipo === 'borro' && m.situacion === 'activo' ? `<button type="button" class="btn-ghost st-reponer" data-reponer="${esc(m.corrige)}">Restablecer</button>` : ''}</li>`;
+      <small>${de ? `${esc(de.quien_nombre)} ${de.tipo === 'conteo' ? 'contó' : de.cantidad > 0 ? 'sumó' : 'restó'} ${esc(cosas(de.tipo === 'conteo' ? de.despues : Math.abs(de.cantidad), de.unidad))} de ${esc(de.producto)}, ${esc(cuando(de.created_at))}` : esc(m.producto)}</small></p><div><b>N.º ${esc(m.id)}</b><time datetime="${esc(m.created_at)}">${esc(cuando(m.created_at))}</time></div>${m.tipo === 'borro' && m.situacion === 'activo' ? `<button type="button" class="btn-ghost st-reponer" data-reponer="${esc(m.corrige)}">Restablecer</button><button type="button" class="icon-btn" data-borrar="${esc(m.id)}" data-cuando="${esc(m.created_at)}" aria-label="Borrar para siempre el N.º ${esc(m.corrige)}" title="Borrar para siempre">${dibujo('tacho')}</button>` : ''}</li>`;
   const pedidos = new Map();  // el mismo pedido si se corta internet y se toca de nuevo
-  async function borrar(b) {
+  async function sacar(b) {
     const reponer = !!b.dataset.reponer, id = Number(b.dataset.reponer || b.dataset.borrar), k = id + (reponer ? 'r' : 'b');
-    if (!reponer && !confirm(`¿Borrar el movimiento N.º ${id}? El stock se corrige solo y lo podés restablecer desde Borrados.`)) return;
     b.disabled = true;
     if (!pedidos.has(k)) pedidos.set(k, nuevoPedido());
     const { data, error } = await sb.rpc('stock_borrar', { movimiento: id, reponer, pedido: pedidos.get(k) });
@@ -304,6 +303,18 @@ const Stock = (() => {
     pedidos.delete(k);
     toast(`${reponer ? 'Restablecido' : 'Borrado'}. ${data.despues === null ? 'Hay que contar el producto de nuevo' : data.cantidad ? `Ahora quedan ${cosas(data.despues, data.unidad)}` : 'La cantidad de ahora no cambia'}`);
     cargar();
+  }
+  /** El tacho: sacarlo de la cuenta y guardarlo, o borrarlo para siempre. En Borrados ya está afuera: solo queda lo segundo. */
+  function borrar(b) {
+    if (b.dataset.reponer) return sacar(b);
+    const id = Number(b.dataset.borrar);
+    Limpiar.abrir({ que: 'movimientos', filas: [{ id, created_at: b.dataset.cuando }], nota: borrados ? 'Se borra el movimiento y también la anotación de quién lo borró.' : 'El stock se corrige solo.', guardar: borrados ? null : () => sacar(b), listo: cargar });
+  }
+  /** Todos los que muestra la búsqueda. */
+  async function limpiarEstos(b) {
+    b.disabled = true; const { data, error } = await sb.rpc('movimientos_buscar', { f: pedido(), cuantos: 5000 }); b.disabled = false;
+    if (error) return toast(fallo(error), true);
+    Limpiar.abrir({ que: 'movimientos', filas: data.filas.filter(m => !borrados || (m.tipo === 'borro' && m.situacion === 'activo')), nota: borrados ? 'Se vacía Borrados. El stock no cambia.' : 'Son todos los que muestra la búsqueda de ahora. El stock se corrige solo; si se borran todos los conteos de un producto, hay que contarlo de nuevo.', listo: cargar });
   }
   /** Lo que se le pide a la base: lo escrito más los filtros. */
   function pedido() {
@@ -340,7 +351,8 @@ const Stock = (() => {
     if (t !== turno) return;  // ya se escribió otra cosa
     marca = plano(f.texto).split(/[\s,;]+/).filter(w => w.length > 1);
     $('st-borrados').textContent = borrados ? 'Volver a los movimientos' : 'Ver borrados';
-    $('mo-exportar').hidden = !yo.admin || borrados || !data?.total;
+    $('mo-exportar').hidden = !yo.admin || borrados || !data?.total; $('mo-limpiar').hidden = !yo.admin || !data?.total;
+    $('mo-limpiar').textContent = borrados ? 'Vaciar Borrados' : F.texto || $('mo-puestos').children.length || f.desde ? 'Borrar estos' : 'Borrar todos';
     if (error) { $('mo-cuenta').textContent = ''; $('st-mas').hidden = true; $('st-movs').innerHTML = `<p class="empty">${esc(fallo(error))}</p>`; return; }
     const { total, entro, salio, conteos, personas, productos } = data, uno = (n, a, b) => `<b>${miles(n)}</b> ${n === 1 ? a : b}`;
     $('mo-cuenta').innerHTML = !total ? '' : [uno(total, borrados ? 'borrado o restablecido' : 'movimiento', borrados ? 'borrados o restablecidos' : 'movimientos'), salio && uno(salio, 'salió', 'salieron'), entro && uno(entro, 'entró', 'entraron'), conteos && uno(conteos, 'conteo', 'conteos'), productos > 1 && uno(productos, 'producto', 'productos')].filter(Boolean).map(x => `<span>${x}</span>`).join('')
@@ -396,7 +408,7 @@ const Stock = (() => {
     if (!d.ok) return mal({ falta: `Falta el movimiento N.º ${d.numero}: alguien lo borró desde la base.`, tocado: `El movimiento N.º ${d.numero} fue cambiado desde la base: no coincide con lo que se anotó.`,
       cuenta: `La cuenta del movimiento N.º ${d.numero} no sigue a la del anterior de ese producto.`, cantidad: `La cantidad de ${d.producto} fue cambiada desde la base: no coincide con su último movimiento.` }[d.que]);
     if (visto?.total > d.total) return mal(`Faltan movimientos del final: la última vez había ${visto.total} y ahora hay ${d.total}.`);
-    if (visto?.total && visto.huella !== d.huella_vista) return mal(`Los movimientos hasta el N.º ${visto.total} no son los mismos que en tu última revisión.`);
+    if (visto?.total && visto.huella !== d.huella_vista) return mal(`Los movimientos hasta el N.º ${visto.total} no son los mismos que en tu última revisión. Si borraste registros desde otro equipo, es por eso.`);
     localStorage.setItem('st_revisado', JSON.stringify({ total: d.total, huella: d.huella }));
     r.className = 'us-revision'; r.textContent = d.total ? `Está completo: ${d.total} movimiento${d.total === 1 ? '' : 's'}, sin faltantes ni cambios, y las cuentas cierran.` : 'Todavía no hay movimientos.';
   }
@@ -446,6 +458,7 @@ const Stock = (() => {
     $('mo-puestos').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if (!b) return; const [k, ...r] = b.dataset.quitar.split(':'), v = r.join(':'); if (k === 'todo') { $('mo-texto').value = ''; return cambio(vacio()); } cambio(k === 'fechas' ? { desde: '', hasta: '', rango: '' } : k === 'cantidad' ? { min: '', max: '' } : v ? { [k]: F[k].filter(x => x !== v) } : { [k]: null }); });
     $('st-movimientos').addEventListener('click', e => { const b = e.target.closest('[data-ir-a]'); if (!b) return; const [k, id] = b.dataset.irA.split(':'); cambio(k === 'persona' ? { quienes: [id] } : { [k]: Number(id) }); $('mo-puestos').scrollIntoView({ block: 'nearest' }); });
     $('mo-exportar').addEventListener('click', e => exportar(e.currentTarget));
+    $('mo-limpiar').addEventListener('click', e => limpiarEstos(e.currentTarget));
     $('st-mas').addEventListener('click', () => { hasta += POR_VEZ; pintarMovimientos(); });
     $('st-revisar').addEventListener('click', revisar);
     $('st-borrados').addEventListener('click', () => { borrados = !borrados; hasta = POR_VEZ; pintarMovimientos(); });

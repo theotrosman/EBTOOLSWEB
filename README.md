@@ -67,6 +67,7 @@ Panel de administración con login, pensado para que cualquier persona del equip
 - Sumar, restar y contar, escaneando el QR con la cámara o buscando el producto. Se cuenta a ciegas: el sistema avisa si no coincide, sin decir cuánto esperaba
 - Movimientos numerados, con cuánto había antes y después. El buscador entiende cliente, producto, persona, nota, número y fecha ("clips luis ayer"), se combina con filtros y se baja en una planilla. Baches: los conteos que no dieron y quién movió ese producto desde el anterior
 - Quien administra puede borrar un movimiento y restablecerlo: el stock se calcula de nuevo y el borrado queda en Borrados, con quién lo borró y cuándo
+- También puede borrar para siempre pruebas y registros (`limpiar`): movimientos, ventas, pedidos y renglones del historial, de a uno o todos los que muestra la búsqueda. No queda copia, solo el hueco en la numeración
 
 **Ventas**
 - Se anota qué se vendió y a quién. No resta stock: queda por despachar hasta que se escanea la salida y se elige la venta
@@ -81,7 +82,7 @@ Panel de administración con login, pensado para que cualquier persona del equip
 **Usuarios**
 - Una cuenta por persona, con usuario y PIN de 6 números, y permisos por sección. La sesión queda abierta en el dispositivo
 - Cinco PIN mal seguidos frenan la entrada 15 minutos; desactivar a alguien vale en el momento
-- Historial numerado de quién hizo qué, que no se puede cambiar ni borrar, con un botón que revisa que no falte nada
+- Historial numerado de quién hizo qué, que no se puede cambiar y solo borra quien administra, con un botón que revisa que no falte nada
 - Los permisos los controla la base (`db/schema.sql`), no solo la pantalla
 
 ---
