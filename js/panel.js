@@ -367,10 +367,10 @@ function porPartes(wrap, clase, clave, lista, tarjeta) {
   }, { rootMargin: '1200px' });
   ob.observe(fin);
 }
-/** La misma foto en chico (la achica el servidor de fotos, igual que en la web). */
+/** La misma foto en chico: nuestra copia, o si es nueva la achica el servidor de fotos, igual que en la web. */
 function mini(url, ancho = 360) {
   const m = /^(https:\/\/[^/]+\.supabase\.co\/storage\/v1\/)object\/(public\/.+?)(\?.*)?$/.exec(url || '');
-  return m && !/\.(gif|svg)$/i.test(m[2]) ? `${m[1]}render/image/${m[2]}?width=${ancho}&resize=contain&format=webp&quality=78` : url || '';
+  return m && !/\.(gif|svg)$/i.test(m[2]) ? window.fotoPropia?.(url, ancho) || `${m[1]}render/image/${m[2]}?width=${ancho}&resize=contain&format=webp&quality=78` : url || '';
 }
 
 /* ---------- RENDER: CATEGORIES ---------- */

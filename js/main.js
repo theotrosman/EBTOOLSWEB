@@ -43,17 +43,21 @@ const cors = url => /^https:\/\/[^/]+\.supabase\.co\//.test(url || '') ? ' cross
  */
 function optimizeImgUrl(url, width = 480, quality = 82) {
   if (!url || !USE_IMG_TRANSFORM) return url;
+  const propia = window.fotoPropia?.(url, width);
+  if (propia) return propia;
   const m = url.match(/^(https:\/\/[^/]+\.supabase\.co\/storage\/v1\/)object\/(public\/.+?)(\?.*)?$/);
   if (!m) return url; // external URL — no transformation available
   return `${m[1]}render/image/${m[2]}?width=${width}&resize=contain&format=webp&quality=${quality}`;
 }
 
-/** 1x / 2x srcset for Supabase images (empty string when transforms off or external URL). */
+/** srcset for Supabase images (empty string when transforms off or external URL). Las copias propias van por ancho: con el sizes de la tarjeta,
+    el celular usa la chica (8 KB) y la grande queda para las pantallas de compu de alta definición. */
 function imgSrcset(url, baseWidth = 480, quality = 82) {
   if (!USE_IMG_TRANSFORM) return '';
   const u1x = optimizeImgUrl(url, baseWidth, quality);
   if (u1x === url) return ''; // not a Supabase URL
-  return `${u1x} 1x, ${optimizeImgUrl(url, baseWidth * 2, quality)} 2x`;
+  const u2x = optimizeImgUrl(url, baseWidth * 2, quality);
+  return u1x.startsWith('/') ? `${u1x} ${baseWidth}w, ${u2x} ${baseWidth * 2}w` : `${u1x} 1x, ${u2x} 2x`;
 }
 
 /**
@@ -277,7 +281,7 @@ function productCardHTML(p) {
     : '';
   return `<div class="product-card" data-id="${p.id}" onclick="openModal(${p.id})">
     <div class="product-img-wrap">
-      <img${cors(p.img)} src="${esc(thumb)}"${srcset ? ` srcset="${esc(srcset)}"` : ''} alt="${esc(p.name)}"
+      <img${cors(p.img)} src="${esc(thumb)}"${srcset ? ` srcset="${esc(srcset)}" sizes="(max-width: 767px) 130px, 480px"` : ''} alt="${esc(p.name)}"
            loading="lazy" decoding="async"${isOpt ? ` data-original="${esc(p.img)}"` : ''}
            onload="this.closest('.product-img-wrap')?.classList.add('img-loaded')"
            onerror="onProductImgError(this, this.dataset.original)">
@@ -503,7 +507,9 @@ function initSearch() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
 
   let debounce, trackT;
+  input.addEventListener('focus', pedirDescripciones);
   input.addEventListener('input', () => {
+    pedirDescripciones();
     clearTimeout(debounce);
     debounce = setTimeout(() => {
       searchQuery  = input.value.trim();
@@ -519,6 +525,14 @@ function initSearch() {
     }, 1000);
   });
 }
+
+/* Lo que no viene con el catálogo se pide una sola vez, y recién cuando hace falta. Si falla, igual se busca por nombre y se ve la descripción corta. */
+let _descripciones;
+function pedirDescripciones() {
+  if (!PRODUCTS.length) return;  // todavía no llegó el catálogo: lo pide mostrar()
+  _descripciones ||= loadDescripciones().then(() => { if (searchQuery) renderProducts(); }).catch(() => { _descripciones = null; });
+}
+const pedirDetalle = p => p._detalle ||= loadDetalle(p).catch(() => { p._detalle = null; });
 
 /* ─── MODAL ─── */
 let modalOpen = false;
@@ -546,6 +560,7 @@ function openModal(id) {
   document.getElementById('modal-tag').textContent  = productCatLabels(p).join(' · ');
   document.getElementById('modal-name').textContent = p.name;
   document.getElementById('modal-desc').innerHTML   = descToHtml(p.desc || p.short);
+  pedirDetalle(p).then(() => { if (modalOpen && window.__EB_PRODUCT_ID === id && p.desc) document.getElementById('modal-desc').innerHTML = descToHtml(p.desc); });
   document.getElementById('modal-wa-btn').href      = waMsg(p.name, p.id);
   document.getElementById('modal-page-btn').href    = `/producto/${p.id}`;
   const consultBtn = document.getElementById('modal-consult-btn');
@@ -577,8 +592,9 @@ function closeModal() {
 
 function initModal() {
   const marco = document.querySelector('.modal-img-side');
-  if (marco && window.EBVisor) EBVisor.boton(marco, () => {
+  if (marco && window.EBVisor) EBVisor.boton(marco, async () => {
     const p = getProductById(window.__EB_PRODUCT_ID);
+    if (p) await Promise.race([pedirDetalle(p), new Promise(r => setTimeout(r, 1500))]);  // las demás fotos
     const fotos = [...new Set([p?.img, ...(p?.images || [])])].filter(u => u && !/\.(mp4|webm|mov|avi|mkv|ogv)(\?|$)|youtu\.?be/i.test(u));
     EBVisor.abrir({ nombre: p?.name, origen: () => marco, fotos: fotos.map((src, n) => ({ src, chica: n ? '' : optimizeImgUrl(src, 960, 88) })) });
   });
@@ -674,10 +690,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const mostrar = () => {
     renderAllDataDependent(); initBanner(); acomodarAncla();
-    loadDetallesFromSupabase().then(() => {
-      if (searchQuery) renderProducts();  // ya estaba buscando: ahora también cuenta la descripción
-      if (modalOpen) document.getElementById('modal-desc').innerHTML = descToHtml(getProductById(window.__EB_PRODUCT_ID)?.desc);
-    }).catch(() => {});  // sin esto igual se busca por nombre
+    if (searchQuery) pedirDescripciones();  // ya estaba buscando
   };
   const carga = loadDataFromSupabase().catch(() => false);
   if (await Promise.race([carga, new Promise(r => setTimeout(r, 10000))])) return mostrar();

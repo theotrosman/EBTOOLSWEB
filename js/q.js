@@ -16,7 +16,7 @@
     play: '<path d="M7 4.500v15l12-7.500z" fill="currentColor"/>', wa: '<path d="M21 11.500a8.500 8.500 0 0 1-12.700 7.400L3 21l2.100-5.300A8.500 8.500 0 1 1 21 11.500z"/>', flecha: '<path d="m15 6-6 6 6 6"/>',
   };
   const dibujo = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${D[k] || D.bien}</svg>`;
-  const mini = (url, ancho) => { const m = /^(https:\/\/[^/]+\.supabase\.co\/storage\/v1\/)object\/(public\/.+?)(\?.*)?$/.exec(url || ''); return m && !/\.(gif|svg)$/i.test(m[2]) ? `${m[1]}render/image/${m[2]}?width=${ancho}&resize=contain&format=webp&quality=78` : /^https:\/\//.test(url || '') ? url : ''; };
+  const mini = (url, ancho) => { const m = /^(https:\/\/[^/]+\.supabase\.co\/storage\/v1\/)object\/(public\/.+?)(\?.*)?$/.exec(url || ''); return m && !/\.(gif|svg)$/i.test(m[2]) ? window.fotoPropia?.(url, ancho) || `${m[1]}render/image/${m[2]}?width=${ancho}&resize=contain&format=webp&quality=78` : /^https:\/\//.test(url || '') ? url : ''; };
   const foto = (p, ancho = 360) => { const u = mini(p.img, ancho); return u ? `<img src="${esc(u)}" alt="" loading="lazy">` : ''; };
   const wa = t => `https://wa.me/${WA}?text=${encodeURIComponent(t)}`;
   const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* navegación privada */ } };

@@ -24,6 +24,8 @@ function optimizeImgUrl(url, width = 480, quality = 82) {
   if (!url) return url;
   const m = url.match(/^(https:\/\/[^/]+\.supabase\.co\/storage\/v1\/)object\/(public\/.+?)(\?.*)?$/);
   if (!m) return url;
+  const propia = window.fotoPropia?.(url, width);
+  if (propia) return propia;
   return `${m[1]}render/image/${m[2]}?width=${width}&resize=contain&format=webp&quality=${quality}`;
 }
 
