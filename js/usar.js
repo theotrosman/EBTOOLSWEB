@@ -21,8 +21,22 @@ document.addEventListener('click', habilitar, { capture: true, once: true });
 /* El video deja su lugar en la capa vieja a la foto fija, para usarlo en otra */
 function soltar(v) {
   v.onloadedmetadata = v.onloadeddata = v.onseeked = v.onended = v.ontimeupdate = v.onplaying = v.onerror = null;
+  sacarDibujo(v, true);
   if (!v.parentNode) return;
-  var im = document.createElement('img'); im.alt = ''; im.src = v.poster; v.parentNode.replaceChild(im, v);
+  var im = document.createElement('img'); im.alt = ''; im.src = v.poster; im.style.gridArea = '1/1'; v.parentNode.replaceChild(im, v);
+}
+/* Trae el video como archivo, con lo que dura (está escrito al principio) */
+function traer(u) {
+  return fetch(u).then(function (q) { if (!q.ok) throw new Error(q.status); return q.arrayBuffer(); }).then(function (a) {
+    var b = new Uint8Array(a), d = new DataView(a), i = 0;
+    while (i < b.length - 40 && !(b[i] === 109 && b[i + 1] === 118 && b[i + 2] === 104 && b[i + 3] === 100)) i++;  // "mvhd"
+    return { url: URL.createObjectURL(new Blob([a], { type: 'video/mp4' })), dura: d.getUint32(i + 20) / d.getUint32(i + 16) || 5 };
+  });
+}
+/* El iPhone con ahorro de batería no arranca videos sin un toque, pero sí mueve el mismo archivo puesto como imagen */
+function sacarDibujo(v, yendose) {
+  var o = v.dibujo; v.dibujo = null; v.style.visibility = '';
+  if (o) { if (!yendose) o.im.remove(); setTimeout(function () { URL.revokeObjectURL(o.im.src); }, 1000); }
 }
 function cargar(v, u) { if (v.u !== u || v.error) { v.u = u; v.src = u; } }
 
@@ -38,7 +52,7 @@ window.Usar = function (s) {
     dice.innerHTML = '<i></i>'.repeat(f.length) + '<span></span>';
     (function mira() {
       if (capa !== c) return;
-      var t = v.duration ? (v.currentTime / v.duration - r[0]) / (r[1] - r[0]) : 0, n = 0;
+      var o = v.dibujo, t = ((o ? (Date.now() - o.desde) / 1000 / o.dura % 1 : v.duration ? v.currentTime / v.duration : r[0]) - r[0]) / (r[1] - r[0]), n = 0;
       f.forEach(function (x, k) { if (t >= x[0]) n = k; });
       if (n !== ya) {
         ya = n; dice.lastChild.textContent = f[n][1]; dice.lastChild.style.animation = 'none'; void dice.offsetWidth; dice.lastChild.style.animation = '';
@@ -60,7 +74,7 @@ window.Usar = function (s) {
     } else {
       var im = document.createElement('img'); im.src = d.p; im.alt = ''; c.appendChild(im);
     }
-    capa = c; vid = v; frenado = null; clearTimeout(reloj); esc.classList.remove('tocar'); s.classList.remove('pausa');
+    capa = c; vid = v; frenado = null; clearTimeout(reloj); esc.classList.remove('tocar', 'chico'); s.classList.remove('pausa');
     esc.insertBefore(c, esc.firstChild);
     function dura() { return (v.duration || 3.4) * (r[1] - r[0]); }
     function fin() { if (capa !== c || !listo || v.seeking) return; if (solo) return sigue(); v.currentTime = r[0] * v.duration; barra(p, dura()); andar(v); }
@@ -89,13 +103,32 @@ window.Usar = function (s) {
       v.onplaying = function () {
         if (capa !== c || s.classList.contains('pausa')) return;
         frenado = null;
-        if (esc.classList.contains('tocar')) { esc.classList.remove('tocar'); if (!quieto) ps[i].classList.add('corre'); }
+        if (v.dibujo) { sacarDibujo(v); clearTimeout(reloj); }
+        if (esc.classList.contains('tocar')) { esc.classList.remove('tocar', 'chico'); barra(p, dura()); }
       };
       if (r[1] < 1) v.ontimeupdate = function () { if (v.duration && v.currentTime >= r[1] * v.duration) fin(); };
-      v.onerror = function () {  // se cortó la señal: prueba una vez más y, si no, queda la foto y sigue con los otros pasos
+      v.onerror = function () {  // no llegó: lo pide de otra forma y, si tampoco, queda la foto y sigue con los otros pasos
         if (capa !== c) return;
-        if (!otra) { otra = true; setTimeout(function () { if (capa === c) { cargar(v, d.v); if (visto) andar(v, entrar); } }, 1200); return; }
-        entrar(); vid = null; dice.classList.remove('on'); foto();
+        if (otra) return rendirse();
+        otra = true;
+        setTimeout(function () { traer(d.v).then(function (a) { if (capa !== c) return; v.src = a.url; if (visto) andar(v, entrar); }).catch(rendirse); }, 600);
+      };
+      var rendirse = function () { if (capa !== c) return; entrar(); vid = null; dice.classList.remove('on'); foto(); };
+      v.solito = function () {  // sin el toque: el mismo dibujo entero, puesto como imagen
+        if (v.dibujo) return ronda();
+        traer(d.v).then(function (a) {
+          var im = new Image(); im.alt = ''; im.style.gridArea = v.style.gridArea = '1/1';
+          im.onload = function () {
+            if (capa !== c || frenado !== v || v.dibujo) return;
+            v.dibujo = { im: im, dura: a.dura, desde: Date.now() }; c.appendChild(im); v.style.visibility = 'hidden';
+            esc.classList.add('chico'); ronda();
+          };
+          im.src = a.url;  // si no es Safari no la abre, y queda el botón
+        }).catch(function () {});
+      };
+      var ronda = function () {
+        var falta = v.dibujo.dura - (Date.now() - v.dibujo.desde) / 1000 % v.dibujo.dura;
+        clearTimeout(reloj); barra(p, falta); if (solo && visto) reloj = setTimeout(sigue, falta * 1000);
       };
       if (v.readyState) ubicar(); else v.onloadedmetadata = ubicar;
       if (visto) andar(v, entrar);  // el iPhone recién lo baja cuando se le pide que ande
@@ -122,7 +155,7 @@ window.Usar = function (s) {
     q.catch(function (e) {
       if (vid !== v || e.name !== 'NotAllowedError') return;
       if (frenada) frenada();
-      frenado = v; esc.classList.add('tocar'); ps[i].classList.remove('corre');
+      frenado = v; esc.classList.add('tocar'); ps[i].classList.remove('corre'); if (v.solito) v.solito();
     });
   }
   function barra(p, seg) { p.style.setProperty('--d', (seg || 3.4) + 's'); p.classList.remove('corre'); void p.offsetWidth; if (visto && !quieto) p.classList.add('corre'); }
@@ -161,7 +194,7 @@ window.Usar = function (s) {
   new IntersectionObserver(function (es) {
     visto = es[es.length - 1].isIntersecting;
     if (visto && !empezo) { empezo = true; mostrar(i); return; }
-    if (vid) { if (visto) { seguir(); if (!quieto) ps[i].classList.add('corre'); } else { vid.pause(); ps[i].classList.remove('corre'); } }
+    if (vid) { if (visto) { seguir(); if (!quieto) ps[i].classList.add('corre'); } else { vid.pause(); clearTimeout(reloj); ps[i].classList.remove('corre'); } }
     else if (empezo) { clearTimeout(reloj); if (visto && solo) reloj = setTimeout(sigue, 4400); }
   }, { threshold: .25 }).observe(esc);
   function seguir() { if (vid && visto && s.isConnected && !document.hidden && !s.classList.contains('pausa')) andar(vid); }

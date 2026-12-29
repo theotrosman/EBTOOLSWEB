@@ -409,7 +409,7 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=3", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=5"))
+FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=3", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=6"))
 CHIP_EXTRA = ' class="extra"'
 
 
@@ -724,7 +724,7 @@ def main():
     <ul class="grid">{''.join(card(q) for q in rel)}</ul>
   </section>
 """
-        page = head(title, meta, url, principal(fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=4">\n  <link rel="stylesheet" href="/css/usar.css?v=2">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
+        page = head(title, meta, url, principal(fotos_p[0]), "product", ld_obj, '\n  <link rel="stylesheet" href="/css/ficha.css?v=4">\n  <link rel="stylesheet" href="/css/usar.css?v=3">') + crumb_html + f"""  <main class="wrap" id="ficha" data-id="{pid}" data-nombre="{e(name)}">
     <div class="fotos">
       <div class="marco">
         <ul class="tira" id="tira" tabindex="0" aria-label="Fotos y videos">{tira}</ul>

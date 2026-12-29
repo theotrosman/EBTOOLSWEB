@@ -18,6 +18,8 @@
 .capa.foto:not(.real){background:var(--f);padding:2% 5%}
 .capa.foto:not(.real)>*{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
 .escena.tocar::after{content:"";position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;background:rgba(22,24,28,.82) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center/34px no-repeat;cursor:pointer}
+/* anda sin el toque (iPhone con ahorro de batería): el botón se corre a un costado */
+.escena.chico::after{inset:12px 30px auto auto;margin:0;width:40px;height:40px;background-size:20px}
 /* lo que hay que hacer en ese momento, sobre el dibujo; las rayitas dicen por cuál va */
 .escena{cursor:pointer}
 .dice{position:absolute;z-index:2;left:50%;bottom:-2%;transform:translateX(-50%);width:max-content;max-width:92%;padding:9px 20px 12px;border-radius:14px;background:rgba(22,24,28,.93);color:#fff;font-size:0;font-weight:700;line-height:1.25;letter-spacing:-.01em;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
