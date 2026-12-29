@@ -1562,6 +1562,19 @@ class Navegador(unittest.TestCase):
                 expect(p.locator(".escena.tocar")).to_have_count(0)
                 self.sin_fallas()
 
+    def test_pasos_si_rechaza_el_video(self):
+        """Si el servidor no le da el video al reproductor, la página lo pide por su cuenta. Si tampoco llega, queda la foto y pasa al siguiente."""
+        p = self.abrir("/producto/16", base=self.CLIPS, ancho=390)
+        p.route("**/assets/3d/*.mp4*", lambda q: q.fallback() if q.request.resource_type == "fetch" else q.fulfill(status=403, body=""))
+        p.reload()
+        p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+        p.wait_for_function("() => { const v = document.querySelector('.escena .capa.on video'); return !!v && v.src.startsWith('blob:') && !v.paused && v.currentTime > .2; }")
+        p.route("**/assets/3d/*.mp4*", lambda q: q.fulfill(status=403, body=""))
+        p.reload()
+        p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+        expect(p.locator(".pasos li").nth(1)).to_have_class(re.compile("ya"), timeout=12000)
+        self.sin_fallas()
+
     def test_pasos_en_cualquier_pantalla(self):
         """Al escanear, el dibujo y el cartel con qué hacer entran sin bajar; nada se pisa ni se sale, tampoco acostado, en tablet o con la letra grande."""
         p = self.abrir("/q/5", base=self.CLIPS, ancho=360)
