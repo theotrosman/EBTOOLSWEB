@@ -441,7 +441,7 @@ def head(title, desc, url, image, og_type, ld_obj, extra=""):
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/chrome.css?v=9">
+  <link rel="stylesheet" href="/css/chrome.css?v=10">
   <style>{CSS}</style>{extra}
   <script type="application/ld+json">{ld(ld_obj)}</script>
 </head>
