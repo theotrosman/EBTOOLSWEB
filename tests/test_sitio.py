@@ -286,6 +286,16 @@ class Repo(unittest.TestCase):
     CLAVES = {"Google": r"AIza[0-9A-Za-z_-]{35}", "Groq": r"gsk_[0-9A-Za-z]{30,}", "Supabase": r"sb_secret_[\w-]{10,}", "GitHub": r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}",
               "Telegram": r"\b\d{9,10}:AA[\w-]{30,}", "clave privada": r"BEGIN [A-Z ]*PRIVATE KEY"}
 
+    def test_direcciones_viejas(self):
+        """Las de la web anterior llevan a una página que existe, y ninguna queda tapada por una regla de más arriba."""
+        reglas = [r for r in json.loads((RAIZ / "vercel.json").read_text(encoding="utf-8"))["redirects"] if "has" not in r]
+        origenes = [r["source"] for r in reglas]
+        self.assertEqual([o for o in origenes if origenes.count(o) > 1], [])
+        self.assertEqual([r["source"] for r in reglas if ":" not in r["destination"] and not existe(r["destination"])], [])
+        for n, o in enumerate(origenes):
+            if o.endswith("/:resto*"):
+                self.assertEqual([x for x in origenes[n + 1:] if x.startswith(o[:-7])], [], "van antes de " + o)
+
     def test_sin_claves_a_la_vista(self):
         archivos = subprocess.run(["git", "ls-files", "-z"], cwd=RAIZ, capture_output=True, text=True, check=True).stdout.split("\0")
         for f in filter(None, archivos):
