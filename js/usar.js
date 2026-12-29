@@ -1,11 +1,36 @@
 /* EBTOOLS — "Cómo se usa" de cada ficha: el dibujo 3D (o el video real) grande, y los pasos que avanzan solos.
    Los pasos ya vienen escritos en la página (scripts/usar.py): esto solo los hace andar. */
+(function () {
+'use strict';
+/* Dos videos que se turnan, siempre los mismos. Con el ahorro de batería el celular no los deja arrancar solos y pide un toque
+   por cada uno: así, con un toque en cualquier parte de la página, quedan habilitados los dos para toda la guía. */
+var par = [0, 1].map(function () {
+  var v = document.createElement('video');
+  v.muted = v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.setAttribute('aria-hidden', 'true');
+  return v;
+}), frenado = null, toque = 0;
+function habilitar() {
+  par.forEach(function (v) {
+    if (!v.paused) return;
+    var q = v.play(); if (q && q.catch) q.catch(function () {});
+    if (v !== frenado) v.pause(); else toque = Date.now();
+  });
+}
+document.addEventListener('click', habilitar, { capture: true, once: true });
+['click', 'touchend'].forEach(function (t) { document.addEventListener(t, function () { if (frenado) habilitar(); }, true); });
+/* El video deja su lugar en la capa vieja a la foto fija, para usarlo en otra */
+function soltar(v) {
+  v.onloadedmetadata = v.onloadeddata = v.onseeked = v.onended = v.ontimeupdate = v.onplaying = v.onerror = null;
+  if (!v.parentNode) return;
+  var im = document.createElement('img'); im.alt = ''; im.src = v.poster; v.parentNode.replaceChild(im, v);
+}
+function cargar(v, u) { if (v.u !== u || v.error) { v.u = u; v.src = u; } }
+
 window.Usar = function (s) {
-  'use strict';
   var esc = s.querySelector('.escena'), lista = s.querySelector('.pasos'), ps = [].slice.call(lista.children);
   var quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 881px) and (min-height: 501px)');
-  var i = 0, solo = !quieto, visto = false, empezo = false, capa = esc.querySelector('.capa'), vid = null, reloj = 0, proximo = null, moviendo = 0;
-  s.classList.add('viva');
+  var i = 0, solo = true, visto = false, empezo = false, capa = esc.querySelector('.capa'), vid = null, reloj = 0, moviendo = 0;
+  s.classList.add('viva'); par.forEach(soltar);
   // qué hacer en cada momento, escrito sobre el dibujo mientras anda
   var dice = document.createElement('p'); dice.className = 'dice'; dice.setAttribute('aria-hidden', 'true'); esc.appendChild(dice);
   function decir(v, c, f, r) {
@@ -25,20 +50,20 @@ window.Usar = function (s) {
 
   /* ---------- el escenario ---------- */
   function mostrar(n) {
-    var p = ps[n], d = p.dataset, c = document.createElement('div'), v = null, listo = false, r = d.r ? d.r.split(',').map(Number) : [0, 1];
+    var p = ps[n], d = p.dataset, c = document.createElement('div'), v = null, listo = false, otra = false, r = d.r ? d.r.split(',').map(Number) : [0, 1];
     c.className = 'capa ' + (d.t === '3d' ? 'd3' : d.t === 'clip' ? 'clip real' : d.t);
     c.style.setProperty('--p', 'url(' + d.p + ')');
-    if (d.v && !quieto) {
-      v = document.createElement('video');
-      v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.poster = d.p; v.src = d.v; v.setAttribute('aria-hidden', 'true');
-      c.appendChild(v);
+    if (d.v) {
+      // el que no se está viendo; mejor si ya tiene bajado este paso, o si no quedó en una capa que se está yendo
+      v = par.filter(function (x) { return x !== vid; }).sort(function (a, b) { return (b.u === d.v) - (a.u === d.v) || !!a.parentNode - !!b.parentNode; })[0];
+      soltar(v); v.pause(); v.poster = d.p; cargar(v, d.v); c.appendChild(v);
     } else {
       var im = document.createElement('img'); im.src = d.p; im.alt = ''; c.appendChild(im);
     }
-    capa = c; vid = v; clearTimeout(reloj); esc.classList.remove('tocar'); s.classList.remove('pausa');
+    capa = c; vid = v; frenado = null; clearTimeout(reloj); esc.classList.remove('tocar'); s.classList.remove('pausa');
     esc.insertBefore(c, esc.firstChild);
     function dura() { return (v.duration || 3.4) * (r[1] - r[0]); }
-    function fin() { if (capa !== c || v.seeking) return; if (solo) return sigue(); v.currentTime = r[0] * v.duration; barra(p, dura()); andar(v); }
+    function fin() { if (capa !== c || !listo || v.seeking) return; if (solo) return sigue(); v.currentTime = r[0] * v.duration; barra(p, dura()); andar(v); }
     function entrar() {
       if (listo || capa !== c) return;
       listo = true;
@@ -48,19 +73,39 @@ window.Usar = function (s) {
       dice.classList.toggle('on', !!(v && d.c)); if (v && d.c) decir(v, c, JSON.parse(d.c), r);
       // se van todas las de antes, también las que no llegaron a cargar: si no, la primera foto queda tapando
       [].slice.call(esc.querySelectorAll('.capa')).forEach(function (o) { if (o !== c) { o.classList.remove('on'); setTimeout(function () { o.remove(); }, 420); } });
-      barra(p, v ? dura() : 4.4);
-      if (v) { if (visto) andar(v); } else if (solo && visto) reloj = setTimeout(sigue, 4400);
+      setTimeout(function () { if (capa === c) adelantar(n); }, 450);
+      if (!v) return foto();
+      barra(p, dura());
+      if (visto && v.paused) andar(v, entrar);
     }
+    function foto() { barra(p, 4.4); clearTimeout(reloj); if (solo && visto) reloj = setTimeout(sigue, 4400); }
     if (v) {
       // algunos pasos muestran solo una parte del dibujo principal
-      if (r[0]) { v.addEventListener('loadedmetadata', function () { v.currentTime = r[0] * v.duration; }); v.addEventListener('seeked', entrar); } else v.addEventListener('loadeddata', entrar);
-      v.addEventListener('error', entrar); v.addEventListener('ended', fin);
-      if (r[1] < 1) v.addEventListener('timeupdate', function () { if (v.duration && v.currentTime >= r[1] * v.duration) fin(); });
+      var ubicar = function () {
+        var x = r[0] * v.duration;
+        if (Math.abs(v.currentTime - x) > .05) { v.onseeked = entrar; v.currentTime = x; } else if (v.readyState > 1) entrar(); else v.onloadeddata = entrar;
+      };
+      v.onended = fin;
+      v.onplaying = function () {
+        if (capa !== c || s.classList.contains('pausa')) return;
+        frenado = null;
+        if (esc.classList.contains('tocar')) { esc.classList.remove('tocar'); if (!quieto) ps[i].classList.add('corre'); }
+      };
+      if (r[1] < 1) v.ontimeupdate = function () { if (v.duration && v.currentTime >= r[1] * v.duration) fin(); };
+      v.onerror = function () {  // se cortó la señal: prueba una vez más y, si no, queda la foto y sigue con los otros pasos
+        if (capa !== c) return;
+        if (!otra) { otra = true; setTimeout(function () { if (capa === c) { cargar(v, d.v); if (visto) andar(v, entrar); } }, 1200); return; }
+        entrar(); vid = null; dice.classList.remove('on'); foto();
+      };
+      if (v.readyState) ubicar(); else v.onloadedmetadata = ubicar;
+      if (visto) andar(v, entrar);  // el iPhone recién lo baja cuando se le pide que ande
     } else { var f = c.firstChild; if (f.complete && f.naturalWidth) entrar(); else { f.onload = f.onerror = entrar; } }
     setTimeout(entrar, 1500);  // con mala señal, igual se ve la foto fija
-    // el que sigue se va bajando mientras se mira este
-    var q = ps[(n + 1) % ps.length].dataset.v;
-    if (q && !quieto && visto) { proximo = document.createElement('video'); proximo.muted = true; proximo.preload = 'auto'; proximo.src = q; }
+  }
+  /* el que sigue se va bajando mientras se mira este */
+  function adelantar(n) {
+    var u = ps[(n + 1) % ps.length].dataset.v, o = par[0] === vid ? par[1] : par[0];
+    if (u && visto && !o.parentNode) { soltar(o); cargar(o, u); }
   }
   /* ¿la foto es de producto, sobre fondo blanco? Se mira el borde, en chiquito */
   function sobreBlanco(im) {
@@ -72,7 +117,14 @@ window.Usar = function (s) {
       return claros > total * .6;
     } catch (e) { return true; }
   }
-  function andar(v) { var r = v.play(); if (r && r.catch) r.catch(function () { esc.classList.add('tocar'); }); }
+  function andar(v, frenada) {
+    var q = v.play(); if (!q || !q.catch) return;
+    q.catch(function (e) {
+      if (vid !== v || e.name !== 'NotAllowedError') return;
+      if (frenada) frenada();
+      frenado = v; esc.classList.add('tocar'); ps[i].classList.remove('corre');
+    });
+  }
   function barra(p, seg) { p.style.setProperty('--d', (seg || 3.4) + 's'); p.classList.remove('corre'); void p.offsetWidth; if (visto && !quieto) p.classList.add('corre'); }
   function sigue() { if (solo && visto) ir((i + 1) % ps.length, true); }
 
@@ -109,10 +161,14 @@ window.Usar = function (s) {
   new IntersectionObserver(function (es) {
     visto = es[es.length - 1].isIntersecting;
     if (visto && !empezo) { empezo = true; mostrar(i); return; }
-    if (vid) { if (visto) { if (!s.classList.contains('pausa')) andar(vid); ps[i].classList.add('corre'); } else { vid.pause(); ps[i].classList.remove('corre'); } }
+    if (vid) { if (visto) { seguir(); if (!quieto) ps[i].classList.add('corre'); } else { vid.pause(); ps[i].classList.remove('corre'); } }
     else if (empezo) { clearTimeout(reloj); if (visto && solo) reloj = setTimeout(sigue, 4400); }
   }, { threshold: .25 }).observe(esc);
-  // tocarlo lo frena, para mirar tranquilo; otra vez, y sigue
-  esc.addEventListener('click', function () { if (!vid) return; var p = !vid.paused; esc.classList.toggle('tocar', p); s.classList.toggle('pausa', p); if (p) vid.pause(); else vid.play(); });
+  function seguir() { if (vid && visto && s.isConnected && !document.hidden && !s.classList.contains('pausa')) andar(vid); }
+  // al volver de otra aplicación el celular los deja frenados
+  document.addEventListener('visibilitychange', seguir); window.addEventListener('pageshow', seguir);
+  // tocarlo lo frena, para mirar tranquilo; otra vez, y sigue. El toque que lo puso en marcha no cuenta
+  esc.addEventListener('click', function () { if (!vid || Date.now() - toque < 700) return; var p = !vid.paused; esc.classList.toggle('tocar', p); s.classList.toggle('pausa', p); if (p) vid.pause(); else vid.play(); });
 };
 if (document.getElementById('como-se-usa')) window.Usar(document.getElementById('como-se-usa'));
+})();

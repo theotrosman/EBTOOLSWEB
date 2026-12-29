@@ -114,12 +114,11 @@
     if (t === 'd:') return chico ? dibujo('cuchilla') : `<div class="q-ver dibujada">${GRANDES[k]()}</div>`;
     return chico ? dibujo(x.ver) : `<div class="q-ver icono">${dibujo(x.ver)}</div>`;
   }
-  /** Los videos andan solos mientras se ven, y paran al salir de la pantalla. Si alguien pidió menos movimiento, se tocan. */
-  const quieto = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  /** Los videos andan solos mientras se ven, y paran al salir de la pantalla. */
   const mira = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(({ target: v, isIntersecting: si }) => si ? v.play().catch(e => { if (e.name === 'NotAllowedError') v.controls = true; }) : v.pause()), { threshold: .35 }) : null;
   function prender() {
     mira?.disconnect();
-    caja.querySelectorAll('.q-ver video').forEach(v => { v.muted = true; if (quieto || !mira) v.controls = true; else mira.observe(v); });
+    caja.querySelectorAll('.q-ver video').forEach(v => { v.muted = true; if (!mira) v.controls = true; else mira.observe(v); });
     caja.querySelectorAll('.q-ver img').forEach(i => { i.onerror = () => { i.closest('.q-ver').hidden = true; }; });
     const a = caja.querySelector('.q-saltar [aria-current]'); if (a) a.parentNode.scrollLeft = a.offsetLeft - a.parentNode.clientWidth / 2 + a.clientWidth / 2;
   }
