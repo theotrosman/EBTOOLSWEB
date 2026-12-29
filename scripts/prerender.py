@@ -222,6 +222,44 @@ def para_compartir(carpeta, antes, indice):
         EN_JPG["/fotos/" + g["archivo"]] = "/fotos/" + dato["archivo"]
 
 
+PROPIAS_JS = """/* EBTOOLS — qué fotos del catálogo ya tienen copia en /fotos. Lo escribe scripts/prerender.py: no tocar a mano.
+   Las copias salen de este sitio y el navegador las guarda una semana; las de Supabase duran una hora y gastan la cuota.
+   fotoPropia(url, ancho): la copia de esa foto de Supabase, o '' si es nueva y todavía no se copió, o si hace falta en otro tamaño. */
+(function () {
+  'use strict';
+  var L = %s;
+  var de = {}, hechas = {};
+  Object.keys(L).forEach(function (b) { L[b].split(' ').forEach(function (u, n) { if (u !== '.') de[u] = [b, n]; }); });
+  window.fotoPropia = function (url, ancho) {
+    var m = /^(https:\\/\\/[^/]+\\.supabase\\.co\\/storage\\/v1\\/)object\\/(public\\/product-images\\/(?:[^?]*\\/)?([0-9a-f]{8})-[0-9a-f]{4}-[^/?]*)$/.exec(url || ''), f = m && de[m[3]];
+    if (!f || ancho > 960 || (f[1] && ancho < 400)) return '';  // de las que no son la principal no hay copia chica
+    // ?v: si cambian la foto, el archivo se llama igual y el navegador mostraría la anterior
+    var r = '/fotos/' + f[0] + (f[1] ? '-' + (f[1] + 1) : ancho > 500 ? '' : '-chica') + '.webp?v=' + m[3];
+    hechas[r] = m[1] + 'render/image/' + m[2] + '?width=' + ancho + '&resize=contain&format=webp&quality=80';
+    return r;
+  };
+  // si la copia ya no está, va la de Supabase
+  document.addEventListener('error', function (e) {
+    var u = e.target.tagName === 'IMG' && hechas[e.target.getAttribute('src')];
+    if (u) { e.stopImmediatePropagation(); e.target.removeAttribute('srcset'); e.target.src = u; }
+  }, true);
+})();
+"""
+
+
+def fotos_propias(indice):
+    """js/fotos-propias.js: por cada nombre de archivo, el comienzo del nombre en Supabase de la foto 1, la 2, la 3… ('.' si de esa no hay)."""
+    lista = {}
+    for clave, d in sorted(indice.items(), key=lambda x: [int(y) for y in x[0].split(":")[:2]]):
+        n, t = int(clave.split(":")[1]), clave[-1]
+        m = re.fullmatch(r"([0-9a-f]{8})-[0-9a-f]{4}-.*", d["origen"].rsplit("/", 1)[-1])
+        if t != "g" or not m or (n == 0 and indice.get(clave[:-1] + "c", {}).get("origen") != d["origen"]):
+            continue
+        fotos = lista.setdefault(d["archivo"][:-5].removesuffix(f"-{n + 1}" if n else ""), [])
+        fotos += ["."] * (n - len(fotos)) + [m[1]]
+    return PROPIAS_JS % json.dumps({k: " ".join(v) for k, v in lista.items()}, ensure_ascii=False, separators=(",", ":"))
+
+
 def bajar_fotos(prods):
     """Guarda en /fotos una copia de cada foto. Solo baja las nuevas o las que cambiaron."""
     carpeta = os.path.join(ROOT, "fotos")
@@ -267,6 +305,7 @@ def bajar_fotos(prods):
         if fn not in usados and fn.endswith((".webp", ".jpg")):
             os.remove(os.path.join(carpeta, fn))
     write("fotos/indice.json", json.dumps(dict(sorted(indice.items())), ensure_ascii=False, indent=0) + "\n")
+    write("js/fotos-propias.js", fotos_propias(indice))
     print(f"Fotos: {len(indice)} propias, {len(pedidos)} bajadas ahora.")
 
 
@@ -1113,7 +1152,7 @@ def main():
         n = len(by_cat[k])
         src, grande = (foto(pick, 0, "c"), foto(pick)) if img == pick.get("img") else (render_img(img, 360), render_img(img, 720))
         chico, ancho = (TAMANOS["c"][0], TAMANOS["g"][0]) if img == pick.get("img") else (360, 720)
-        srcset = f' srcset="{e(src)} {chico}w, {e(grande)} {ancho}w" sizes="(max-width: 600px) 42vw, 260px"' if src != img else ""
+        srcset = f' srcset="{e(src)} {chico}w, {e(grande)} {ancho}w" sizes="(max-width: 600px) 110px, 260px"' if src != img else ""
         prio = ' fetchpriority="high"' if i == 0 else ""
         tiles.append(
             f'    <a class="hero-cat" href="/categoria/{e(k)}" data-p="{pick["id"]}">\n'

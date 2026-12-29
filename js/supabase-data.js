@@ -1,7 +1,7 @@
 /* ===== EBTOOLS — SUPABASE DATA LAYER =====
    Inicializa el cliente Supabase y carga categorías, subcategorías y
    productos desde la base. Todo pasa por js/seguro.js antes de usarse.
-   La portada trae primero lo que muestra y después las descripciones y demás fotos; la ficha, solo su producto y una lista corta.
+   La portada trae lo que muestra y, si alguien busca o abre un producto, las descripciones y demás fotos; la ficha, solo su producto y una lista corta.
    Si la base no responde, cada página avisa y ofrece las páginas fijas. */
 
 const SB_CFG = window.EBTOOLS_CONFIG || {};
@@ -109,12 +109,17 @@ async function loadDataFromSupabase() {
   }
 }
 
-/* Portada: descripciones (para buscar y para la vista rápida) y demás fotos. Se pide cuando los productos ya se ven. */
-async function loadDetallesFromSupabase() {
-  const { data } = await getSupabase().from('products').select('id,descr,images').eq('active', true);
-  const porId = new Map((data || []).map(d => [Number(d.id), d]));
-  PRODUCTS.forEach(p => {
-    const d = porId.get(p.id);
-    if (d) { p.desc = sinMarca(d.descr); p.images = links(d.images); }
-  });
+/* Portada: lo que no viene con el catálogo. Las descripciones de todos son 50 KB: se piden recién cuando alguien busca. */
+async function loadDescripciones() {
+  const { data, error } = await getSupabase().from('products').select('id,descr').eq('active', true);
+  if (error) throw error;
+  const porId = new Map(data.map(d => [Number(d.id), d.descr]));
+  PRODUCTS.forEach(p => { if (porId.has(p.id)) p.desc = sinMarca(porId.get(p.id)); });
+}
+
+/* Vista rápida: la descripción y las demás fotos del producto que se abrió. */
+async function loadDetalle(p) {
+  const { data, error } = await getSupabase().from('products').select('descr,images').eq('id', p.id).limit(1);
+  if (error) throw error;
+  if (data[0]) { p.desc = sinMarca(data[0].descr); p.images = links(data[0].images); }
 }

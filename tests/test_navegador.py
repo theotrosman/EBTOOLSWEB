@@ -158,17 +158,43 @@ class Navegador(unittest.TestCase):
         self.sin_fallas()
 
     def test_portada_liviana(self):
-        """Primero lo que se ve; la descripción llega después y sirve para buscar y para la vista rápida."""
+        """Primero lo que se ve. Las descripciones de todos se bajan recién cuando alguien busca; la de uno, al abrirlo."""
         base = {**BUENO, "products": [producto(7, name="Picadora N° 22", descr="Boca de hierro fundido"), producto(8, name="Tijera de poda")]}
         p = self.abrir("/", base, espera=".product-card")
         expect(p.locator(".product-card")).to_have_count(2)
         p.wait_for_load_state("networkidle")
-        pedidos = [q["select"][0].split(",") for t, q in self.pedidos if t == "products"]
-        self.assertEqual([("descr" in s, "name" in s) for s in pedidos], [(False, True), (True, False)])
+        pedidos = lambda: [q["select"][0].split(",") for t, q in self.pedidos if t == "products"]
+        self.assertEqual([("descr" in s, "name" in s) for s in pedidos()], [(False, True)], "sin buscar, solo el catálogo")
+        p.click(".product-card .product-name")
+        expect(p.locator("#modal-desc")).to_have_text("Boca de hierro fundido")
+        self.assertEqual((pedidos()[1:], [q["id"] for t, q in self.pedidos if "id" in q and t == "products"]), ([["descr", "images"]], [["eq.7"]]))
+        p.keyboard.press("Escape")
         p.fill("#search-input", "hierro fundido")
         expect(p.locator(".product-card:not(.sugerido) .product-name")).to_have_text(["Picadora N° 22"])
         p.click(".product-card .product-name")
         expect(p.locator("#modal-desc")).to_have_text("Boca de hierro fundido")
+        self.sin_fallas()
+
+    def test_portada_no_baja_lo_que_no_se_ve(self):
+        """Las fotos del catálogo salen de nuestra copia, y las de las solapas cerradas no se piden."""
+        d = json.loads((RAIZ / "fotos/indice.json").read_text(encoding="utf-8"))["13:0:c"]
+        nueva = d["origen"].rsplit("/", 1)[0] + "/00000000-0000-4000-8000-000000000000.jpg"
+        base = {**BUENO, "products": [producto(7, name="Con copia", img=d["origen"]), producto(8, name="Nueva", img=nueva)]}
+        for ancho, solapa in ((390, 6), (1280, 99)):
+            with self.subTest(ancho=ancho):
+                p = self.abrir("/", base, ancho=ancho, espera=".product-card")
+                fotos = p.locator(".product-card img")
+                self.assertTrue(fotos.nth(0).get_attribute("src").startswith("/fotos/" + d["archivo"] + "?v="))
+                self.assertIn("/render/image/", fotos.nth(1).get_attribute("src"))
+                p.evaluate("document.getElementById('maquinas').scrollIntoView()")
+                p.wait_for_load_state("networkidle")
+                bajadas = p.evaluate("""() => { const b = new Set(performance.getEntriesByType('resource').map(r => new URL(r.name).pathname));
+                    return [...document.querySelectorAll('.maq')].map(m => [...m.querySelectorAll('img')].filter(i => b.has(i.getAttribute('src'))).length); }""")
+                self.assertTrue(0 < bajadas[0] <= solapa and not any(bajadas[1:]), bajadas)
+        # si la copia desapareció, se ve la de Supabase
+        p.route("**/fotos/*?v=*", lambda r: r.fulfill(status=404))
+        p.evaluate("u => { const i = document.createElement('img'); i.id = 'sin'; i.src = fotoPropia(u, 900); document.body.append(i); }", d["origen"])
+        expect(p.locator("#sin")).to_have_attribute("src", re.compile(r"/render/image/public/.*width=900"))
         self.sin_fallas()
 
     def test_relacionados_del_mismo_tipo(self):
