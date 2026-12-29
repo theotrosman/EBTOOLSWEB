@@ -11,7 +11,7 @@ import urllib.parse
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from . import http, store
+from . import http, store, telefono
 from .config import BRAVE_SEARCH_API_KEY, GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES, SERPER_API_KEY
 
 PROVINCIAS = ["Buenos Aires", "Ciudad Autónoma de Buenos Aires", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes",
@@ -214,7 +214,7 @@ def _photon(keywords, zone, max_results):
             "address": " ".join(x for x in (a.get("road") or pr.get("street"), a.get("house_number") or pr.get("housenumber")) if x),
             "city": a.get("city") or a.get("town") or a.get("village") or pr.get("city") or "",
             "province": a.get("state") or pr.get("state") or "",
-            "phone": t.get("contact:phone") or t.get("phone") or t.get("contact:mobile") or "",
+            "phone": t.get("contact:phone") or t.get("phone") or t.get("contact:mobile") or "", "whatsapp": _osm_wa(t),
             "email": (t.get("contact:email") or t.get("email") or "").lower(),
             "website": t.get("contact:website") or t.get("website") or "",
             "maps_url": "https://www.google.com/maps/search/?api=1&query=%s,%s" % (lat, lon) if lat else "",
@@ -265,6 +265,11 @@ def _overpass(keywords, zone, max_results=120):
     raise RuntimeError("OpenStreetMap no respondió (%s)" % last)
 
 
+def _osm_wa(t):
+    """El WhatsApp que cargaron en el mapa o, si no, el celular (el teléfono principal suele ser el fijo)."""
+    return t.get("contact:whatsapp") or t.get("whatsapp") or telefono.whatsapp(t.get("contact:mobile") or t.get("mobile"))
+
+
 def _osm_lead(e, keywords):
     t = e.get("tags") or {}
     lat = e.get("lat") or (e.get("center") or {}).get("lat")
@@ -273,7 +278,7 @@ def _osm_lead(e, keywords):
         "name": t.get("name"), "source": "OpenStreetMap", "source_ref": "%s/%s" % (e.get("type"), e.get("id")),
         "address": " ".join(x for x in (t.get("addr:street"), t.get("addr:housenumber")) if x),
         "city": t.get("addr:city", ""), "province": t.get("addr:province") or t.get("addr:state", ""),
-        "phone": t.get("contact:phone") or t.get("phone", ""),
+        "phone": t.get("contact:phone") or t.get("phone", ""), "whatsapp": _osm_wa(t),
         "email": (t.get("contact:email") or t.get("email") or "").lower(),
         "website": t.get("contact:website") or t.get("website", ""),
         "maps_url": "https://www.google.com/maps/search/?api=1&query=%s,%s" % (lat, lon) if lat else "",

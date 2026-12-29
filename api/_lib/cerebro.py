@@ -7,25 +7,37 @@ import random
 import zlib
 from collections import Counter
 
-from . import leads, ritmo, store
+from . import leads, ritmo, store, telefono
 
 WEB_POR_DIA = 40       # búsquedas web automáticas por día, para que el cupo gratis dure
+WA_LISTA = 15          # WhatsApp que trata de tener listos para que los mandes
 DIMENSIONES = ("saludo", "arranque", "largo", "cierre", "asunto")
 # Dónde hay más empresas del rubro: esas provincias se repiten antes que las demás
 PESO = {"Buenos Aires": 6, "Ciudad Autónoma de Buenos Aires": 4, "Santa Fe": 4, "Córdoba": 4, "Entre Ríos": 2, "Mendoza": 2, "Tucumán": 1.5, "La Pampa": 1.5}
 
 
+def se_ofrece(r):
+    """Afuera: descartadas, simulador, contactos del celular (a esos les escribís vos) y las que no tienen un nombre de verdad."""
+    return leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador") and not leads.de_afuera(r)
+
+
 def es_objetivo(r):
-    """¿Se le puede escribir sola? Afuera: descartadas, simulador, contactos del celular (a esos les escribís vos) y las que no tienen un nombre de verdad."""
-    return bool(r.get("email")) and leads.nombre_ok(r.get("name")) and r.get("agenda") != "no" and r.get("source") not in ("Celular", "Simulador") \
-        and not leads.de_afuera(r)
+    """¿Se le puede escribir sola, por mail?"""
+    return bool(r.get("email")) and se_ofrece(r)
+
+
+def contactable(r):
+    """¿Hay por dónde escribirle? Un celular vale lo mismo que un mail."""
+    return bool(r.get("email") or telefono.whatsapp(r.get("phone"), r.get("whatsapp"))) and se_ofrece(r)
 
 
 def nuevas(s):
-    """Empresas a las que todavía no se les escribió y ya pasaron todos los filtros, de mejor a peor."""
+    """Empresas a las que todavía no se les escribió y ya pasaron todos los filtros, de mejor a peor.
+    Las que están esperando que les mandes el WhatsApp quedan afuera, salvo que no haya otra: antes que repetir, un mail a una de esas."""
     rows = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("status", "eq", "analizado"),
                                      ("do_not_contact", "eq", False), ("email", "neq", "")], order="score", desc=True, limit=500, cols="id,name,email,agenda,source,website,phone")
-    return list(filter(es_objetivo, rows))
+    rows, por_wa = list(filter(es_objetivo, rows)), set(store.get_kv("wa_lista") or [])
+    return [r for r in rows if r["id"] not in por_wa] or rows
 
 
 def listas(s):
@@ -37,9 +49,14 @@ def meta(s, cupo=None):
     return max(10, 3 * (cupo or ritmo.hoy(s)["cupo"]))
 
 
+def hay_wa():
+    """¿Está llena la lista de WhatsApp?"""
+    return len(store.get_kv("wa_lista") or []) >= WA_LISTA
+
+
 def sobran(s):
-    """¿Tiene empresas listas para muchos días? Entonces sigue buscando, pero solo donde no se gasta cupo."""
-    return bool(s["envio"].get("activo")) and listas(s) >= 2 * meta(s)
+    """¿Tiene empresas listas para muchos días, por mail y por WhatsApp? Entonces sigue buscando, pero solo donde no se gasta cupo."""
+    return bool(s["envio"].get("activo")) and hay_wa() and listas(s) >= 2 * meta(s)
 
 
 def reciente(key, **ago):
@@ -53,18 +70,18 @@ def toca_buscar(s):
     if not s["envio"].get("activo"):
         return (False, "Ya buscó hace poco") if reciente("ultima_recoleccion", minutes=100) else (True, "")
     n, m = listas(s), meta(s)
-    if reciente("ultima_recoleccion", minutes=15 if n < m else 60 if n < 2 * m else 100):
+    if reciente("ultima_recoleccion", minutes=15 if n < m else 60 if n < 2 * m or not hay_wa() else 100):
         return False, "Ya buscó hace poco"
     return True, ""
 
 
 # ---------------------------------------------------------------- qué buscar
 def rendimiento(s):
-    """Por búsqueda: cuántas veces se hizo y cuántos clientes con mail trajo."""
+    """Por búsqueda: cuántas veces se hizo y cuántos clientes con mail o celular trajo."""
     usos = store.get_kv("usos_busqueda") or {}
-    rows = store.select("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("email", "neq", "")], order="id", desc=True, limit=1000,
-                        cols="id,name,rubro_fuente,email,tipo,score,agenda,source,website,phone")
-    ok = Counter(r["rubro_fuente"] for r in rows if r.get("tipo") == "cliente" and (r.get("score") or 0) >= int(s["envio"]["score_minimo"]) and es_objetivo(r))
+    rows = store.todas("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"]))], "id",
+                       "id,name,rubro_fuente,email,agenda,source,website,phone,whatsapp")
+    ok = Counter(r["rubro_fuente"] for r in rows if contactable(r))
     from . import rubros
     fijas, no = rubros.consultas(), rubros.apagadas()
     qs = [q for q in dict.fromkeys((s["recoleccion"].get("consultas") or []) + list(fijas) + (store.get_kv("consultas_ia") or [])) if q not in no]
@@ -99,12 +116,13 @@ def lugar(q, z):
 
 
 def elegir_fuente(ricas, s, rng=random):
-    """Fichas de Google Maps o búsqueda web: usa más la que trae más clientes con mail por consulta."""
+    """Fichas de Google Maps o búsqueda web: usa más la que trae más clientes con mail o celular por consulta."""
     if len(ricas) < 2:
         return ricas[0]
     usos = store.get_kv("usos_fuente") or {}
-    rows = store.select("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("email", "neq", "")], limit=2000, cols="id,source")
-    ok = Counter({"Web": "web", "Google Maps": "google"}.get(r["source"]) for r in rows)
+    rows = store.todas("pr_leads", [("source", "in", ["Web", "Google Maps"]), ("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"]))], "id",
+                       "id,name,agenda,source,website,email,phone,whatsapp")
+    ok = Counter({"Web": "web", "Google Maps": "google"}.get(r["source"]) for r in rows if contactable(r))
     n = {"web": 30, "google": 0}  # la búsqueda web ya se usó unas 30 veces antes de empezar a contar
     return max(ricas, key=lambda x: rng.gammavariate(1 + ok[x], 1 / (0.7 + n[x] + usos.get(x, 0))))
 

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from tests import RAIZ
-from _lib import ajeno, auth, catalog, cerebro, config, contactos, filtro, http, mail, mercadolibre, registro, ritmo, router, sources, store, tasks, telefono, usuarios
+from _lib import ajeno, auth, catalog, cerebro, config, contactos, filtro, http, leads, mail, mercadolibre, registro, ritmo, router, sources, store, tasks, telefono, usuarios, whatsapp
 
 
 def pedir(a, body=None, token="", device="dispositivo-1", ip="8.8.8.8", metodo="POST", **cab):
@@ -535,7 +535,7 @@ class Campania(unittest.TestCase):
     def setUp(self):
         for t in ("pr_emails", "pr_leads"):
             store.delete(t, [("id", "gt", 0)])
-        for k in ("revisando", "enviando", "ultima_recoleccion", "campania_frenada"):
+        for k in ("revisando", "enviando", "ultima_recoleccion", "campania_frenada", "wa_lista"):
             store.set_kv(k, None)
         self.s = json.loads(json.dumps(config.DEFAULT_SETTINGS))
         self.s["envio"].update(activo=True, modo="auto", seguimiento_dias=5)
@@ -611,9 +611,140 @@ class Campania(unittest.TestCase):
     def test_nunca_deja_de_buscar(self):
         for tiene, espera in ((0, 15), (10, 60), (20, 100), (400, 100)):
             with mock.patch.object(cerebro, "listas", return_value=tiene), mock.patch.object(cerebro, "meta", return_value=10):
+                store.set_kv("wa_lista", list(range(1, 16)))
                 for minutos, toca in ((espera - 2, False), (espera + 2, True)):
                     store.set_kv("ultima_recoleccion", store.ago_iso(minutes=minutos))
                     self.assertEqual(cerebro.toca_buscar(self.s)[0], toca, (tiene, minutos))
+
+
+class WhatsApp(unittest.TestCase):
+    """Es por donde más contestan: busca celulares en todos lados y arma los mensajes sin sacarle empresas a los mails."""
+    empresa = Campania.empresa
+
+    def setUp(self):
+        for t in ("pr_emails", "pr_leads", "pr_tasks", "pr_log"):
+            store.delete(t, [("id", "gt", 0)])
+        for k in ("wa_lista", "wa_vistas", "wa_repasadas", "wa_no_tienen", "ia_descansa", "cola_pausada"):
+            store.set_kv(k, None)
+        self.s = json.loads(json.dumps(config.DEFAULT_SETTINGS))
+        self.s["envio"]["activo"] = True
+        self.fallo, self.sitios = {"fallo": "si", "motivo": "", "producto": 7, "relacion": "usa", "de_ellos": ""}, {}
+        prod = {"id": 7, "name": "Embutidora 5 L"}
+        for obj, nombre, valor in ((whatsapp.filtro, "juzgar", lambda l, *a: (self.fallo, [prod])), (whatsapp, "mensaje", lambda *a: "Buen día."), (whatsapp.ai, "lindos", lambda ps: None),
+                                   (whatsapp.catalog, "products", lambda *a, **k: []), (mail, "_es_competencia", lambda l: "Competencia" in l["name"]), (cerebro, "meta", lambda s, c=None: 2),
+                                   (leads, "_fetch", lambda url: self.sitios.get(url, ""))):
+            p = mock.patch.object(obj, nombre, valor)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def cel(self, n):
+        return "11 7134-%04d" % n
+
+    def vueltas(self, n=8):
+        for _ in range(n):
+            whatsapp.paso(self.s)
+            for t in store.select("pr_tasks", [("status", "eq", "pendiente")]):
+                tasks._run(t, self.s)
+                store.update_id("pr_tasks", t["id"], {"status": "ok"})
+        return store.get_kv("wa_lista") or []
+
+    def test_llena_la_lista_y_no_repite_numeros(self):
+        ids = [self.empresa("Chacinados %s" % chr(65 + n), email=None, phone=self.cel(n)) for n in range(20)]
+        repe = self.empresa("Sucursal Chacinados", email=None, phone="+54 9 " + self.cel(0), score=99)
+        self.empresa("Ya Contactada", email=None, phone=self.cel(1), status="contactado")
+        self.empresa("Con Fijo", email=None, phone="011 4555-1234")
+        lista = self.vueltas()
+        self.assertEqual(len(lista), 15)
+        self.assertIn(repe, lista)       # la de más puntaje de las que comparten número
+        self.assertNotIn(ids[0], lista)
+        self.assertNotIn(ids[1], lista)  # a ese número ya se le escribió
+
+    def test_las_que_tienen_mail_van_solo_si_sobran(self):
+        con = [self.empresa("Embutidos %s" % chr(65 + n), phone=self.cel(n)) for n in range(6)]
+        sin = self.empresa("Carnes Oeste", email=None, phone=self.cel(50), score=61)
+        lista = self.vueltas()
+        self.assertEqual(lista[0], sin)
+        self.assertEqual(len(lista), 5)  # quedan 2 para los mails: la reserva
+        self.assertEqual({r["id"] for r in cerebro.nuevas(self.s)}, set(con) - set(lista))
+
+    def test_si_no_quedan_otras_les_escribe_por_mail_antes_que_repetir(self):
+        i = self.empresa("Embutidos Norte", phone=self.cel(1))
+        store.set_kv("wa_lista", [i])
+        self.assertEqual([r["id"] for r in cerebro.nuevas(self.s)], [i])
+
+    def test_a_los_dias_le_escribe_la_campania(self):
+        wa = lambda dias: {"wa": {"texto": "Buen día.", "producto": 7, "at": store.ago_iso(days=dias)}}
+        vieja, nueva = self.empresa("Embutidos Norte", phone=self.cel(1), analysis=wa(5)), self.empresa("Embutidos Sur", phone=self.cel(2), analysis=wa(1))
+        sin = self.empresa("Carnes Oeste", email=None, phone=self.cel(3), analysis=wa(30))
+        store.set_kv("wa_lista", [vieja, nueva, sin])
+        self.assertEqual([r["id"] for r in whatsapp._vigentes([vieja, nueva, sin], self.s)], [nueva, sin])
+
+    def test_los_filtros_siguen_igual(self):
+        for n, (nombre, mas) in enumerate((("Puntaje Bajo", {"score": 59}), ("Rival", {"tipo": "competidor"}), ("Pidio Baja", {"do_not_contact": True}), ("Del Celular", {"source": "Celular"}),
+                                           ("Descartada", {"agenda": "no"}))):
+            self.empresa(nombre, email=None, phone=self.cel(n), **mas)
+        self.assertEqual(self.vueltas(2), [])
+        self.fallo = {"fallo": "no", "motivo": "no usa estas máquinas", "producto": None}
+        i = self.empresa("Panaderia Sol", email=None, phone=self.cel(20))
+        self.assertEqual(self.vueltas(2), [])
+        self.assertEqual(store.one("pr_leads", [("id", "eq", i)])["tipo"], "descartar")
+        self.fallo = {"fallo": "si", "motivo": "", "producto": 7}
+        self.s["envio"]["activo"] = False
+        self.empresa("Competencia Con Mail", phone=self.cel(21))
+        self.assertEqual(self.vueltas(2), [])
+
+    def test_lee_el_celular_de_la_web(self):
+        for page, espera in (('<a href="https://wa.me/5491171349389?text=Hola">Escribinos</a>', "5491171349389"),
+                             ('<a href="https://api.whatsapp.com/send?text=x&amp;phone=+5491171349389">W</a>', "5491171349389"),
+                             ('<a href="https://web.whatsapp.com/send?phone=5491171349389">W</a>', "5491171349389"),
+                             ("<div class='joinchat' data-settings='{&quot;telephone&quot;:&quot;5491171349389&quot;}'></div>", "5491171349389"),
+                             ("<script>window.open('https://wa.me/5491171349389')</script>", "5491171349389"),
+                             ("<p>Tel: 011 4555-1234 / WhatsApp: (011) 15-7134-9389</p>", "5491171349389"),
+                             ('<a href="tel:01145551234">Fijo</a> <a href="tel:+5491171349389">Celular</a>', "5491171349389"),
+                             ("<p>Tel: 011 4555-1234. CUIT 30-71134938-9</p>", ""),
+                             ('<footer>Diseño web por Fulano <a href="https://wa.me/5491171349389">Fulano</a></footer>', ""),
+                             ("<p>Sitio desarrollado por Fulano, WhatsApp 11 7134-9389</p>", "")):
+            self.sitios = {"https://x.com.ar": page}
+            self.assertEqual(telefono.whatsapp("", leads.scrape("https://x.com.ar")["whatsapp"]), espera, page)
+
+    def test_relee_gratis_las_webs_y_una_sola_vez(self):
+        self.sitios = {"https://chacinadossur.com.ar": '<a href="https://wa.me/5491171349389">W</a>'}
+        i = self.empresa("Chacinados Sur", phone="011 4555-1234", website="https://chacinadossur.com.ar")
+        j = self.empresa("Carnes Oeste", website="https://carnesoeste.com.ar", site_text="Pedidos por WhatsApp 11 7134-0002")
+        k = self.empresa("Quesos Este", website="https://quesoseste.com.ar")
+        with mock.patch.object(sources.http, "post", side_effect=AssertionError("no tiene que gastar búsquedas")):
+            whatsapp.paso(self.s)
+            t = store.one("pr_tasks", [("kind", "eq", "celular")])
+            self.assertEqual(set(t["payload"]["lead_ids"]), {i, j, k})
+            tasks._run(t, self.s)
+        num = {r["id"]: whatsapp.numero(r) for r in store.select("pr_leads")}
+        self.assertEqual(num, {i: "5491171349389", j: "5491171340002", k: ""})
+        self.assertEqual(whatsapp._sin_celular(self.s, 9), [])
+
+    def test_saca_el_celular_de_los_resultados_que_ya_busca(self):
+        lead = {"name": "Distribuidora Baudracco", "city": "Rosario", "province": "Santa Fe", "source": "Web", "phone": "0341 425-1234"}
+        res = lambda tel: [{"url": "https://www.guia.com.ar/x", "title": "Distribuidora Baudracco", "snippet": "Rosario, Santa Fe. Tel %s" % tel}]
+        for tel, espera in (("341 15 555-1234", "5493415551234"), ("11 7134-9389", "")):  # el segundo es de Buenos Aires: puede ser el de la guía
+            with mock.patch.object(sources, "lugares", return_value=[]), mock.patch.object(sources, "web", return_value=res(tel)) as web:
+                out, _ = contactos.buscar(lead)
+            self.assertEqual((telefono.whatsapp("", out.get("whatsapp")), web.call_count), (espera, 1))
+
+    def test_un_whatsapp_pasa_adelante_y_nada_frena_la_cola(self):
+        ids = {k: tasks.enqueue(k, {})["id"] for k in ("analyze", "search", "whatsapp")}
+        sigue = lambda van, sin_ia=False: (tasks._proxima(set(), sin_ia, van) or {}).get("id")
+        self.assertEqual(sigue(0), ids["whatsapp"])
+        self.assertEqual(sigue(30), ids["analyze"])          # ya no entra uno: sigue con los análisis
+        self.assertEqual(sigue(0, sin_ia=True), ids["search"])
+        store.delete("pr_tasks", [("id", "eq", ids["analyze"])])
+        self.assertEqual(sigue(0), ids["search"])            # las búsquedas no pierden su lugar
+        self.assertEqual(sigue(15), ids["whatsapp"])         # la búsqueda no entra en esta vuelta, el WhatsApp sí
+
+    def test_analiza_enseguida_a_las_que_tienen_celular(self):
+        cel, fijo = (self.empresa(n, email=None, phone=t, status="nuevo", tipo=None, source="Google Maps") for n, t in (("Chacinados Sur", self.cel(1)), ("Carnes Oeste", "011 4555-1234")))
+        with mock.patch.object(tasks.ai, "analyze", return_value={"tipo": "cliente", "score": 80}) as ia:
+            for i in (cel, fijo):
+                tasks.analyze_lead(i, self.s, diferir=True)
+        self.assertEqual([c.args[0]["id"] for c in ia.call_args_list], [cel])
 
 
 class BusquedasGratis(unittest.TestCase):
@@ -621,7 +752,7 @@ class BusquedasGratis(unittest.TestCase):
     def setUp(self):
         for t in ("pr_leads", "pr_tasks", "pr_searches"):
             store.delete(t, [("id", "gt", 0)])
-        for k in ("web_uso", "web_saldo", "web_caido", "filtro_sitios", "usos_busqueda", "ultima_recoleccion"):
+        for k in ("web_uso", "web_saldo", "web_caido", "filtro_sitios", "usos_busqueda", "ultima_recoleccion", "wa_lista"):
             store.set_kv(k, None)
         self.s = json.loads(json.dumps(config.DEFAULT_SETTINGS))
         self.s["envio"]["activo"] = True
@@ -665,6 +796,8 @@ class BusquedasGratis(unittest.TestCase):
 
     def test_con_empresas_de_sobra_busca_sin_gastar(self):
         with mock.patch.object(cerebro, "listas", return_value=500):
+            self.assertFalse(cerebro.sobran(self.s))  # le sobran para mails, pero faltan WhatsApp: sigue buscando
+            store.set_kv("wa_lista", list(range(1, 16)))
             tasks.harvest_step(self.s)
             self.assertEqual(tasks.contactos_step(self.s), 0)
         fuentes = {t["payload"]["source"] for t in store.select("pr_tasks")}

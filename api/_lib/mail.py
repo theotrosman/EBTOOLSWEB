@@ -542,27 +542,16 @@ def _prepare(s, auto):
     return False
 
 
-def _de_a_mil(table, where, order, cols):
-    """Todas las filas: la base entrega hasta mil por consulta."""
-    n = 0
-    while True:
-        tanda = store.select(table, where, order=order, limit=1000, offset=n, cols=cols)
-        yield from tanda
-        if len(tanda) < 1000:
-            return
-        n += 1000
-
-
 def _escribir_segundo(s, auto, dias):
     """El segundo mail, para la empresa que hace más tiempo espera y todavía no lo recibió. Nunca hay un tercero."""
     primero, segundo = set(), set()
-    for m in _de_a_mil("pr_emails", [("kind", "in", ["inicial", "seguimiento"])], "id", "id,lead_id,kind,status,error"):
+    for m in store.todas("pr_emails", [("kind", "in", ["inicial", "seguimiento"])], "id", "id,lead_id,kind,status,error"):
         if m["kind"] == "seguimiento":
             segundo.add(m["lead_id"])
         elif m["status"] == "enviado" and not m.get("error"):
             primero.add(m["lead_id"])  # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
     faltan = primero - segundo
-    for r in _de_a_mil("pr_leads", [("status", "eq", "contactado"), ("tipo", "eq", "cliente"), ("contacted_at", "lte", store.ago_iso(days=dias)),
+    for r in store.todas("pr_leads", [("status", "eq", "contactado"), ("tipo", "eq", "cliente"), ("contacted_at", "lte", store.ago_iso(days=dias)),
                                     ("do_not_contact", "eq", False)], "contacted_at", "id"):
         if r["id"] in faltan:
             d = emailbuild.make_draft(store.one("pr_leads", [("id", "eq", r["id"])]), "seguimiento", s)

@@ -281,6 +281,17 @@ def select(*a, **kw):
     return db().select(*a, **kw)
 
 
+def todas(table, where, order, cols, desc=False):
+    """Todas las filas: la base entrega hasta mil por consulta."""
+    n = 0
+    while True:
+        tanda = select(table, where, order=order, desc=desc, limit=1000, offset=n, cols=cols)
+        yield from tanda
+        if len(tanda) < 1000:
+            return
+        n += 1000
+
+
 def one(table, where, **kw):
     r = db().select(table, where, limit=1, **kw)
     return r[0] if r else None

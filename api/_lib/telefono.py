@@ -55,6 +55,33 @@ def _uno(tel):
     return quizas
 
 
+# Donde una web deja su WhatsApp: el link (también adentro de un botón o de un script) o el número al lado de la palabra
+_LINK = re.compile(r"""(?:wa\.me/|whatsapp(?:\.com|:/)/send/?\?(?:[^"'<>\s]{0,200}&(?:amp;)?)?phone=)(?:%2B|\+)?(\d[\d().-]{7,20})""", re.I)
+_BOTON = re.compile(r"""(?:data-(?:phone|telephone|number|whatsapp)|["']?(?:telephone|whatsapp_?number)["']?|&quot;telephone&quot;)\s{0,3}[=:]\s{0,3}(?:["']|&quot;)\+?(\d[\d ().-]{7,20})""", re.I)
+_ESCRITO = re.compile(r"\b(?:whats?\s?app|wh?ats[aá]p|wsp|wpp|cel(?:ular(?:es)?)?|m[oó]vil)\b[^\d@]{0,25}(\+?\(?\d[\d ().-]{6,20}\d)", re.I)
+_SUELTO = re.compile(r"(?<![\d.,$/-])(\+?\(?\d[\d ().-]{8,20}\d)(?![\d/-])")
+_DE_OTRO = re.compile(r"(?:dise[ñn]o|desarrollo) (?:y \w+ )?web|(?:dise[ñn]ad[oa]|desarrollad[oa]|cread[oa]|hech[oa]|realizad[oa]) por|sitio (?:web )?por|(?:powered|developed|designed) by", re.I)
+
+
+def en_pagina(page):
+    """Los celulares que una web publica como suyos, primero el que más repite. Saltea el de quien le hizo la página."""
+    n, page = {}, page or ""
+    for rx, peso in ((_LINK, 100), (_BOTON, 1)):
+        for m in rx.finditer(page):
+            cerca = re.sub(r"<[^<>]*>", " ", page[max(0, m.start() - 200):m.end() + 160])
+            w = whatsapp("", m.group(1)) if rx is _LINK else whatsapp(m.group(1))
+            if w and not _DE_OTRO.search(re.sub(r"\s+", " ", cerca)):
+                n[w] = n.get(w, 0) + peso
+    return sorted(n, key=n.get, reverse=True)
+
+
+def en_texto(text, sueltos=False):
+    """Los celulares de un texto: los que dicen WhatsApp o celular y, con sueltos, cualquiera que la numeración diga que es celular."""
+    text = text or ""
+    xs = [m.group(1) for rx in ((_ESCRITO, _SUELTO) if sueltos else (_ESCRITO,)) for m in rx.finditer(text) if not _DE_OTRO.search(text[max(0, m.start() - 80):m.start()])]
+    return list(dict.fromkeys(w for w in map(whatsapp, xs) if w))
+
+
 def _de_link(link):
     """El número de un link de WhatsApp. Si lo publican ellos vale aunque sea un fijo: WhatsApp Business se puede poner en uno."""
     m = re.search(r"(?:wa\.me/|phone=)\s*\+?([\d\s().-]{8,24})", urllib.parse.unquote_plus(link or ""))
@@ -69,7 +96,7 @@ def _de_link(link):
 
 def whatsapp(tel, link=""):
     """El número listo para wa.me, o '' si es un fijo, está mal escrito o no se sabe. Si publican varios, el primero que sea celular."""
-    w = _de_link(link)
+    w = _de_link("wa.me/" + link if re.fullmatch(r"\s*[\d+() .-]{8,40}", link or "") else link)  # a veces viene el número pelado
     if w:
         return w
     tel = str(tel or "")

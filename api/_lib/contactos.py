@@ -1,4 +1,4 @@
-"""Consigue el mail y el teléfono de las empresas de las que solo se sabe el nombre y la ciudad (casi todas las de OpenStreetMap).
+"""Consigue el WhatsApp, el mail y el teléfono de las empresas de las que solo se sabe el nombre y la ciudad (casi todas las de OpenStreetMap).
 
 Mira la ficha de Google (vía Serper), la web de la empresa y lo que aparece publicado al buscarla.
 Regla de oro: ante la duda no se guarda nada. Es peor escribirle a otra empresa que no escribirle a nadie.
@@ -6,7 +6,7 @@ Regla de oro: ante la duda no se guarda nada. Es peor escribirle a otra empresa 
 from concurrent.futures import ThreadPoolExecutor
 import re
 
-from . import cerebro, leads, sources, store
+from . import cerebro, leads, sources, store, telefono
 
 POR_TAREA = 4      # se buscan de a 4 a la vez
 VACIAS = set("de del la las el los y e en a al con por para su sus tu srl sa sas sh cia hnos hijos hermanos s r l siempre casa".split())
@@ -123,6 +123,13 @@ def _mails_de(text, name, host):
     return out
 
 
+def _celular_de(text, lead):
+    """Un celular publicado al lado de su nombre, con la característica de su provincia (si no, puede ser el del directorio que la lista)."""
+    ciudad, prov = _lugares(lead)
+    zona = set(prov) or ({"buenos-aires"} if "caba" in ciudad else set())
+    return next((n for n in telefono.en_texto(text, sueltos=True) if not zona or zona & _provincias_de(n)), "")
+
+
 def _sirve(emails, web, ciudad=""):
     resto = list(dict.fromkeys(emails))
     if ciudad:  # una cadena publica un mail por sucursal: primero el de su ciudad
@@ -150,6 +157,10 @@ def buscar(lead, vistos=None):
     fuerte = len(propias(name)) > 1
     ciudad = (_lugares(lead)[0] or [""])[0]
     dom = leads.domain_of(web)
+
+    def celular():
+        return telefono.whatsapp(out.get("phone") or lead.get("phone"), out.get("whatsapp") or lead.get("whatsapp"))
+
     if propias(name) and not (web and lead.get("phone")) and lead.get("source") != "Google Maps":  # si vino de una ficha, ya se leyó
         for x in sources.lugares("%s %s" % (name, zona)):
             vistos.append("%s · %s · %s · %s" % (x["title"], x["address"], x["phone"], x["website"]))
@@ -157,6 +168,8 @@ def buscar(lead, vistos=None):
             if suya or (mismo_nombre(name, x["title"]) and _ficha_es_de_ahi(lead, x, fuerte)):
                 pistas.append("Google: %s · %s" % (x["title"], x["address"]))
                 out.update({k: v for k, v in (("phone", x["phone"]), ("address", x["address"])) if v and not lead.get(k)})
+                if not celular() and telefono.whatsapp(x["phone"]):  # tenía cargado el fijo y la ficha trae el celular
+                    out["whatsapp"] = "https://wa.me/" + telefono.whatsapp(x["phone"])
                 # si solo coincide la característica y el nombre es común ("El Abuelo"), alcanza para el teléfono pero no para escribirle
                 firme = suya or fuerte or mismo_lugar(lead, "%s %s" % (x["title"], x["address"]))
                 link = re.sub(r"[?#].*", "", x["website"])  # sin el rastreo de Facebook
@@ -175,9 +188,11 @@ def buscar(lead, vistos=None):
             return {}
 
     def tomar(info):
-        for k in ("whatsapp", "instagram", "phone", "site_text"):
+        for k in ("instagram", "phone", "site_text"):
             if info.get(k) and not lead.get(k) and not out.get(k):
                 out[k] = info[k]
+        if info.get("whatsapp") and not celular():
+            out["whatsapp"] = info["whatsapp"]
         if info.get("foto_web") and not lead.get("foto"):
             out["foto"] = info["foto_web"]
         if info.get("emails"):
@@ -190,13 +205,20 @@ def buscar(lead, vistos=None):
         pistas.append("Su web: " + leads.domain_of(web))
     elif propias(name):
         hallados = []
-        for x in sources.web('"%s" %s email' % (name.replace('"', ""), zona), lead.get("province") or "Argentina", 10, para="c"):
+        for x in sources.web('"%s" %s whatsapp email' % (name.replace('"', ""), zona), lead.get("province") or "Argentina", 10, para="c"):
             host, text = leads.domain_of(x["url"]), "%s %s" % (x["title"], x["snippet"])
             vistos.append("%s · %s" % (x["url"], text[:300]))
             suyo = (host == dom if dom else _host_propio(name, host)) and not _de_directorio(host)
             if not (_titulo_es(name, x["title"]) or suyo):
                 continue
             aca = mismo_lugar(lead, text, fuerte) or bool(dom and (host == dom or re.search(r"(?<![\w-])" + re.escape(dom), text.lower())))
+            if aca and not celular():
+                n = _celular_de(text, lead)
+                if n:
+                    out["whatsapp"] = "https://wa.me/" + n
+                    pistas.append("WhatsApp publicado en %s: %s" % (host, x["title"][:80]))
+            if hallados:  # ya tiene el mail: sigue mirando estos mismos resultados solo por el celular
+                continue
             if aca:
                 hallados += _mails_de(text, name, host)
             if suyo and not web:  # apareció su web: vale si adentro nombra su ciudad
@@ -207,7 +229,8 @@ def buscar(lead, vistos=None):
                     hallados = (info.get("emails") or []) + hallados
             if hallados:
                 pistas.append("Publicado en %s: %s" % (host or x["url"].split("/")[2], x["title"][:80]))
-                break
+                if celular():
+                    break
         # un mail publicado al lado de su nombre vale aunque no sea del dominio de su web
         mail = _sirve(hallados, web, ciudad) or _sirve(hallados, "", ciudad)
     if mail:
@@ -222,12 +245,13 @@ def procesar(lead_id, guardar=True, vistos=None):
     out, pistas = buscar(lead, vistos)
     if not guardar:
         return out, pistas
-    f = dict(out, last_error=None if out.get("email") else "Busqué su mail en Google y no está publicado" + (": tenés el teléfono" if out.get("phone") or lead.get("phone") else ""))
+    f = dict(out, last_error=None if out.get("email") else "Busqué su mail en Google y no está publicado" + (": tenés el teléfono" if any(x.get(k) for x in (out, lead) for k in ("phone", "whatsapp")) else ""))
     if out.get("site_text") and lead.get("status") == "analizado":
         f["status"] = "enriquecido"  # ahora que hay web, la IA la vuelve a mirar antes de escribirle
     store.update_id("pr_leads", lead_id, f)
-    if out.get("email"):
-        store.log("Conseguí el mail de %s" % lead["name"])
+    wa = telefono.whatsapp(out.get("phone"), out.get("whatsapp")) and not telefono.whatsapp(lead.get("phone"), lead.get("whatsapp"))
+    if wa or out.get("email"):
+        store.log("Conseguí el %s de %s" % (" y el ".join(x for x in ("WhatsApp" if wa else "", "mail" if out.get("email") else "") if x), lead["name"]))
     return out, pistas
 
 
@@ -259,11 +283,11 @@ def falta(r, hechas):
 
 
 def elegir(s, n):
-    """Las mejores que todavía no se buscaron. Cada empresa se busca una sola vez."""
+    """Las mejores que todavía no se buscaron, primero las que no tienen ni celular. Cada empresa se busca una sola vez."""
     hechas = ya_buscadas()
     rows = store.select("pr_leads", [("tipo", "eq", "cliente"), ("score", "gte", int(s["envio"]["score_minimo"])), ("status", "eq", "analizado"),
-                                     ("do_not_contact", "eq", False)], order="score", desc=True, limit=1000, cols="id,name,email,website,source,agenda")
-    return [r["id"] for r in rows if falta(r, hechas)][:n]
+                                     ("do_not_contact", "eq", False)], order="score", desc=True, limit=1000, cols="id,name,email,phone,whatsapp,website,source,agenda")
+    return [r["id"] for r in sorted((r for r in rows if falta(r, hechas)), key=lambda r: bool(telefono.whatsapp(r.get("phone"), r.get("whatsapp"))))][:n]
 
 
 def disponible():

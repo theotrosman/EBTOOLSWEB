@@ -5,7 +5,7 @@ import re
 import unicodedata
 import urllib.parse
 
-from . import ajeno, http, store
+from . import ajeno, http, store, telefono
 
 FIELDS = ("name", "source", "source_ref", "search_id", "address", "city", "province", "phone", "email", "emails",
           "whatsapp", "instagram", "website", "maps_url", "rating", "reviews", "types", "rubro_fuente", "cuit", "foto_ref")
@@ -261,7 +261,7 @@ def scrape(website, budget_pages=4):
         more.insert(0, urllib.parse.urljoin(base, "/contacto"))
     more = more[:budget_pages - 1]
     pages = [home] + (list(ThreadPoolExecutor(3).map(_fetch, more)) if more else [])
-    emails, texts, wa, ig, og, tel = set(), [], "", "", "", ""
+    emails, texts, wa, ig, og, tels = set(), [], "", "", "", []
     for url, page in zip([base] + more, pages):
         if not page:
             continue
@@ -275,8 +275,8 @@ def scrape(website, budget_pages=4):
                 wa = ajeno.link(htmllib.unescape(href))
             if not ig and "instagram.com/" in href and "/p/" not in href:
                 ig = ajeno.link(htmllib.unescape(href))
-            if not tel and href.lower().startswith("tel:") and 8 <= len(re.sub(r"\D", "", href)) <= 14:
-                tel = urllib.parse.unquote(href[4:]).strip()
+            if href.lower().startswith("tel:") and 8 <= len(re.sub(r"\D", "", href)) <= 14:
+                tels.append(urllib.parse.unquote(href[4:]).strip())
         if not og:
             m = re.search(r"""(?is)<meta\b[^<>]{1,300}property=["']og:image["'][^<>]{1,300}content=["']([^"'<>]{1,1500})""", page) or \
                 re.search(r"""(?is)<meta\b[^<>]{1,300}content=["']([^"'<>]{1,1500})["'][^<>]{1,300}property=["']og:image["']""", page)
@@ -286,7 +286,9 @@ def scrape(website, budget_pages=4):
         desc = re.search(r"""(?is)<meta\b[^<>]{1,300}name=["']description["'][^<>]{1,300}content=["']([^"'<>]{0,600})""", page)
         texts.append(" ".join(x for x in ((title.group(1).strip() if title else ""), (desc.group(1) if desc else ""), _text(page)[:2500]) if x))
     em = sorted(emails)
-    return {"emails": em, "email": _best_email(em, website), "whatsapp": wa, "instagram": ig, "phone": tel,
+    # su celular: el del botón o link de WhatsApp; si no hay, el que escribieron como celular; si no, el que ponen para llamar
+    num = next(iter(telefono.en_pagina(" ".join(pages)) or telefono.en_texto(" | ".join(texts)) or [x for x in map(telefono.whatsapp, tels) if x]), "")
+    return {"emails": em, "email": _best_email(em, website), "whatsapp": "https://wa.me/" + num if num else "" if telefono.whatsapp("", wa) else wa, "instagram": ig, "phone": tels[0] if tels else "",
             "foto_web": ajeno.link(og), "site_text": ajeno.visible(" | ".join(texts), 6000)}
 
 
@@ -301,9 +303,11 @@ def enrich(lead):
             fields["emails"] = info["emails"]
         if info.get("email") and not lead.get("email"):
             fields["email"] = info["email"]
-        for k in ("whatsapp", "instagram", "phone", "site_text"):
+        for k in ("instagram", "phone", "site_text"):
             if info.get(k) and not lead.get(k):
                 fields[k] = info[k]
+        if info.get("whatsapp") and not telefono.whatsapp("", lead.get("whatsapp")):  # el que tenía no traía el número
+            fields["whatsapp"] = info["whatsapp"]
         if info.get("foto_web") and not lead.get("foto"):
             fields["foto"] = info["foto_web"]
         if not info.get("site_text"):
