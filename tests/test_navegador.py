@@ -1539,6 +1539,29 @@ class Navegador(unittest.TestCase):
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.sin_fallas()
 
+    def test_pasos_siempre_animados(self):
+        """Con "reducir movimiento" puesto andan igual. Si el celular frena los videos (ahorro de batería), hay un botón y un solo toque alcanza para toda la guía."""
+        anda = "() => { const v = document.querySelector('.escena .capa.on video'); return !!v && !v.paused && v.currentTime > .2; }"
+        for ruta in ("/producto/16", "/q/5"):
+            with self.subTest(ruta):
+                p = self.abrir(ruta, base=self.CLIPS, ancho=390)  # abrir() ya pide menos movimiento
+                p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+                p.wait_for_function(anda)
+
+                p.add_init_script("""(() => { const P = HTMLMediaElement.prototype.play, ok = new WeakSet(); let toque = false;
+                    addEventListener('click', () => { toque = true; setTimeout(() => toque = false, 0); }, true);
+                    HTMLMediaElement.prototype.play = function () { if (toque) ok.add(this); return ok.has(this) ? P.call(this) : Promise.reject(new DOMException('', 'NotAllowedError')); }; })()""")
+                p.reload()
+                p.locator("#como-se-usa .escena").scroll_into_view_if_needed()
+                expect(p.locator(".escena.tocar")).to_have_count(1)
+                p.locator("#como-se-usa .escena").click(position={"x": 60, "y": 60})
+                p.wait_for_function(anda)
+                expect(p.locator(".escena.tocar")).to_have_count(0)
+                expect(p.locator(".pasos li").nth(1)).to_have_class(re.compile("ya"), timeout=12000)  # pasa solo al que sigue
+                p.wait_for_function(anda)
+                expect(p.locator(".escena.tocar")).to_have_count(0)
+                self.sin_fallas()
+
     def test_pasos_en_cualquier_pantalla(self):
         """Al escanear, el dibujo y el cartel con qué hacer entran sin bajar; nada se pisa ni se sale, tampoco acostado, en tablet o con la letra grande."""
         p = self.abrir("/q/5", base=self.CLIPS, ancho=360)
