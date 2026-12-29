@@ -6,7 +6,7 @@
 import random
 import time
 
-from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, ritmo, rubros, sources, store, whatsapp
+from . import ai, cerebro, contactos, emailbuild, filtro, leads, registro, ritmo, rubros, sources, store, telefono, whatsapp
 from .config import GOOGLE_MAPS_API_KEY, GOOGLE_TOPE_MES
 
 
@@ -16,10 +16,10 @@ def enqueue(kind, payload, grp=None):
 
 
 def enqueue_analysis(leads_, grp=None, diferir=False):
-    """Primero las que tienen web: son las que pueden traer mail."""
+    """Primero las que tienen celular o web: son a las que se les va a poder escribir."""
     if leads_:
         now = store.now_iso()
-        leads_ = sorted(leads_, key=lambda l: not l.get("website"))
+        leads_ = sorted(leads_, key=lambda l: not (l.get("website") or telefono.whatsapp(l.get("phone"), l.get("whatsapp"))))
         store.db().insert("pr_tasks", [{"kind": "analyze", "payload": {"lead_id": l["id"], **({"diferir": True} if diferir else {})}, "status": "pendiente", "tries": 0,
                                         "grp": grp, "created_at": now} for l in leads_])
 
@@ -50,9 +50,9 @@ def analyze_lead(lead_id, s, diferir=False):
         store.update_id("pr_leads", lead_id, {"status": "analizado", "tipo": "descartar", "score": 0, "last_error": None,
                                               "analysis": {"tipo": "descartar", "score": 0, "por_que": "No es de Argentina: su web, su mail o su teléfono son de otro país."}})
         return
-    if diferir and not lead.get("email"):
+    if diferir and not cerebro.contactable(lead):
         store.update_id("pr_leads", lead_id, {"last_error": None})
-        return  # tiene teléfono pero no mail: la IA la mira cuando está desocupada (ver rescatar), así el cupo va primero a las que se les puede escribir
+        return  # no tiene ni mail ni celular: la IA la mira cuando está desocupada (ver rescatar), así el cupo va primero a las que se les puede escribir
     a = ai.analyze(lead, rubros.objetivo(lead.get("rubro_fuente")) or _objetivo(lead, s), s)
     extra = {}
     por = filtro.por_su_web(lead) if a["tipo"] == "cliente" else ""
@@ -125,6 +125,8 @@ def _run(task, s):
         enqueue_analysis(contactos.procesar_varias(p["lead_ids"]), task.get("grp"))
     elif k == "whatsapp":
         whatsapp.preparar(p["lead_id"], s)
+    elif k == "celular":
+        whatsapp.repasar(p["lead_ids"])
     elif k == "analyze":
         analyze_lead(p["lead_id"], s, p.get("diferir"))
     elif k == "draft":
@@ -192,7 +194,7 @@ def harvest_step(s, force=False):
 
 
 def contactos_step(s, n=None):
-    """Pone en cola la búsqueda de mail y teléfono de los clientes que no los tienen, de a 4 y empezando por los mejores."""
+    """Pone en cola la búsqueda de WhatsApp y mail de los clientes que no los tienen, de a 4 y empezando por los mejores."""
     if not (s["recoleccion"].get("activo") or s["envio"].get("activo") or n) or not contactos.disponible():
         return 0
     if not n and (store.count("pr_tasks", [("kind", "eq", "contacto"), ("status", "in", ["pendiente", "procesando"])]) or cerebro.sobran(s)):
@@ -202,7 +204,7 @@ def contactos_step(s, n=None):
     for i in range(0, len(ids), contactos.POR_TAREA):
         enqueue("contacto", {"lead_ids": ids[i:i + contactos.POR_TAREA]}, "contactos")
     if ids:
-        store.log("Salí a buscar el mail de %s empresa%s que no lo tenía%s" % (len(ids), *(("s", "n") if len(ids) > 1 else ("", ""))))
+        store.log("Salí a buscar el WhatsApp y el mail de %s empresa%s que no tenía%s" % (len(ids), *(("s", "n") if len(ids) > 1 else ("", ""))))
     return len(ids)
 
 
@@ -216,12 +218,12 @@ def _fuente_ok(x, force, sobran=False):
 
 def rescatar():
     """Empresas que quedaron sin analizar porque la IA se quedó sin cupo: vuelven a la cola de a poco."""
-    if pending_count():
+    if store.count("pr_tasks", [("status", "in", ["pendiente", "procesando"]), ("kind", "neq", "celular")]):  # releer webs no usa IA
         return 0
     rows = store.select("pr_leads", [("status", "in", ["nuevo", "enriquecido"]), ("created_at", "gte", store.ago_iso(days=30)),
-                                     ("source", "neq", "Celular")], order="id", desc=True, limit=200, cols="id,source,last_error,email,website,reviews")
+                                     ("source", "neq", "Celular")], order="id", desc=True, limit=200, cols="id,source,last_error,email,phone,whatsapp,website,reviews")
     rows = [r for r in rows if r["source"] != "Simulador" and (not r.get("last_error") or "Groq" in r["last_error"])]
-    rows = sorted(rows, key=lambda r: (not r.get("email"), not r.get("website"), -(r.get("reviews") or 0)))[:4]
+    rows = sorted(rows, key=lambda r: (not (r.get("email") or telefono.whatsapp(r.get("phone"), r.get("whatsapp"))), not r.get("website"), -(r.get("reviews") or 0)))[:4]
     enqueue_analysis(rows, "rescate")
     return len(rows)
 
@@ -274,6 +276,22 @@ def _campania(s):
     return out
 
 
+LARGAS = ("search", "page", "contacto", "celular")  # tardan hasta ~35 s: si no entran en esta pasada, van en la próxima
+CON_DOS_IA = ("whatsapp", "draft")                  # tampoco se empiezan sobre la hora
+
+
+def _proxima(fallaron, sin_ia, van):
+    """La tarea que sigue. Van por orden de llegada, pero un WhatsApp pasa adelante de los análisis, y lo que ya no entra en esta vuelta no frena al resto."""
+    puede = ["search", "contacto", "celular"] if sin_ia else list(LARGAS + CON_DOS_IA) + ["analyze"]
+    puede = [k for k in puede if not (van > 12 and k in LARGAS) and not (van > 24 and k in CON_DOS_IA)]
+
+    def primera(kinds):
+        w = [("status", "eq", "pendiente"), ("kind", "in", kinds)]
+        return next((t for t in store.select("pr_tasks", w, order="id", limit=len(fallaron) + 1) if t["id"] not in fallaron), None) if kinds else None
+    t = primera(puede)
+    return (primera(["whatsapp"]) or t) if t and t["kind"] == "analyze" and "whatsapp" in puede else t
+
+
 def tick(budget_s=40, cron=False):
     t0 = time.time()
     s = store.get_settings()
@@ -289,15 +307,9 @@ def tick(budget_s=40, cron=False):
     stop = paused()
     sin_ia = cerebro.reciente("ia_descansa", minutes=5)  # la IA llegó a su límite: mientras tanto, solo búsquedas
     while not stop and time.time() - t0 < budget_s:
-        w = [("status", "eq", "pendiente")] + ([("kind", "in", ["search", "contacto"])] if sin_ia else [])
-        nxt = [t for t in store.select("pr_tasks", w, order="id", limit=len(failed) + 1) if t["id"] not in failed]
-        if not nxt:
+        task = _proxima(failed, sin_ia, time.time() - t0)
+        if not task:
             break
-        task = nxt[0]
-        if task["kind"] in ("search", "page", "contacto") and time.time() - t0 > 12:
-            break  # las búsquedas tardan hasta ~35 s: si no entran en esta pasada, van en la próxima
-        if task["kind"] in ("whatsapp", "draft") and time.time() - t0 > 24:
-            break  # usan dos IA: tampoco se empiezan sobre la hora
         max_tries = 4 if task["kind"] == "search" and (task.get("payload") or {}).get("source") == "osm" else 2  # OpenStreetMap a veces está saturado: reintenta más
         tries = (task.get("tries") or 0) + 1
         if tries > max_tries:  # se cortó por tiempo en todas las pasadas anteriores

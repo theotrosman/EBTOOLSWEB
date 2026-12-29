@@ -938,7 +938,7 @@ function drawRubros() {
       <p class="pr-muted sm" style="margin:4px 0 0">${fmtN(on.length)} rubros y ${fmtN(on.reduce((a, r) => a + r.buscar.length, 0))} búsquedas prendidas. Prueba todas y repite más las que mejor rinden.</p></div>
       <form class="pr-rb-add" id="rb-add"><input class="pr-in" id="rb-t" maxlength="200" placeholder="Tirá un rubro: sushi, heladerías…" aria-label="Rubro nuevo"><button class="pr-btn">Sumar</button></form></div>
     <div class="pr-rb-g">${rs.map(r => { const op = RB.open === r.rubro; return `<article class="pr-rb ${r.activo ? '' : 'off'} ${op ? 'open' : ''}">
-      <div class="pr-rb-h"><button class="pr-rb-t" data-rb="${esc(r.rubro)}" aria-expanded="${op}"><b>${esc(r.rubro)}</b><small>${plural(r.buscar.length, 'búsqueda')} · ${r.n ? `${plural(r.ok, 'cliente')} con mail` : 'todavía sin probar'}</small></button>
+      <div class="pr-rb-h"><button class="pr-rb-t" data-rb="${esc(r.rubro)}" aria-expanded="${op}"><b>${esc(r.rubro)}</b><small>${plural(r.buscar.length, 'búsqueda')} · ${r.n ? `${plural(r.ok, 'cliente')} con mail o celular` : 'todavía sin probar'}</small></button>
         <label class="pr-switch"><input type="checkbox" data-rbon="${esc(r.rubro)}" ${r.activo ? 'checked' : ''} aria-label="Buscar ${esc(r.rubro)}"><span></span></label></div>
       <div class="pr-rb-p">${r.productos.slice(0, op ? 8 : 5).map(p => `<img src="${esc(p.img || '')}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy" onerror="this.remove()">`).join('') || '<span class="pr-muted sm">La IA elige los productos empresa por empresa</span>'}</div>
       <div class="pr-load-bar sm quiet"><i style="width:${r.ok / max * 100}%"></i></div>
@@ -1911,7 +1911,7 @@ function parteHTML(c) {
           <small>${c.sin_web ? 'Se acabaron las búsquedas gratis de Serper: por ahora sigue con OpenStreetMap.' : listas >= c.meta ? 'Tiene trabajo para varios días.' : `Quiere tener al menos ${fmtN(c.meta)}, así que sigue buscando.`}</small></div>
         ${contactosHTML(c)}
         <h3 style="margin-top:20px">Lo que va aprendiendo</h3>
-        ${a.busquedas.length ? `<div class="pr-apr">${a.busquedas.map(b => `<div><span>${esc(b.q)}</span><i style="width:${Math.max(3, b.ok / max * 100)}%"></i><b>${fmtN(b.ok)}</b></div>`).join('')}</div><p class="pr-muted sm">Clientes con mail que trajo cada búsqueda. Repite más las que mejor rinden.</p>` : '<p class="pr-muted sm">Cuando haga varias búsquedas, acá vas a ver cuáles rinden más.</p>'}
+        ${a.busquedas.length ? `<div class="pr-apr">${a.busquedas.map(b => `<div><span>${esc(b.q)}</span><i style="width:${Math.max(3, b.ok / max * 100)}%"></i><b>${fmtN(b.ok)}</b></div>`).join('')}</div><p class="pr-muted sm">Clientes con mail o celular que trajo cada búsqueda. Repite más las que mejor rinden.</p>` : '<p class="pr-muted sm">Cuando haga varias búsquedas, acá vas a ver cuáles rinden más.</p>'}
         ${a.estilo.length ? `<p class="sm"><b>Lo que más respuestas trae:</b> ${a.estilo.map(x => `${DIM[x.dim]} ${esc(x.txt)}`).join('. ')}.</p>` : `<p class="pr-muted sm">Para saber qué forma de escribir funciona mejor necesita unos 20 mails mandados. Lleva ${fmtN(a.mails_medidos || 0)}.</p>`}
       </div>
     </div>`;
@@ -1924,9 +1924,9 @@ function drawWA() {
   if (av) av.innerHTML = S.view === 'inicio' && d.lista.length ? `<button class="pr-wa-aviso" data-go2="whatsapp"><b>${fmtN(d.lista.length)}</b><span>${d.lista.length === 1 ? 'WhatsApp listo para mandar' : 'WhatsApp listos para mandar'}<small>Ya están escritos. Los mandás vos con un toque.</small></span><i>Verlos</i></button>` : '';
   if (!el) return;
   const ya = d.mandados || [];
-  if (!d.lista.length && !ya.length) { el.innerHTML = `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-p">${d.preparando ? 'El bot está eligiendo a quién escribirle.' : 'Todavía no hay ninguno listo. Cuando el bot encuentre empresas con celular y sin mail, aparecen acá con el mensaje escrito.'}</p></div>`; return; }
+  if (!d.lista.length && !ya.length) { el.innerHTML = `<div class="pr-card pr-wa"><h3>Para mandar por WhatsApp</h3><p class="pr-p">${d.preparando ? 'El bot está eligiendo a quién escribirle.' : 'Todavía no hay ninguno listo. Cuando el bot encuentre empresas nuevas con celular, aparecen acá con el mensaje escrito.'}</p></div>`; return; }
   const t = d.hechos + d.lista.length;
-  el.innerHTML = `<div class="pr-card pr-wa"><div class="pr-wa-h"><div><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">Tienen celular y no publican su mail. El bot ya las filtró y escribió el mensaje: tocá, miralo y mandalo.</p></div>
+  el.innerHTML = `<div class="pr-card pr-wa"><div class="pr-wa-h"><div><h3>Para mandar por WhatsApp</h3><p class="pr-muted sm">Son empresas nuevas con celular. El bot ya las filtró y escribió el mensaje: tocá, miralo y mandalo. Si no le mandás a una que también tiene mail, a los ${fmtN(d.espera)} días le escribe el bot.</p></div>
       ${t ? `<div class="pr-wa-n"><b>${fmtN(d.hechos)}</b> de ${fmtN(t)} hoy<div class="pr-load-bar sm quiet"><i style="width:${(d.hechos / t * 100).toFixed(0)}%"></i></div></div>` : ''}</div>
     ${d.lista.length ? `<ul>${d.lista.map(x => `<li data-wa="${x.id}">
       ${x.producto ? `<img src="${esc(x.producto.img)}" alt="" loading="lazy" title="${esc(x.producto.name)}">` : ''}
