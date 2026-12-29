@@ -208,6 +208,15 @@ class Navegador(unittest.TestCase):
         self.assertEqual(p.locator("#product-desc br").count(), 1)
         self.sin_fallas()
 
+    def test_ficha_opiniones_del_ancho_de_los_botones(self):
+        for ruta, espera, botones in (("/producto/3", None, ".cta"), ("/producto?nuevo=7", "#product-name:has-text('Picadora')", "#product-wa-btn")):
+            for ancho in (1280, 820, 390):
+                with self.subTest(ruta, ancho=ancho):
+                    p = self.abrir(ruta, ancho=ancho, espera=espera)
+                    boton, tarjeta = p.locator(botones).bounding_box(timeout=3000), p.locator(".opiniones").bounding_box(timeout=3000)
+                    self.assertAlmostEqual(tarjeta["x"], boton["x"], delta=1)
+                    self.assertAlmostEqual(tarjeta["width"], boton["width"], delta=1)
+
     def test_ficha_pide_solo_lo_suyo(self):
         base = {**BUENO, "products": BUENO["products"] + [producto(9, name="Picadora N° 32"), producto(10, name="Destacado", featured=True)]}
         p = self.abrir("/producto?nuevo=7", base, espera="#product-name:has-text('Picadora')")

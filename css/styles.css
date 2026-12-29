@@ -1289,7 +1289,7 @@ footer { background: #16181c; }
 .sin-producto p { margin: 16px auto 28px; max-width: 480px; color: #555; font-size: 1.05rem; line-height: 1.6; text-wrap: pretty; }
 .sin-producto-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
 .sin-producto-btns a { flex: 1 1 auto; margin: 0; white-space: nowrap; }
-.product-hero-cta { order: 2; max-width: 420px; }  /* el botón queda a la vista, antes de la descripción larga */
+.product-hero-cta { order: 2; max-width: none; }  /* el botón queda a la vista, antes de la descripción larga */
 .btn-consult-product { margin-top: 0; }
 .carousel-stage { border: 0; border-radius: 20px; box-shadow: var(--borde); }
 .carousel-slide { aspect-ratio: 1 / .86; }
