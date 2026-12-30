@@ -14,6 +14,7 @@ import secrets
 import time
 import unicodedata
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import http, store
@@ -27,6 +28,17 @@ OPERADOR = "Ese usuario de Mercado Libre es un operador. El permiso lo tiene que
 
 class Desconectada(RuntimeError):
     """El permiso ya no sirve: hay que volver a conectar."""
+
+
+class Rechazo(RuntimeError):
+    """Mercado Libre contestó que no. `status` dice por qué: 403 es que falta un permiso; 410, que dieron de baja esa forma de pedirlo."""
+    def __init__(self, status, ruta):
+        super().__init__("Mercado Libre contestó %s en %s" % (status, re.sub(r"\d+", "N", ruta)))
+        self.status = status
+
+
+class Aviso(RuntimeError):
+    """Algo que puede resolver una persona: se muestra tal cual."""
 
 
 def _ahora():
@@ -159,7 +171,7 @@ class _Cliente:
                 self.c = _renovar(self.c)
                 continue
             if r.status >= 300:
-                raise RuntimeError("Mercado Libre contestó %s en %s" % (r.status, re.sub(r"\d+", "N", ruta)))
+                raise Rechazo(r.status, ruta)
             return r.json()
 
 
@@ -169,27 +181,36 @@ def traer(espera=45, presupuesto=25):
     c = cuenta()
     if not c or not store.update("ml_cuenta", [("id", "eq", 1), ("sincronizado", "lt", store.ago_iso(seconds=espera))], {"sincronizado": store.now_iso()}):
         return estado(c)
-    fin, ml = time.time() + presupuesto, _Cliente(c)
+    fin, ml, fallas = time.time() + presupuesto, _Cliente(c), []
+
+    def parte(que, f, *a):
+        """Que falle una parte no frena a las demás, y se dice cuál fue."""
+        try:
+            return f(*a)
+        except Desconectada:
+            raise
+        except Aviso as e:
+            fallas.append(str(e))
+        except Exception as e:
+            fallas.append("Mercado Libre no deja ver %s: a la aplicación le falta ese permiso. Activalo allá y volvé a conectar." % que if getattr(e, "status", 0) == 403 else "No se pudieron traer %s. Se vuelve a intentar solo." % que)
+            store.log("Mercado Libre, %s: %s" % (que, str(e)[:200]), "warn")
+
     try:
         if store.parse_iso(c["publicado"]) < _ahora() - timedelta(hours=12):
-            _publicaciones(ml, fin)
-        r = _ordenes(ml, c, fin)
-        _unir_solas()
-        store.update("ml_cuenta", [("id", "eq", 1)], {"error": None})
+            parte("las publicaciones", _publicaciones, ml, fin)
+        r = parte("las ventas", _ordenes, ml, c, fin) or {}
+        parte("las publicaciones", _unir_solas)
+        store.update("ml_cuenta", [("id", "eq", 1)], {"error": " ".join(dict.fromkeys(fallas)) or None})
         return {**estado(), **r}
     except Desconectada as e:
         store.update("ml_cuenta", [("id", "eq", 1)], {"error": str(e), "candado": "1970-01-01T00:00:00+00:00"})
-        return estado()
-    except Exception as e:
-        store.update("ml_cuenta", [("id", "eq", 1)], {"error": "La última vez no se pudo traer todo. Se vuelve a intentar solo."})
-        store.log("Mercado Libre: %s" % str(e)[:200], "warn")
         return estado()
 
 
 def _ordenes(ml, c, fin):
     empezo, desde = store.now_iso(), store.parse_iso(c["desde"])
     pedir = (store.parse_iso(c["hasta"]) - timedelta(minutes=15)) if c["hasta"] else desde
-    n, salto, cuentas = 0, 0, {"nuevas": 0, "full": 0}
+    salto, cuentas, mala = 0, {"nuevas": 0, "full": 0}, None
     while time.time() < fin:
         j = ml.get("/orders/search", {"seller": c["user_id"], "order.date_last_updated.from": pedir.strftime("%Y-%m-%dT%H:%M:%S.000-00:00"), "sort": "date_asc", "limit": 50, "offset": salto})
         lote = j.get("results") or []
@@ -197,9 +218,16 @@ def _ordenes(ml, c, fin):
         for o in lote:
             if time.time() > fin:
                 return cuentas  # sigue la próxima vez: lo que ya entró no se repite
-            _orden(ml, o, ya, desde, cuentas)
-        n, salto = n + len(lote), salto + 50
+            try:
+                _orden(ml, o, ya, desde, cuentas)
+            except Desconectada:
+                raise
+            except Exception as e:  # una que falla no frena a las demás
+                mala = e
+        salto += 50
         if not lote or salto >= int((j.get("paging") or {}).get("total") or 0):
+            if mala:  # no se da por traído: la próxima vez se pide de nuevo desde el mismo lugar, y lo que ya entró no se repite
+                raise mala
             store.update("ml_cuenta", [("id", "eq", 1)], {"hasta": empezo})
             break
     return cuentas
@@ -216,7 +244,12 @@ def _orden(ml, o, ya, desde, cuentas):
         return
     envio = (o.get("shipping") or {}).get("id")
     if envio:
-        s = ml.get("/shipments/%s" % int(envio), headers={"x-format-new": "true"})
+        try:
+            s = ml.get("/shipments/%s" % int(envio), headers={"x-format-new": "true"})
+        except Rechazo as e:
+            if e.status not in (403, 404, 410):
+                raise
+            s = {}  # ese envío no se puede ver: la venta entra igual
         if ((s.get("logistic") or {}).get("type") or s.get("logistic_type")) == "fulfillment":
             cuentas["full"] += 1
             return
@@ -231,31 +264,47 @@ def _titulo(t, atributos):
     return (str(t or "") + (" (%s)" % v if v else ""))[:200]
 
 
+CAMPOS = ("id", "title", "secure_thumbnail", "thumbnail", "seller_custom_field", "variations", "status")
+
+
+def _detalle(ml, ids):
+    """Los datos de hasta 20 publicaciones. Desde fines de 2026 es /items/bulk: /items?ids= ya no existe (contesta 410)."""
+    j = ml.get("/items/bulk", {"ids": ",".join(ids), "attributes": ",".join(["status_code"] + ["body." + k for k in CAMPOS])})
+    if not isinstance(j, list) or not all(isinstance(x, dict) and "status_code" in x for x in j):
+        raise RuntimeError("Mercado Libre cambió el formato de /items/bulk")  # si no, parecería una cuenta sin publicaciones
+    return [x["body"] for x in j if x["status_code"] == 200 and (x.get("body") or {}).get("id")]
+
+
 def _publicaciones(ml, fin):
     """Todas las publicaciones de la cuenta, con cada variante aparte: así quedan unidas antes de la primera venta."""
-    ids, sigue = [], None
+    ids, sigue, entero = [], None, False
     while time.time() < fin - 8:
         j = ml.get("/users/%s/items/search" % ml.c["user_id"], {"search_type": "scan", "limit": 100, **({"scroll_id": sigue} if sigue else {})})
         ids += j.get("results") or []
         sigue = j.get("scroll_id")
         if not j.get("results") or not sigue:
+            entero = True
             break
-    filas = []
-    for i in range(0, len(ids), 20):
-        if time.time() > fin - 6:
-            break
-        for x in ml.get("/items", {"ids": ",".join(ids[i:i + 20]), "attributes": "id,title,secure_thumbnail,thumbnail,seller_custom_field,variations,status"}):
-            b = x.get("body") or {}
-            if x.get("code") != 200 or b.get("status") == "closed":
+    ids = list(dict.fromkeys(map(str, ids)))
+    if entero and not ids:
+        raise Aviso("En la cuenta %s no hay publicaciones. ¿Es la cuenta de la tienda?" % ml.c["nickname"])
+    filas, tandas = [], [ids[i:i + 20] for i in range(0, len(ids), 20)]
+    with ThreadPoolExecutor(6) as hilos:  # de a varias: una cuenta con muchas publicaciones no entra en el tiempo que hay
+        for lote in hilos.map(lambda x: _detalle(ml, x) if time.time() < fin - 5 else None, tandas):
+            if lote is None:
+                entero = False
                 continue
-            foto = str(b.get("secure_thumbnail") or b.get("thumbnail") or "").replace("http://", "https://")
-            for v in b.get("variations") or [{}]:
-                filas.append({"item": str(b["id"]), "variante": str(v.get("id") or ""), "titulo": _titulo(b.get("title"), v.get("attribute_combinations")), "foto": foto if foto.startswith("https://") else "",
-                              "sku": str(v.get("seller_custom_field") or b.get("seller_custom_field") or "")[:80]})
-    else:
-        store.update("ml_cuenta", [("id", "eq", 1)], {"publicado": store.now_iso()})
+            for b in lote:
+                if b.get("status") == "closed":
+                    continue
+                foto = str(b.get("secure_thumbnail") or b.get("thumbnail") or "").replace("http://", "https://")
+                for v in b.get("variations") or [{}]:
+                    filas.append({"item": str(b["id"]), "variante": str(v.get("id") or ""), "titulo": _titulo(b.get("title"), v.get("attribute_combinations")), "foto": foto if foto.startswith("https://") else "",
+                                  "sku": str(v.get("seller_custom_field") or b.get("seller_custom_field") or "")[:80]})
     for i in range(0, len(filas), 200):
         store.upsert("ml_publicaciones", filas[i:i + 200], "item,variante")
+    if entero:
+        store.update("ml_cuenta", [("id", "eq", 1)], {"publicado": store.now_iso()})
 
 
 # =========================================================================== qué producto es cada publicación
