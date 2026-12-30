@@ -188,8 +188,7 @@ const Usuarios = (() => {
   // ---------- mi foto ----------
   function miCara() {
     $('mi-cara').hidden = !yo.usuario;  // la llave de repuesto no es una persona
-    $('mi-cara').innerHTML = `${cara(yo.id, yo.nombre)}<span>${esc(yo.nombre)}<small>${yo.foto ? 'Cambiar foto' : 'Poner foto'}</small></span>`;
-    $('mi-cara').setAttribute('aria-label', `${yo.nombre}: tu foto de perfil`);
+    $('mi-cara').innerHTML = `${cara(yo.id, yo.nombre)}<span>${esc(yo.nombre)} <small>${yo.foto ? 'Cambiar foto' : 'Poner foto'}</small></span>`;
   }
   function abrirFoto(error = '') {
     const d = $('cara-hoja');

@@ -745,6 +745,7 @@ class Navegador(unittest.TestCase):
                     p.click("#barra-mas")
                     p.wait_for_timeout(400)
                 expect(p.locator("#mi-cara .us-cara")).to_have_text("J")
+                expect(p.get_by_role("button", name="Jefa Poner foto")).to_be_visible()
                 self.assertEqual(self.axe(p), [])
                 p.click("#mi-cara")
                 self.assertEqual(p.locator("[data-c=sacar]").count(), 0)
