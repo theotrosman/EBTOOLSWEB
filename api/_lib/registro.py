@@ -163,6 +163,12 @@ def _todas(desde=None):
     return [_abrir(r) for r in out]
 
 
+def en_persona():
+    """Empresas con las que ya hablaste vos (WhatsApp, llamada, visita) o que contestaron: el bot no les insiste. Una llamada que no atendieron no cuenta."""
+    return {e["hecho"].get("lead_id") for e in vigentes(_todas()) if e["hecho"].get("tipo") in ("whatsapp", "respuesta", "baja", "compra")
+            or e["hecho"].get("tipo") in ("llamada", "visita") and (e["hecho"].get("datos") or {}).get("resultado") != "no_atendio"}
+
+
 def completar():
     """Mails que salieron y no quedaron anotados (se cortó justo ahí, o son de antes de que existiera el registro)."""
     sent = store.select("pr_emails", [("status", "eq", "enviado"), ("message_id", "neq", "")], order="sent_at", limit=1000)

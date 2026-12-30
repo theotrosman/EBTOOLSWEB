@@ -124,7 +124,7 @@ def _run(task, s):
     elif k == "contacto":
         enqueue_analysis(contactos.procesar_varias(p["lead_ids"]), task.get("grp"))
     elif k == "whatsapp":
-        whatsapp.preparar(p["lead_id"], s)
+        whatsapp.preparar(p["lead_id"], s, bool(p.get("segunda")))
     elif k == "celular":
         whatsapp.repasar(p["lead_ids"])
     elif k == "analyze":
