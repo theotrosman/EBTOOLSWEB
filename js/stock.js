@@ -490,7 +490,7 @@ const Stock = (() => {
       const id = h.p.id;
       ({ cerrar: cerrarHoja, dale, camara: () => $('st-foto').click(), otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; h.falta = null; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl, falta: () => { if (!h.dudoso) pintarFalta(); }, dalFalta: darFalta, lista: () => { if (h.dudoso) return; h.venta = undefined; h.falta = null; elegirVenta(); },
         buscar: async () => { const era = h; b.disabled = true; b.textContent = 'Buscando…'; await Ventas.traer(true); if (h === era) { h.venta = undefined; elegirVenta(); } },
-        nueva: () => { const era = h; Ventas.anotar({ items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
+        nueva: () => { const era = h; Ventas.anotar({ escaneando: true, items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
         etiqueta: () => { cerrarHoja(); pestana('etiquetas').click(); Etiquetas.abrir(id); },
         movimientos: () => { cerrarHoja(); F = { ...vacio(), producto: id }; $('mo-texto').value = ''; hasta = POR_VEZ; ver('movimientos'); } })[x.h]?.();
     });

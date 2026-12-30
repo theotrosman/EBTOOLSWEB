@@ -620,6 +620,41 @@ class MercadoLibre(Stock):
         self.assertEqual(psql("select cliente, canal, quien_nombre from ventas where id = %s" % self.id(1)), "LUIS|mercadolibre|Mercado Libre")
         self.assertTrue(self.revisar()["ok"])
 
+    def test_un_kit_resta_todo_lo_que_trae(self):
+        """Una clipeadora con dos cajas de clips: si compran tres, salen tres clipeadoras y seis cajas. Cada cosa resta de lo suyo, si ya se contó."""
+        q, r = (int(psql("insert into products (name) values ('%s') returning id" % n)) for n in ("Cajas", "Sin contar"))
+        arma = lambda ademas, quien="vende": como(quien, "select ml_vincular('%s')" % json.dumps([{"item": "MLA1-%d" % self.p, "variante": "", "producto": self.p, "unidades": 1, "ademas": ademas}]))
+        lleva = lambda n: psql("select string_agg(i.producto || ' ' || i.cantidad || '/' || i.despachado, ', ' order by i.product_id) from venta_items i join ventas v on v.id = i.venta_id where v.ml_id = '%d-%s'" % (self.p, n))
+        salio = lambda n: psql("set role service_role; select ml_salio('%s')" % json.dumps([{"venta": int(self.id(n)), "cuando": None}]))
+        self.verificar(False)
+        self.contar(100)
+        como("cuenta", "select stock_contar(%d, 50, '', '%s')" % (q, self.pedido()))
+        self.orden(1, 3, envio="77")
+        self.assertEqual(arma([{"producto": q, "unidades": 2}, {"producto": r, "unidades": 1}, {"producto": 999999, "unidades": 5}, {"producto": self.p, "unidades": 9}]), "1")
+        self.assertEqual(psql("select ademas from ml_publicaciones where item = 'MLA1-%d'" % self.p), json.dumps([{"producto": q, "unidades": 2}, {"producto": r, "unidades": 1}]), "ni lo que no existe, ni lo que ya está")
+        self.assertEqual((self.la(1).split("|")[0], lleva(1)), ("pendiente", "Clips 3/0, Cajas 6/0, Sin contar 3/0"))
+        salio(1)
+        self.assertEqual((self.la(1).split("|")[0], lleva(1)), ("despachada", "Clips 3/3, Cajas 6/6, Sin contar 3/0"))
+        self.assertEqual(psql("select string_agg(product_id || ' ' || cantidad, ', ' order by product_id) from stock where product_id in (%d, %d, %d)" % (self.p, q, r)), "%d 97, %d 44" % (self.p, q))
+        # se corrige: la próxima ya sale con lo nuevo, y con la verificación prendida se escanea cada cosa
+        self.verificar(True)
+        arma([{"producto": q, "unidades": 1}])
+        self.assertEqual(lleva(1), "Clips 3/3, Cajas 6/6, Sin contar 3/0", "lo que ya salió no se toca")
+        self.orden(2, 1)
+        self.assertEqual(lleva(2), "Clips 1/0, Cajas 1/0")
+        self.mover(1, "venta", venta=self.id(2))
+        self.assertEqual((self.la(2).split("|")[0], lleva(2)), ("pendiente", "Clips 1/1, Cajas 1/0"), "falta la caja")
+        self.orden(2, 1, cancelada="true")
+        self.assertEqual(lleva(2), "Clips 1/1")
+        for malo in ("[{\"producto\": \"x\"}]", "{}", "5"):
+            with self.assertRaises(Error, msg=malo):
+                como("vende", "select ml_vincular('[{\"item\": \"MLA1-%d\", \"producto\": %d, \"ademas\": %s}]')" % (self.p, self.p, malo))
+        with self.assertRaisesRegex(Error, "no puede unir"):
+            arma([], "mueve")
+        como("vende", "select ml_vincular('[{\"item\": \"MLA1-%d\", \"producto\": null, \"ademas\": [{\"producto\": %d, \"unidades\": 2}], \"ignorar\": true}]')" % (self.p, q))
+        self.assertEqual(psql("select product_id is null, ademas, ignorar from ml_publicaciones where item = 'MLA1-%d'" % self.p), "t|[]|t", "sin producto no lleva nada")
+        self.assertTrue(self.revisar()["ok"])
+
     def test_carrito_y_cancelaciones(self):
         self.contar(100)
         self.orden(1, 2, pack="p")
@@ -665,6 +700,9 @@ class MercadoLibre(Stock):
         self.publicada("MLA6", 10, variante="a")
         self.publicada("MLA6", 4, variante="b", unidades=3)
         self.assertEqual(self.en_lista(), "22|-|false", "las variantes de una misma publicación, sí")
+        self.publicada("MLA7", 90)
+        psql("update ml_publicaciones set ademas = '[{\"producto\": 1, \"unidades\": 1}]' where item = 'MLA7-%d'" % self.p)
+        self.assertEqual(self.en_lista(), "22|-|false", "la de un kit no dice cuánto hay de cada cosa")
         self.vender(5)
         self.assertEqual(self.en_lista(), "22|-|false")
         with self.assertRaisesRegex(Error, "Primero hay que contar"):
@@ -707,13 +745,19 @@ class MercadoLibre(Stock):
         self.unir()
         mias = lambda: [x for x in psql("set role service_role; select venta, envio from ml_por_salir()").split("\n") if x and x.split("|")[0] in [self.id(n) for n in range(1, 7)]]
         salio = lambda n, cuando=None: psql("set role service_role; select ml_salio('%s')" % json.dumps([{"venta": int(self.id(n)), "cuando": cuando}])).split("\n")[-1]
-        self.assertEqual(mias(), [self.id(1) + "|77"], "de la segunda no se sabe qué es, y la tercera no lleva envío")
+        self.assertEqual(mias(), [self.id(1) + "|77", self.id(2) + "|78"], "la tercera no lleva envío de Mercado Libre: no hay a quién preguntarle")
         self.contar(10)
+        # de la segunda todavía no se sabe qué es: se cierra igual, y cuando se une se cierra de nuevo, ahora restando
+        self.assertEqual((salio(2), self.la(2), self.hay()), ("1", "despachada", "10"))
+        self.unir("MLA9")
+        self.assertEqual((self.la(2), salio(2), self.la(2), self.hay()), ("pendiente|2/0", "1", "despachada|2/2", "8"))
+        self.unir("MLA9")
+        self.assertEqual((self.la(2), self.hay()), ("despachada|2/2", "8"), "lo que ya restó no se toca")
         self.assertEqual((salio(1), salio(1)), ("1", "0"))
-        self.assertEqual((self.la(1), self.hay(), mias()), ("despachada|2/2", "8", []))
+        self.assertEqual((self.la(1), self.hay(), mias()), ("despachada|2/2", "6", []))
         self.assertEqual(psql("select quien_nombre from stock_movimientos where venta_id = %s" % self.id(1)), "Mercado Libre")
         self.orden(4, envio="79")
-        self.assertEqual((salio(4, "2026-01-01T10:00:00Z"), self.la(4), self.hay()), ("1", "despachada|2/0", "8"), "salió antes de que lo contaran: ese conteo ya no la incluía")
+        self.assertEqual((salio(4, "2026-01-01T10:00:00Z"), self.la(4), self.hay()), ("1", "despachada|2/0", "6"), "salió antes de que lo contaran: ese conteo ya no la incluía")
         self.orden(4, cancelada="true")
         self.assertEqual(self.la(4), "cancelada")
         self.assertTrue(self.revisar()["ok"])
@@ -740,8 +784,10 @@ class MercadoLibre(Stock):
         self.assertEqual((como("jefa", "select qr_guardar(true, false)"), psql(quedan)), ("0", antes), "todavía están acá: hay que escanearlas")
         self.assertEqual([como(q, "select qr_ver()") for q in ("jefa", "mueve")], ["t", "t"])
         como("jefa", "select qr_guardar(false)")
-        self.assertEqual((como("jefa", "select qr_guardar(true, true)"), psql(quedan)), (antes, "0"))
-        self.assertEqual((self.venta(anotada), self.la(1), self.hay()), ("despachada|2|2|0", "despachada|2/2", "6"))
+        de_afuera = "select count(*) from ventas where estado = 'pendiente' and canal <> 'mercadolibre'"
+        antes = psql(de_afuera)
+        self.assertEqual((como("jefa", "select qr_guardar(true, true)"), psql(de_afuera)), (antes, "0"))
+        self.assertEqual((self.venta(anotada), self.la(1), self.hay()), ("despachada|2|2|0", "pendiente|2/0", "8"), "las de Mercado Libre no se preguntan: lo que salió ya se cerró solo")
         n = "select count(*) from panel_historial where nombre like 'Verificación con el QR%'"
         hubo = psql(n)
         self.assertEqual((como("jefa", "select qr_guardar(true)"), psql(n)), ("0", hubo), "ya estaba prendida: no se anota de nuevo")
