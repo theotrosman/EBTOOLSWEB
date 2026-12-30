@@ -3,10 +3,10 @@
 La cuenta principal da permiso una vez (conectar -> Mercado Libre -> volver) y queda un permiso que se renueva solo. traer() pide lo nuevo cuando
 alguien abre Ventas o Stock, y con el reloj de Vercel. Cada orden pagada entra como venta por despachar (ml_orden, en db/schema.sql); el stock baja al escanear.
 Solo entran las ventas hechas desde que se conectó: ninguna de antes, aunque falte mandarla.
-Lo que despacha Mercado Libre desde su depósito (Full) no entra: no sale del nuestro.
+Lo que despacha Mercado Libre desde su depósito (Full) entra marcado: se cuenta como venta, pero no sale del nuestro ni hay que despacharlo.
 También trae cuánto hay de cada publicación: de lo que todavía no se contó, el panel lo muestra como stock provisorio (stock_de_ml, en db/schema.sql).
 Mientras la verificación con el QR está apagada nadie escanea: una venta se cierra sola cuando Mercado Libre dice que el paquete salió (salieron).
-Las publicaciones se unen solas con los productos de la página cuando no hay dudas (parecido); las demás las elige una persona en el panel."""
+Qué sale con cada publicación lo dice una persona en el panel, leyendo lo que trae: ninguna se une sola."""
 import base64
 import hashlib
 import hmac
@@ -198,7 +198,7 @@ def traer(espera=45, presupuesto=25):
             store.log("Mercado Libre, %s: %s" % (que, str(e)[:200]), "warn")
 
     try:
-        if store.parse_iso(c["publicado"]) < _ahora() - timedelta(hours=6) or not c.get("con_stock", True):
+        if store.parse_iso(c["publicado"]) < _ahora() - timedelta(hours=6) or not c.get("con_stock", True) or not c.get("con_full", True):
             parte("las publicaciones", _publicaciones, ml, fin)
         r = parte("las ventas", _ordenes, ml, c, fin) or {}
         if r.get("tocadas") and "con_stock" in c:  # cada venta cambia lo que queda
@@ -214,8 +214,9 @@ def traer(espera=45, presupuesto=25):
 
 def _ordenes(ml, c, fin):
     empezo, desde = store.now_iso(), store.parse_iso(c["desde"])
-    pedir = (store.parse_iso(c["hasta"]) - timedelta(minutes=15)) if c["hasta"] else desde
-    salto, cuentas, mala = 0, {"nuevas": 0, "full": 0, "tocadas": set()}, None
+    # las de Full al principio no entraban: la primera vez se pide todo de nuevo, y lo que ya está no se repite
+    pedir = (store.parse_iso(c["hasta"]) - timedelta(minutes=15)) if c["hasta"] and c.get("con_full", True) else desde
+    salto, cuentas, mala = 0, {"nuevas": 0, "tocadas": set()}, None
     while time.time() < fin:
         j = ml.get("/orders/search", {"seller": c["user_id"], "order.date_last_updated.from": pedir.strftime("%Y-%m-%dT%H:%M:%S.000-00:00"), "sort": "date_asc", "limit": 50, "offset": salto})
         lote = j.get("results") or []
@@ -224,7 +225,7 @@ def _ordenes(ml, c, fin):
             if time.time() > fin:
                 return cuentas  # sigue la próxima vez: lo que ya entró no se repite
             try:
-                _orden(ml, o, ya, desde, cuentas)
+                _orden(ml, o, ya, desde, cuentas, "con_full" in c)
             except Desconectada:
                 raise
             except Exception as e:  # una que falla no frena a las demás
@@ -233,12 +234,12 @@ def _ordenes(ml, c, fin):
         if not lote or salto >= int((j.get("paging") or {}).get("total") or 0):
             if mala:  # no se da por traído: la próxima vez se pide de nuevo desde el mismo lugar, y lo que ya entró no se repite
                 raise mala
-            store.update("ml_cuenta", [("id", "eq", 1)], {"hasta": empezo})
+            store.update("ml_cuenta", [("id", "eq", 1)], {"hasta": empezo, **({"con_full": True} if "con_full" in c else {})})
             break
     return cuentas
 
 
-def _orden(ml, o, ya, desde, cuentas):
+def _orden(ml, o, ya, desde, cuentas, con_full=True):
     id_, tags = str(o["id"]), o.get("tags") or []
     cancela = o.get("status") in ("cancelled", "invalid") or "fraud_risk_detected" in tags
     publicaciones = {str(x["item"]["id"]) for x in o.get("order_items") or [] if (x.get("item") or {}).get("id")}
@@ -249,7 +250,7 @@ def _orden(ml, o, ya, desde, cuentas):
         return
     if cancela or o.get("status") != "paid" or store.parse_iso(o["date_created"]) < desde:  # las de antes de conectar no entran nunca
         return
-    envio = (o.get("shipping") or {}).get("id")
+    envio, de_full = (o.get("shipping") or {}).get("id"), False
     if envio:
         try:
             s = ml.get("/shipments/%s" % int(envio), headers={"x-format-new": "true"})
@@ -257,12 +258,12 @@ def _orden(ml, o, ya, desde, cuentas):
             if e.status not in (403, 404, 410):
                 raise
             s = {}  # ese envío no se puede ver: la venta entra igual
-        if ((s.get("logistic") or {}).get("type") or s.get("logistic_type")) == "fulfillment":
-            cuentas["full"] += 1
-            return
+        de_full = ((s.get("logistic") or {}).get("type") or s.get("logistic_type")) == "fulfillment"
+        if de_full and not con_full:
+            return  # la base todavía no las distingue: entrarían como si salieran del nuestro
     items = [{"item": str(x["item"]["id"]), "variante": str(x["item"].get("variation_id") or ""), "titulo": _titulo(x["item"].get("title"), x["item"].get("variation_attributes")), "cantidad": int(x["quantity"]), "precio": x.get("unit_price"),
               "sku": str(x["item"].get("seller_sku") or x["item"].get("seller_custom_field") or "")} for x in o.get("order_items") or []]
-    if items and store.rpc("ml_orden", o={"orden": id_, "pack": str(o.get("pack_id") or ""), "fecha": o["date_created"], "cliente": str((o.get("buyer") or {}).get("nickname") or ""), "cancelada": False, "envio": str(envio or "-"), "items": items}) == "nueva":
+    if items and store.rpc("ml_orden", o={"orden": id_, "pack": str(o.get("pack_id") or ""), "fecha": o["date_created"], "cliente": str((o.get("buyer") or {}).get("nickname") or ""), "cancelada": False, "de_full": de_full, "envio": str(envio or "-"), "items": items}) == "nueva":
         cuentas["nuevas"] += 1
         cuentas["tocadas"] |= publicaciones
 
@@ -312,8 +313,12 @@ def _titulo(t, atributos):
     return (str(t or "") + (" (%s)" % v if v else ""))[:200]
 
 
-NO_ESTA = {"stock": None, "activa": False}  # la cerraron, o esa variante ya no existe: lo que decía no vale más
-CAMPOS = ("id", "title", "secure_thumbnail", "thumbnail", "seller_custom_field", "variations", "status", "available_quantity", "shipping")
+def _no_esta(ml):
+    """La cerraron, o esa variante ya no existe: lo que decía no vale más."""
+    return {"stock": None, "activa": False, **({"en_full": None} if "con_full" in ml.c else {})}
+
+
+CAMPOS = ("id", "title", "secure_thumbnail", "thumbnail", "seller_custom_field", "variations", "status", "available_quantity", "shipping", "inventory_id")
 
 
 def _detalle(ml, ids):
@@ -324,7 +329,7 @@ def _detalle(ml, ids):
     return [x["body"] for x in j if x["status_code"] == 200 and (x.get("body") or {}).get("id")]
 
 
-def _filas(b, con_stock):
+def _filas(b, con_stock, con_full):
     """Una publicación, con cada variante aparte."""
     foto = str(b.get("secure_thumbnail") or b.get("thumbnail") or "").replace("http://", "https://")
     full = (b.get("shipping") or {}).get("logistic_type") == "fulfillment"  # está en el depósito de Mercado Libre, no en el nuestro
@@ -334,6 +339,8 @@ def _filas(b, con_stock):
         if con_stock:
             hay = v.get("available_quantity") if v else b.get("available_quantity")
             fila.update(stock=int(hay) if hay is not None and not full else None, activa=b.get("status") == "active")
+            if con_full:
+                fila.update(en_full=int(hay) if hay is not None and full else None, inventario=str(v.get("inventory_id") or b.get("inventory_id") or "") if full else "")
         yield fila
 
 
@@ -344,8 +351,8 @@ def _actualizar(ml, items):
         lote = _detalle(ml, items[i:i + 20])
         cerradas = [str(b["id"]) for b in lote if b.get("status") == "closed"]
         if cerradas:
-            store.update("ml_publicaciones", [("item", "in", cerradas)], NO_ESTA)
-        filas = [f for b in lote if b.get("status") != "closed" for f in _filas(b, True)]
+            store.update("ml_publicaciones", [("item", "in", cerradas)], _no_esta(ml))
+        filas = [f for b in lote if b.get("status") != "closed" for f in _filas(b, True, "con_full" in ml.c)]
         if filas:
             store.upsert("ml_publicaciones", filas, "item,variante")
 
@@ -372,14 +379,15 @@ def _publicaciones(ml, fin):
                 continue
             for b in lote:
                 if b.get("status") != "closed":
-                    filas += _filas(b, con_stock)
+                    filas += _filas(b, con_stock, "con_full" in ml.c)
     for i in range(0, len(filas), 200):
         store.upsert("ml_publicaciones", filas[i:i + 200], "item,variante")
     if entero and con_stock:
         hoy = {(f["item"], f["variante"]) for f in filas}
-        for x in list(store.todas("ml_publicaciones", [("stock", "gte", 0)], "item", "item,variante")):
-            if (x["item"], x["variante"]) not in hoy:
-                store.update("ml_publicaciones", [("item", "eq", x["item"]), ("variante", "eq", x["variante"])], NO_ESTA)
+        for donde in ("stock", *(("en_full",) if "con_full" in ml.c else ())):
+            for x in list(store.todas("ml_publicaciones", [(donde, "gte", 0)], "item", "item,variante")):
+                if (x["item"], x["variante"]) not in hoy:
+                    store.update("ml_publicaciones", [("item", "eq", x["item"]), ("variante", "eq", x["variante"])], _no_esta(ml))
     if entero:
         store.update("ml_cuenta", [("id", "eq", 1)], {"publicado": store.now_iso(), **({"con_stock": True} if con_stock else {})})
 

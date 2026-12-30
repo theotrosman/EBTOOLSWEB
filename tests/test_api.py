@@ -380,9 +380,9 @@ class MercadoLibre(unittest.TestCase):
         self.ordenes = [self.orden(1001, 1), self.orden(1002, 2), self.orden(1003, 3, dias=3), self.orden(1004, 1, dias=3), self.orden(1005, 1, status="cancelled"), self.orden(1006, 1, tags=["paid", "fraud_risk_detected"]), self.orden(1007, None, pack_id=88), self.orden(1008, None, dias=.01)]
         self.assertLess(abs(time.time() - store.parse_iso(r["desde"]).timestamp()), 60, "desde cuándo hay ventas de allá")
         st, r = self.pedir("ml_traer")
-        self.assertEqual((st, r["nuevas"], r["full"], r["error"]), (200, 2, 1, None))
-        self.assertEqual([x["orden"] for x in self.llegaron], ["1001", "1007"], "ni las de Full, ni canceladas, ni con fraude, ni ninguna de antes de conectar, aunque falte mandarla")
-        self.assertEqual((self.llegaron[0]["items"], self.llegaron[1]["pack"]), ([{"item": "MLA1", "variante": "77", "titulo": "Clips C506 (Rojo)", "cantidad": 2, "precio": 1500.5, "sku": "C"}], "88"))
+        self.assertEqual((st, r["nuevas"], r["error"]), (200, 3, None))
+        self.assertEqual([(x["orden"], x["de_full"]) for x in self.llegaron], [("1001", False), ("1002", True), ("1007", False)], "las de Full, marcadas. Ni canceladas, ni con fraude, ni ninguna de antes de conectar, aunque falte mandarla")
+        self.assertEqual((self.llegaron[0]["items"], self.llegaron[2]["pack"]), ([{"item": "MLA1", "variante": "77", "titulo": "Clips C506 (Rojo)", "cantidad": 2, "precio": 1500.5, "sku": "C"}], "88"))
         self.assertEqual(store.one("ml_publicaciones", [("item", "eq", "MLA1")])["foto"], "https://x/y.jpg")
         n = len(self.pedidos)
         self.pedir("ml_traer")
@@ -391,7 +391,23 @@ class MercadoLibre(unittest.TestCase):
         store.update("ml_cuenta", [("id", "eq", 1)], {"sincronizado": store.ago_iso(minutes=5)})
         self.ordenes[0]["status"] = "cancelled"
         self.pedir("ml_traer")
-        self.assertEqual(self.llegaron[2:], [{"orden": "1001", "pack": "", "cancelada": True}])
+        self.assertEqual(self.llegaron[3:], [{"orden": "1001", "pack": "", "cancelada": True}])
+
+    def test_las_de_full_que_no_habian_entrado(self):
+        """Antes no entraban. Con la base al día se pide todo desde que se conectó, una sola vez; sin actualizar, siguen afuera."""
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        self.ordenes, self.envios = [self.orden(1001, 1), self.orden(1002, 2)], {1: {"logistic": {"type": "drop_off"}}, 2: {"logistic": {"type": "fulfillment"}}}
+        vieja = lambda _c=mercadolibre.cuenta: {k: v for k, v in (_c() or {}).items() if k != "con_full"}
+        with mock.patch.object(mercadolibre, "cuenta", vieja):
+            self.assertEqual(self.otra_vez()["nuevas"], 1)
+        self.assertEqual([x["orden"] for x in self.llegaron], ["1001"])
+        pide = lambda: dict(__import__("urllib.parse").parse.parse_qsl([u for u in self.pedidos if "/orders/search" in u][-1].split("?")[1]))["order.date_last_updated.from"][:16]
+        desde = store.parse_iso(store.one("ml_cuenta", [("id", "eq", 1)])["desde"]).strftime("%Y-%m-%dT%H:%M")
+        self.assertEqual((self.otra_vez()["nuevas"], pide()), (1, desde))
+        self.assertEqual([(x["orden"], x["de_full"]) for x in self.llegaron], [("1001", False), ("1002", True)])
+        self.otra_vez()
+        self.assertNotEqual(pide(), desde, "la próxima ya no pide todo de nuevo")
+        self.assertEqual(len(self.llegaron), 2)
 
     def otra_vez(self):
         store.update("ml_cuenta", [("id", "eq", 1)], {"sincronizado": store.ago_iso(minutes=5)})
@@ -411,13 +427,16 @@ class MercadoLibre(unittest.TestCase):
         return {x["variante"]: (x["stock"], bool(x["activa"])) for x in store.select("ml_publicaciones", [("item", "eq", item)], limit=50)}
 
     def test_stock_de_cada_publicacion(self):
-        """Lo que dice Mercado Libre que queda. Lo que está en su depósito (Full) no cuenta: no está en el nuestro."""
+        """Lo que dice Mercado Libre que queda. Lo que está en su depósito (Full) va aparte: no está en el nuestro."""
         self.items = [{"id": "MLA1", "title": "Clips C506", "status": "active", "available_quantity": 12, "variations": []},
                       {"id": "MLA2", "title": "Delantal", "status": "paused", "available_quantity": 9, "variations": [{"id": 1, "available_quantity": 4}, {"id": 2, "available_quantity": 5}]},
-                      {"id": "MLA3", "title": "Churrera", "status": "active", "available_quantity": 30, "shipping": {"logistic_type": "fulfillment"}}]
+                      {"id": "MLA3", "title": "Churrera", "status": "active", "available_quantity": 30, "shipping": {"logistic_type": "fulfillment"}, "inventory_id": "ABC1"},
+                      {"id": "MLA4", "title": "Mangas", "status": "active", "available_quantity": 5, "shipping": {"logistic_type": "fulfillment"}, "variations": [{"id": 8, "available_quantity": 2, "inventory_id": "ABC2"}, {"id": 9, "available_quantity": 3}]}]
         self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
         self.assertIsNone(self.otra_vez()["error"])
         self.assertEqual((self.hay("MLA1"), self.hay("MLA2"), self.hay("MLA3")), ({"": (12, True)}, {"1": (4, False), "2": (5, False)}, {"": (None, True)}))
+        alla = lambda: {x["item"] + x["variante"]: (x["en_full"], x["inventario"]) for x in store.select("ml_publicaciones", limit=50)}
+        self.assertEqual(alla(), {"MLA1": (None, ""), "MLA21": (None, ""), "MLA22": (None, ""), "MLA3": (30, "ABC1"), "MLA48": (2, "ABC2"), "MLA49": (3, "")})
         # se vende una: no espera a la próxima vuelta entera
         vueltas = sum("/items/search" in u for u in self.pedidos)
         self.items[0]["available_quantity"], self.ordenes, self.envios = 10, [self.orden(1001, 1)], {1: {"logistic": {"type": "drop_off"}}}
@@ -429,12 +448,18 @@ class MercadoLibre(unittest.TestCase):
         store.update("ml_cuenta", [("id", "eq", 1)], {"publicado": store.ago_iso(hours=7)})
         self.assertIsNone(self.otra_vez()["error"])
         self.assertEqual((self.hay("MLA1"), self.hay("MLA2")), ({"": (None, False)}, {"1": (None, False), "2": (5, False)}))
+        # y una que sale de Full vuelve a ser de las nuestras
+        self.items[2]["shipping"] = {"logistic_type": "drop_off"}
+        del self.items[3]["variations"][1]
+        store.update("ml_cuenta", [("id", "eq", 1)], {"publicado": store.ago_iso(hours=7)})
+        self.otra_vez()
+        self.assertEqual((self.hay("MLA3"), alla()["MLA3"], alla()["MLA49"], self.hay("MLA4")["9"]), ({"": (30, True)}, (None, ""), (None, ""), (None, False)))
 
     def test_base_sin_actualizar(self):
         """Si todavía no se corrió db/schema.sql, las publicaciones entran como siempre, sin el stock."""
         self.items = [{"id": "MLA1", "title": "Clips C506", "status": "active", "available_quantity": 12}]
         self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
-        vieja = lambda _c=mercadolibre.cuenta: {k: v for k, v in (_c() or {}).items() if k not in ("con_stock", "salidas")}
+        vieja = lambda _c=mercadolibre.cuenta: {k: v for k, v in (_c() or {}).items() if k not in ("con_stock", "salidas", "con_full")}
         with mock.patch.object(mercadolibre, "cuenta", vieja):
             self.ordenes, self.envios = [self.orden(1001, 1)], {1: {"logistic": {"type": "drop_off"}}}
             self.assertIsNone(self.otra_vez()["error"])

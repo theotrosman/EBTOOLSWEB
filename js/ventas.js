@@ -115,7 +115,11 @@ const Ventas = (() => {
   const fotoMl = p => `<span class="st-foto">${/^https:\/\//.test(p.foto || '') ? `<img src="${esc(p.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
   const opcion = p => `<button type="button" data-es="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="">` : ''}</span><b>${esc(p.name)}</b></button>`;
   const buscados = texto => { const q = plano(texto).split(/\s+/).filter(Boolean); return q.length ? state.products.filter(p => q.every(x => plano(p.name).includes(x))).slice(0, 6) : null; };
-  const linea = (img, nombre, cuantos, n) => `<div class="ve-linea"><span class="st-foto">${img ? `<img src="${esc(mini(img, 120))}" alt="">` : ''}</span><b>${esc(nombre)}</b><div><button type="button" class="icon-btn" data-menos="${n}" aria-label="Una menos">−</button><input data-n="${n}" inputmode="numeric" maxlength="6" value="${cuantos || ''}" aria-label="Cantidad de ${esc(nombre)}"><button type="button" class="icon-btn" data-mas="${n}" aria-label="Una más">+</button></div></div>`;
+  /** Qué más hay que agarrar: las partes de un kit del catálogo, o lo que viene con una máquina. Lo suma la base al guardar. */
+  const partes = id => { const l = nuestro(id)?.lleva || [], otras = l.filter(x => x.producto !== id); return !otras.length || l.length < 2 ? '' : (otras.length < l.length ? 'Viene con: ' : 'Sale: ') + otras.map(x => (x.unidades > 1 ? x.unidades + ' × ' : '') + nombre(x.producto)).join(', '); };
+  /** No tiene stock propio: es un kit, o está cargado dos veces. En una publicación se elige cada cosa que trae, así que solo hace falta decir las partes de esos. */
+  const ajeno = id => { const l = nuestro(id)?.lleva || []; return l.length > 0 && !l.some(x => x.producto === id); }, otroKit = id => ajeno(id) ? partes(id) : '';
+  const linea = (img, nombre, cuantos, n, abajo = '') => `<div class="ve-linea"><span class="st-foto">${img ? `<img src="${esc(mini(img, 120))}" alt="">` : ''}</span><b>${esc(nombre)}${abajo ? `<small>${esc(abajo)}</small>` : ''}</b><div><button type="button" class="icon-btn" data-menos="${n}" aria-label="Una menos">−</button><input data-n="${n}" inputmode="numeric" maxlength="6" value="${cuantos || ''}" aria-label="Cantidad de ${esc(nombre)}"><button type="button" class="icon-btn" data-mas="${n}" aria-label="Una más">+</button></div></div>`;
   function pintarUnir() {
     const u = unir, p = u.faltan[0];
     $('ve-hoja').innerHTML = `<div class="ve-tit"><h3 id="ve-hoja-t">Publicaciones de Mercado Libre</h3><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>
@@ -131,7 +135,7 @@ const Ventas = (() => {
   }
   function pintarTrae() {
     const ya = unir.trae.map(x => x.producto);
-    $('ve-trae').innerHTML = unir.trae.map((x, n) => linea(nuestro(x.producto)?.img, nombre(x.producto), x.unidades, n)).join('');
+    $('ve-trae').innerHTML = unir.trae.map((x, n) => linea(nuestro(x.producto)?.img, nombre(x.producto), x.unidades, n, otroKit(x.producto))).join('');
     $('ve-opciones').innerHTML = (unir.faltan[0].parecidos || []).filter(id => !ya.includes(id)).map(nuestro).filter(Boolean).map(opcion).join('');
     $('ve-hoja').querySelector('[data-h=unir]').disabled = !ya.length;
   }
@@ -179,17 +183,19 @@ const Ventas = (() => {
     $('ve-estados').innerHTML = [...(sinConfirmar || estado === 'confirmar' ? [['confirmar', `Por confirmar${sinConfirmar ? ` (${sinConfirmar})` : ''}`]] : []), ...ESTADOS].map(([k, t]) => `<button type="button" class="pill${k === estado ? ' on' : ''}" data-e="${k}">${t}</button>`).join('');
     const q = plano(busca).split(/\s+/).filter(Boolean), l = lista.filter(v => { const t = plano(`${v.id} ${v.cliente} ${v.referencia} ${v.venta_items.map(i => i.producto).join(' ')} ${(v.ml_lineas || []).map(i => i.ml_publicaciones?.titulo).join(' ')}`); return q.every(x => t.includes(x)); });
     $('ve-lista').innerHTML = l.map(v => {
-      const afuera = v.venta_items.reduce((t, i) => t + i.despachado - i.devuelto, 0), salio = v.venta_items.reduce((t, i) => t + i.despachado, 0), sinUnir = (v.ml_lineas || []).filter(l => !l.cancelada && l.ml_publicaciones && !l.ml_publicaciones.product_id && !l.ml_publicaciones.ignorar);
+      const afuera = v.venta_items.reduce((t, i) => t + i.despachado - i.devuelto, 0), salio = v.venta_items.reduce((t, i) => t + i.despachado, 0), deAlla = (v.ml_lineas || []).filter(l => !l.cancelada && l.ml_publicaciones), sinUnir = deAlla.filter(l => !l.de_full && !l.ml_publicaciones.product_id && !l.ml_publicaciones.ignorar);
+      // de un kit salen varias cosas: se dice con qué nombre se vendió
+      const kits = deAlla.filter(l => !l.de_full && (l.ml_publicaciones.ademas?.length || l.ml_publicaciones.unidades > 1 || ajeno(l.ml_publicaciones.product_id)));
       // las de Mercado Libre se cierran solas. A mano, solo si no va por su envío o si pasaron días y no avisó
       const sinEnvio = (v.ml_lineas || []).some(l => l.envio === '-'), vieja = Date.now() - new Date(v.created_at) > 5 * 864e5;
       return `<article class="pe-item ve-item"><header><b>${esc(v.cliente)}</b><span>N.º ${esc(v.id)}</span></header><div>${canal(v.canal)}${MARCA[v.confirmacion] || ''}${v.referencia ? `<small>${esc(v.referencia)}</small>` : ''}</div>${v.aviso ? `<p class="st-aviso">${esc(v.aviso)}</p>` : ''}
-        <ul>${v.venta_items.map(i => { const falta = i.cantidad - i.despachado, solo = v.estado === 'despachada' && !i.despachado; return `<li class="${solo ? 'solo' : falta ? '' : 'ya'}"><span><strong>${esc(i.cantidad)}</strong> ${esc(i.producto)}</span><i style="--va:${solo ? 100 : Math.round(i.despachado / i.cantidad * 100)}%"></i><small>${solo ? 'Salió sin escanear' : !i.despachado ? 'Falta que salga' : falta ? `Salieron ${esc(i.despachado)}, faltan ${esc(falta)}` : 'Salió todo'}${i.devuelto ? ` · volvieron ${esc(i.devuelto)}` : ''}</small></li>`; }).join('')}${sinUnir.map(l => `<li class="suelta"><span><strong>${esc(l.cantidad)}</strong> ${esc(l.ml_publicaciones.titulo)}</span><button type="button" class="btn-ghost" data-unir="${esc(l.item)}" data-variante="${esc(l.variante)}">¿Qué producto es?</button></li>`).join('')}</ul>
+        ${kits.map(l => `<p class="ve-kit">${esc(l.cantidad)} × ${esc(l.ml_publicaciones.titulo)}</p>`).join('')}<ul>${v.venta_items.map(i => { const falta = i.cantidad - i.despachado, solo = v.estado === 'despachada' && !i.despachado; return `<li class="${solo ? 'solo' : falta ? '' : 'ya'}"><span><strong>${esc(i.cantidad)}</strong> ${esc(i.producto)}${i.de ? `<em>De: ${esc(i.de)}</em>` : ''}</span><i style="--va:${solo ? 100 : Math.round(i.despachado / i.cantidad * 100)}%"></i><small>${solo ? 'Salió sin escanear' : !i.despachado ? 'Falta que salga' : falta ? `Salieron ${esc(i.despachado)}, faltan ${esc(falta)}` : 'Salió todo'}${i.devuelto ? ` · volvieron ${esc(i.devuelto)}` : ''}</small></li>`; }).join('')}${sinUnir.map(l => `<li class="suelta"><span><strong>${esc(l.cantidad)}</strong> ${esc(l.ml_publicaciones.titulo)}</span><button type="button" class="btn-ghost" data-unir="${esc(l.item)}" data-variante="${esc(l.variante)}">¿Qué producto es?</button></li>`).join('')}${deAlla.filter(l => l.de_full).map(l => `<li class="full"><span><strong>${esc(l.cantidad)}</strong> ${esc(l.ml_publicaciones.titulo)}</span><small>Full: la despacha Mercado Libre de su depósito</small></li>`).join('')}</ul>
         <p>${[v.contacto, v.direccion, v.nota].filter(Boolean).map(esc).join('<br>')}${v.contacto || v.direccion || v.nota ? '<br>' : ''}<small>${v.ml_id ? 'Entró sola' : 'La anotó ' + esc(v.quien_nombre) + (v.confirmacion ? ' al escanear' : '')}, ${esc(fullTimestamp(v.created_at))}${v.confirmo ? `<br>${v.confirmacion === 'confirmada' ? 'La confirmó' : 'No la reconoce'} ${esc(v.confirmo)}, ${esc(fullTimestamp(v.confirmada_at))}` : ''}</small></p>${decidir(v)}
         ${v.estado === 'pendiente' ? `<div>${qr === false && !salio && (!v.ml_id || sinEnvio || vieja) ? `<button type="button" class="btn-primary" data-id="${esc(v.id)}" data-a="despachada" data-ya>Ya salió</button>` : ''}${!salio && !v.ml_id ? `<button type="button" class="btn-ghost" data-corregir="${esc(v.id)}">Corregir</button>` : afuera ? `<button type="button" class="btn-ghost" data-id="${esc(v.id)}" data-a="despachada">Terminar así</button>` : ''}${afuera ? '' : `<button type="button" class="enlace" data-id="${esc(v.id)}" data-a="cancelada">Cancelar venta</button>`}</div>${qr === false && !salio && v.ml_id ? `<p><small>${sinEnvio ? 'No va por Mercado Envíos: cuando salga, tocá Ya salió.' : 'Se cierra sola cuando Mercado Libre avisa que salió.'}</small></p>` : ''}` : ''}${yo.admin && !v.ml_id ? `<div><button type="button" class="enlace" data-limpiar="${esc(v.id)}">Borrar para siempre</button></div>` : ''}</article>`;
     }).join('') || `<div class="caja us-vacio"><p>${busca ? 'No encontré ninguna venta con eso.' : estado === 'confirmar' ? 'No queda ninguna por confirmar.' : estado === 'pendiente' ? `No hay ventas por despachar. Tocá Anotar venta${qr === false ? '' : ' y, cuando salga la mercadería, escaneala en Stock'}.` : 'No hay ninguna.'}</p></div>`;
   }
   async function cargar() {
-    const de = sb.from('ventas').select('*,venta_items(*),ml_lineas(*,ml_publicaciones(titulo,product_id,ignorar))'), pedida = estado;
+    const de = sb.from('ventas').select('*,venta_items(*),ml_lineas(*,ml_publicaciones(titulo,product_id,ignorar,unidades,ademas))'), pedida = estado;
     const { data, error } = await (estado === 'confirmar' ? de.eq('confirmacion', 'pendiente').neq('estado', 'cancelada') : estado === 'pendiente' ? de.or('estado.eq.pendiente,aviso.not.is.null') : de.eq('estado', estado)).order('id', { ascending: false }).limit(200);
     if (pedida !== estado) return;  // tocó otra mientras cargaba
     if (error) { lista = []; pintar(); $('ve-lista').innerHTML = `<div class="caja us-vacio"><p>${esc(fallo(error))}</p></div>`; return; }
@@ -249,7 +255,7 @@ const Ventas = (() => {
       : `<button type="button" class="btn-primary has-changes" data-h="guardar">Guardar venta</button><p class="check-hint">Todavía no resta stock: eso pasa cuando la escanean al salir.</p>`;
   }
   function pintarItems() {
-    $('ve-items').innerHTML = f.items.map((i, n) => linea(i.img, i.nombre, i.cantidad, n)).join('');
+    $('ve-items').innerHTML = f.items.map((i, n) => linea(i.img, i.nombre, i.cantidad, n, partes(i.id))).join('');
   }
   function buscar() {
     const l = buscados($('ve-buscar').value);

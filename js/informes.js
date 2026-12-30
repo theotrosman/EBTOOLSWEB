@@ -2,7 +2,7 @@
    Una planilla con las ventas de un día, una semana, un mes, un año o los días que se elijan. Se arma acá, con lo que hay en la base: no queda copia en
    ningún lado. Las de Mercado Libre están desde que se conectó la cuenta: las de antes no entraron nunca, y el informe lo dice con fecha y hora. */
 const Informes = (() => {
-  const TIPOS = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']], CANAL = { mercadolibre: 'Mercado Libre', directo: 'Directa', qr: 'Pedido por QR' }, ESTADO = { pendiente: 'Por despachar', despachada: 'Despachada', cancelada: 'Cancelada' };
+  const TIPOS = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']], CANAL = { mercadolibre: 'Mercado Libre', full: 'Mercado Libre Full', directo: 'Directa', qr: 'Pedido por QR' }, ESTADO = { pendiente: 'Por despachar', despachada: 'Despachada', cancelada: 'Cancelada' };
   let v = null, turno = 0;  // v: { tipo, desde, hasta }. Como en fechas.js, `hasta` es la medianoche siguiente al último día
   const miles = n => Number(n).toLocaleString('es-AR'), hora = d => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }), corta = d => d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -26,7 +26,7 @@ const Informes = (() => {
   }
 
   // ---------- la planilla ----------
-  const COLUMNAS = 'id,created_at,canal,cliente,contacto,direccion,referencia,nota,estado,despachada_at,quien_nombre,confirmacion,venta_items(producto,cantidad),ml_lineas(cantidad,cancelada,precio,ml_publicaciones(titulo,product_id))';
+  const COLUMNAS = 'id,created_at,canal,cliente,contacto,direccion,referencia,nota,estado,despachada_at,quien_nombre,confirmacion,venta_items(producto,cantidad,de),ml_lineas(cantidad,cancelada,precio,de_full,ml_publicaciones(titulo,product_id,unidades,ademas,ignorar))';
   async function traer({ desde, hasta }) {
     const l = [];
     for (;;) {
@@ -37,26 +37,36 @@ const Informes = (() => {
     }
   }
   const cab = l => l.map(x => ({ v: x, como: 'cabeza' })), lineas = x => (x.ml_lineas || []).filter(l => !l.cancelada);
-  /** Lo que se vendió: los productos nuestros y, de lo que no lleva stock, el título de la publicación. */
-  const cosas = x => [...x.venta_items.map(i => [i.producto, i.cantidad]), ...lineas(x).filter(l => !l.ml_publicaciones?.product_id).map(l => [l.ml_publicaciones?.titulo || 'Una publicación de Mercado Libre', l.cantidad])];
+  /** Full es lo que despacha Mercado Libre desde su depósito. Un carrito con algo de cada uno cuenta como nuestro. */
+  const deDonde = x => x.ml_lineas?.length && x.ml_lineas.every(l => l.de_full) ? 'full' : x.canal;
+  const nuestro = id => state.products.find(p => p.id === id);
+  /** Lo que lleva cada una que se vende de una publicación. Si dice un kit nuestro, las partes del kit (como partes_de, en db/schema.sql). */
+  const trae = p => !p?.product_id ? [] : [{ producto: p.product_id, unidades: p.unidades || 1 }, ...(p.ademas || [])].flatMap(x => { const l = nuestro(x.producto)?.lleva || []; return l.length && !l.some(y => y.producto === x.producto) ? l.map(y => ({ producto: y.producto, unidades: y.unidades * x.unidades })) : [x]; });
+  /** Lo que se vendió: [[producto, cuántos, con qué nombre]]. Lo que sale de nuestro depósito está en la venta. Lo de Full, y lo que no lleva stock, en la publicación. */
+  function cosas(x) {
+    const ml = lineas(x), titulo = l => l.ml_publicaciones?.titulo || 'Una publicación de Mercado Libre', titulos = [...new Set(ml.filter(l => !l.de_full).map(titulo))].join(' + ');
+    return [...x.venta_items.map(i => [i.producto, i.cantidad, i.de || titulos]),
+      ...ml.filter(l => l.de_full || !l.ml_publicaciones?.product_id).flatMap(l => { const c = l.de_full ? trae(l.ml_publicaciones) : []; return c.length ? c.map(y => [nuestro(y.producto)?.name || titulo(l), y.unidades * l.cantidad, titulo(l)]) : [[titulo(l), l.cantidad, titulo(l)]]; })];
+  }
   const unidades = x => cosas(x).reduce((t, [, n]) => t + n, 0), plata = x => lineas(x).reduce((t, l) => t + (Number(l.precio) || 0) * l.cantidad, 0), suma = (l, f) => l.reduce((t, x) => t + f(x), 0);
   function hojas(todas, p) {
-    const van = todas.filter(x => x.estado !== 'cancelada'), de = (l, c) => l.filter(x => x.canal === c), canales = Object.keys(CANAL);
+    const van = todas.filter(x => x.estado !== 'cancelada'), de = (l, c) => l.filter(x => deDonde(x) === c), full = todas.some(x => deDonde(x) === 'full'), canales = Object.keys(CANAL).filter(c => c !== 'full' || full), nombres = canales.map(c => CANAL[c]), ancho = canales.map(c => c === 'full' ? 19 : 15);
     const fila = (t, l, total) => { const ok = l.filter(x => x.estado !== 'cancelada'), n = x => total ? { v: x, como: 'negrita' } : x; return [n(t), n(ok.length), n(suma(ok, unidades)), n(ok.filter(x => x.estado === 'pendiente').length), n(l.length - ok.length), { v: suma(ok, plata) || null, como: total ? 'total' : 'plata' }]; };
     /** Suma lo que tiene la misma clave: [[clave, venta, cuántas, pesos]] -> [[clave, { ventas, n, pesos, c: { canal: cuántas } }]] */
-    const juntar = (l, orden) => { const m = new Map(); for (const [k, x, n, pesos = 0] of l) { const f = m.get(k) || { ventas: new Set(), n: 0, pesos: 0, c: {} }; f.ventas.add(x.id); f.n += n; f.pesos += pesos; f.c[x.canal] = (f.c[x.canal] || 0) + n; m.set(k, f); } return [...m].sort(orden); };
+    const juntar = (l, orden) => { const m = new Map(); for (const [k, x, n, pesos = 0] of l) { const f = m.get(k) || { ventas: new Set(), n: 0, pesos: 0, c: {} }; f.ventas.add(x.id); f.n += n; f.pesos += pesos; const c = deDonde(x); f.c[c] = (f.c[c] || 0) + n; m.set(k, f); } return [...m].sort(orden); };
     const masVendido = (a, b) => b[1].n - a[1].n || String(a[0]).localeCompare(b[0]), porCanal = f => canales.map(c => f.c[c] || null);
     const productos = juntar(van.flatMap(x => cosas(x).map(([q, n]) => [q, x, n])), masVendido), dias = juntar(van.map(x => [Fechas.dia(x.created_at), x, unidades(x), plata(x)]), (a, b) => a[0] - b[0]);
     const publicaciones = juntar(van.flatMap(x => lineas(x).map(l => [l.ml_publicaciones?.titulo || '', x, l.cantidad, (Number(l.precio) || 0) * l.cantidad])), masVendido);
     return [
       { nombre: 'Resumen', anchos: [24, 11, 11, 15, 12, 20], filas: [[{ v: 'Ventas: ' + nombre(p), como: 'titulo' }], [{ v: `Del ${corta(new Date(p.desde))} al ${corta(new Date(p.hasta - 1))}. Hecho el ${corta(new Date())} a las ${hora(new Date())}.`, como: 'gris' }], [{ v: desdeMl(), como: 'gris' }], [],
         cab(['De dónde', 'Ventas', 'Unidades', 'Por despachar', 'Canceladas', 'Vendido']), ...canales.map(c => fila(CANAL[c], de(todas, c))), fila('Total', todas, true),
+        ...(full ? [[], [{ v: 'Full es lo que despacha Mercado Libre desde su depósito: se vendió, pero no resta de nuestro stock.', como: 'gris' }]] : []),
         ...(van.some(plata) ? [[], [{ v: 'Lo vendido en pesos es solo de Mercado Libre, sin descontar comisiones ni envíos: en las ventas anotadas no se carga el precio.', como: 'gris' }]] : [])] },
-      { nombre: 'Productos', anchos: [58, 11, 15, 11, 15, 11], fija: 1, filas: [cab(['Producto', 'Unidades', ...Object.values(CANAL), 'Ventas']), ...productos.map(([k, f]) => [k, f.n, ...porCanal(f), f.ventas.size])] },
-      ...(dias.length > 1 ? [{ nombre: 'Día por día', anchos: [13, 11, 11, 15, 11, 15, 16], fija: 1, filas: [cab(['Fecha', 'Ventas', 'Unidades', ...Object.values(CANAL), 'Mercado Libre $']), ...dias.map(([k, f]) => [new Date(k), f.ventas.size, f.n, ...porCanal(f), { v: f.pesos || null, como: 'plata' }])] }] : []),
+      { nombre: 'Productos', anchos: [58, 11, ...ancho, 11], fija: 1, filas: [cab(['Producto', 'Unidades', ...nombres, 'Ventas']), ...productos.map(([k, f]) => [k, f.n, ...porCanal(f), f.ventas.size])] },
+      ...(dias.length > 1 ? [{ nombre: 'Día por día', anchos: [13, 11, 11, ...ancho, 16], fija: 1, filas: [cab(['Fecha', 'Ventas', 'Unidades', ...nombres, 'Mercado Libre $']), ...dias.map(([k, f]) => [new Date(k), f.ventas.size, f.n, ...porCanal(f), { v: f.pesos || null, como: 'plata' }])] }] : []),
       ...(publicaciones.length ? [{ nombre: 'Publicaciones', anchos: [70, 11, 11, 16], fija: 1, filas: [cab(['Publicación de Mercado Libre', 'Vendidas', 'Ventas', 'Vendido']), ...publicaciones.map(([k, f]) => [k, f.n, f.ventas.size, { v: f.pesos || null, como: 'plata' }])] }] : []),
-      { nombre: 'Venta por venta', anchos: [8, 12, 8, 15, 26, 52, 10, 15, 12, 14, 22, 18, 26, 26, 18], fija: 1, filas: [cab(['N.º', 'Fecha', 'Hora', 'De dónde', 'Cliente', 'Producto', 'Cantidad', 'Estado', 'Salió', 'Vendido', 'Número o referencia', 'Contacto', 'Dirección', 'Nota', 'La anotó']),
-        ...todas.flatMap(x => { const c = cosas(x), f = new Date(x.created_at); return (c.length ? c : [['', null]]).map(([q, n], i) => [x.id, f, { v: f, como: 'hora' }, CANAL[x.canal], x.cliente, q, n, ESTADO[x.estado] + ({ pendiente: ', sin confirmar', rechazada: ', no la reconocen' }[x.confirmacion] || ''), x.despachada_at && new Date(x.despachada_at), { v: (!i && x.estado !== 'cancelada' && plata(x)) || null, como: 'plata' }, x.referencia, x.contacto, x.direccion, x.nota, x.quien_nombre]); })] },
+      { nombre: 'Venta por venta', anchos: [8, 12, 8, 19, 26, 52, 10, 52, 15, 12, 14, 22, 18, 26, 26, 18], fija: 1, filas: [cab(['N.º', 'Fecha', 'Hora', 'De dónde', 'Cliente', 'Producto', 'Cantidad', 'Vendido como', 'Estado', 'Salió', 'Vendido', 'Número o referencia', 'Contacto', 'Dirección', 'Nota', 'La anotó']),
+        ...todas.flatMap(x => { const c = cosas(x), f = new Date(x.created_at); return (c.length ? c : [['', null]]).map(([q, n, como], i) => [x.id, f, { v: f, como: 'hora' }, CANAL[deDonde(x)], x.cliente, q, n, como, ESTADO[x.estado] + ({ pendiente: ', sin confirmar', rechazada: ', no la reconocen' }[x.confirmacion] || ''), x.despachada_at && new Date(x.despachada_at), { v: (!i && x.estado !== 'cancelada' && plata(x)) || null, como: 'plata' }, x.referencia, x.contacto, x.direccion, x.nota, x.quien_nombre]); })] },
     ];
   }
 
