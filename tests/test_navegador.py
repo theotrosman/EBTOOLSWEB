@@ -811,13 +811,13 @@ class Navegador(unittest.TestCase):
                 expect(p.locator(".st-item[data-p='8'] .st-num.prov")).to_have_text("1.240unidadesProvisorio")
                 expect(p.locator(".st-item[data-p='9'] .st-num.prov")).to_have_text("0unidadesProvisorio")
                 expect(p.locator(".st-item .tag")).to_have_text(["Sin contar", "Sin contar"])
-                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 5", "Provisorio 2", "Sin contar 2"])
+                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 5", "Sin contar 4", "Provisorio 2"])
                 expect(cartel).to_contain_text("Los números en amarillo son los que dice Mercado Libre")
                 expect(cartel.locator("strong")).to_have_text("Faltan contar 4 productos.")
                 self.assertEqual(self.axe(p), [])
                 p.click("[data-f=falta]")
-                expect(nombres).to_have_text(["Acople", "Boquilla"])
-                expect(cartel).to_be_hidden()
+                expect(nombres).to_have_text(["Atadora", "Tijera", "Acople", "Boquilla"])  # con número provisorio o sin nada: falta contarlos
+                expect(cartel).to_be_visible()
                 p.click("[data-f=prov]")
                 expect(nombres).to_have_text(["Atadora", "Tijera"])
                 expect(cartel).to_be_visible()
@@ -846,7 +846,7 @@ class Navegador(unittest.TestCase):
         parte = lambda p, n=1: {"producto": p, "unidades": n}
         base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera"), producto(9, name="Kit " + MALO, lleva=[parte(7), parte(8, 2)]), producto(10, name="Picadora repetida", lleva=[parte(7)]),
                              producto(11, name="Exprimidor"), producto(12, name="Kit sin datos", lleva=[parte(8), parte(13)]), producto(13, name="Mangas", lleva=[parte(13), parte(8)])]}  # las mangas tienen stock propio: solo vienen con algo
-        hay = [{**self.HAY[0], "minimo": None, "provisorio": None, "en_full": 5}, {"product_id": 8, **sin, "provisorio": 13}, {"product_id": 11, **sin, "en_full": 1030}]
+        hay = [{**self.HAY[0], "minimo": None, "provisorio": None, "en_full": 5}, {"product_id": 8, **sin, "provisorio": 13, "en_full": 4}, {"product_id": 11, **sin, "en_full": 1030}]
         for ancho in (1280, 390):
             with self.subTest(ancho=ancho):
                 p = self.deposito("todo", hay, base=base, ancho=ancho)
@@ -856,8 +856,13 @@ class Navegador(unittest.TestCase):
                 expect(uno(10).locator(".st-dos > span")).to_have_text(["Nuestrocajas240", "Full5"])
                 expect(uno(10).locator("b small")).to_have_text("Es lo mismo que Picadora")
                 expect(uno(11).locator(".st-dos > span")).to_have_text(["Nuestrosin contar—", "Full1.030"])
+                expect(uno(8).locator(".st-dos > span")).to_have_text(["Nuestroprovisorio13", "Full4"])
+                uno(8).click()
+                expect(p.locator("#st-hoja .st-aparte")).to_have_text("En Full hay 4 más. Los tiene Mercado Libre: no los cuentes.")
+                self.assertNotIn("13", p.inner_text("#st-hoja"), "se cuenta sin saber cuánto dice")
+                p.click("#st-hoja [data-h=cerrar]")
                 expect(uno(12)).to_have_text(re.compile(r"^\s*Kit sin datosSe arma con 2 productos\s*$"))
-                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 7", "Provisorio 1", "Sin contar 2", "En Full 2"])
+                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 7", "Sin contar 3", "Provisorio 1", "En Full 3"])
                 expect(p.locator("#st-prov")).to_contain_text("En verde, lo que está en el depósito de Full: va aparte y no se cuenta. Faltan contar 3 productos.")
                 self.assertEqual(self.axe(p), [])
                 uno(9).click()
@@ -881,7 +886,7 @@ class Navegador(unittest.TestCase):
                 self.assertEqual(self.axe(p), [])
                 p.click("#st-hoja .btn-primary")
                 p.click("#st-pills [data-f=full]")
-                expect(p.locator(".st-item > b")).to_have_text(["Picadora", "Exprimidor"])
+                expect(p.locator(".st-item > b")).to_have_text(["Picadora", "Tijera", "Exprimidor"])
                 p.click("#st-pills [data-f='']")
                 p.click(".st-item[data-p='7']")
                 p.click("#st-hoja [data-h=cerrar]")

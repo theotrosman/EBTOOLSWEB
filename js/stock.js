@@ -54,7 +54,7 @@ const Stock = (() => {
     const abajo = n == null ? 'sin contar' : [f.unidad === 'caja' && (n === 1 ? 'caja' : 'cajas'), provisorio(f) && 'provisorio', f.vendido && `${miles(f.vendido)} por salir`].filter(Boolean).join(' · ');
     return `<span class="st-dos"><span class="nuestro${provisorio(f) ? ' prov' : f.contado && (!n || f.minimo && n <= f.minimo) ? ' poco' : ''}"><i>Nuestro${abajo ? `<small>${esc(abajo)}</small>` : ''}</i><strong>${n == null ? '—' : miles(n)}</strong></span><span class="full"><i>${RAYO}Full</i><strong>${miles(f.en_full)}</strong></span></span>`;
   }
-  const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['prov', 'Provisorio', provisorio], ['falta', 'Sin contar', f => !f.contado && !provisorio(f)], ['full', 'En Full', enFull]];
+  const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['falta', 'Sin contar', f => !f.contado], ['prov', 'Provisorio', provisorio], ['full', 'En Full', enFull]];
   const orden = f => f.contado ? 2 : provisorio(f) ? 1 : 0;
   function pintarProductos() {
     const q = plano(busca).split(/\s+/).filter(Boolean);
@@ -108,7 +108,7 @@ const Stock = (() => {
   const cerrarHoja = () => { $('st-hoja').close(); h = null; };
   const TITULO = { entro: 'Entró', salio: 'Salió', conteo: 'Contar' };
   function cabeza() {
-    const f = fila(h.p.id), contando = f.contado && (h.modo === 'conteo' || !mueve());
+    const f = fila(h.p.id), contando = h.modo === 'conteo' || !mueve();  // se cuenta sin ver cuánto dice, tampoco el provisorio
     return `<div class="st-cab"><span class="st-foto">${h.p.img ? `<img src="${esc(mini(h.p.img, 160))}" alt="">` : ''}</span><div><h3 id="st-hoja-t">${esc(h.p.name)}</h3>
       <p>${provisorio(f) ? `Todavía no se contó. El número en amarillo es de Mercado Libre${cuenta() ? ': contá lo que haya' : ''}.` : !f.contado ? 'Todavía no se contó' : contando ? 'Contá todo lo que haya, sin mirar el sistema' : enFull(f) ? 'Lo que sumes o restes cambia solo lo nuestro' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>${!enFull(f) ? '' : contando ? `<p class="st-aparte">${RAYO}<span>En Full hay <b>${miles(f.en_full)}</b> más. Los tiene Mercado Libre: no los cuentes.</span></p>` : dos(f)}`;
   }
