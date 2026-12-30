@@ -220,6 +220,10 @@ alter table panel_usuarios add constraint panel_usuarios_datos_ok check (
   and length(nombre) between 1 and 60
   and permisos <@ array['catalogo', 'web', 'compra', 'estadisticas', 'prospeccion', 'conteo', 'escaneo', 'pedidos', 'ventas']
 );
+-- La foto de perfil, en chico y adentro de la ficha: así no queda en ninguna dirección pública. Cada uno cambia la suya (mi_foto).
+alter table panel_usuarios add column if not exists foto text;
+alter table panel_usuarios drop constraint if exists panel_usuarios_foto_ok;
+alter table panel_usuarios add constraint panel_usuarios_foto_ok check (foto is null or (length(foto) <= 40000 and foto ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$'));
 
 -- Errores de PIN, para frenar a quien prueba números. Solo la usa la API.
 create table if not exists panel_intentos (
@@ -348,7 +352,7 @@ begin
   end if;
   if not u.activo then return jsonb_build_object('id', u.id, 'activo', false); end if;
   update panel_usuarios set visto_at = now() where id = u.id and (visto_at is null or visto_at < now() - interval '5 minutes');
-  return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'admin', u.es_admin, 'permisos', to_jsonb(u.permisos), 'activo', true)
+  return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'admin', u.es_admin, 'permisos', to_jsonb(u.permisos), 'activo', true, 'foto', u.foto)
       || case when u.es_admin and exists (select 1 from pausa where solo) then '{"solo": true}'::jsonb else '{}'::jsonb end;
 end $$;
 
@@ -375,6 +379,16 @@ begin
   return jsonb_build_object('ok', true, 'total', n, 'huella', antes, 'huella_vista', huella_vista);
 end $$;
 
+create or replace function mi_foto(dato text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not es_del_panel() then raise exception 'Tu sesión se cerró. Volvé a entrar.'; end if;
+  update panel_usuarios set foto = nullif(dato, '') where id = auth.uid();
+  if not found then raise exception 'Esta cuenta no tiene foto de perfil.'; end if;
+end $$;
+
+revoke all on function mi_foto(text) from public, anon;
+grant execute on function mi_foto(text) to authenticated;
 revoke all on function es_jefe(), sesion_vale() from public, anon, authenticated;
 revoke all on function is_admin(), puede(text), es_del_panel(), panel_yo(), en_pausa(), historial_revisar(bigint) from public, anon;
 grant execute on function en_pausa() to authenticated;

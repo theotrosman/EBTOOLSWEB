@@ -252,6 +252,7 @@ async function showAdmin() {
   $('admin-view').style.display = 'block';
   $('login-error').textContent = '';
   $('admin-user').textContent = yo.nombre;
+  Usuarios.miCara();
   const primera = document.querySelector('.admin-tabs .tab');
   $('sin-permisos').hidden = !!primera;
   if (!primera) { $('tab-productos').classList.remove('active'); marcarBarra(''); return; }

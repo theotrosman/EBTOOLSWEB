@@ -85,6 +85,7 @@ Panel de administración con login, pensado para que cualquier persona del equip
 
 **Usuarios**
 - Una cuenta por persona, con usuario y PIN de 6 números, y permisos por sección. La sesión queda abierta en el dispositivo
+- Cada uno puede poner su foto de perfil, que se guarda en chico adentro de su ficha
 - Cinco PIN mal seguidos frenan la entrada 15 minutos; desactivar a alguien vale en el momento
 - Historial numerado de quién hizo qué, que no se puede cambiar y solo borra quien administra, con un botón que revisa que no falte nada
 - Los permisos los controla la base (`db/schema.sql`), no solo la pantalla
