@@ -1118,7 +1118,7 @@ class Navegador(unittest.TestCase):
                 self.assertEqual(v(0).locator("button").count(), 0, "no hay nada que hacer: ni despacharla, ni decir qué producto es")
                 expect(v(1).locator(".ve-kit")).to_have_text(["2 × Kit " + MALO])
                 expect(v(1).locator("li")).to_have_text([re.compile("^2 PicadoraFalta que salga"), re.compile("^4 TijeraFalta que salga"), re.compile("^1 MangasFull: ")])
-                expect(v(2).locator("li")).to_have_text(re.compile("^1 PicadoraKit de los dosFalta que salga"))
+                expect(v(2).locator("li")).to_have_text(re.compile("^1 PicadoraDe: Kit de los dosFalta que salga"))
                 self.assertEqual(v(3).locator(".ve-kit").count(), 0, "si es una sola cosa no hace falta repetirlo")
                 expect(v(4).locator(".ve-kit")).to_have_text("1 × La repetida")
                 self.assertEqual(self.axe(p), [])
