@@ -53,7 +53,7 @@ def a_status(b, s):
         **{"e_" + x: n("pr_emails", ("status", "eq", x)) for x in ems},
         hoy=n("pr_emails", ("status", "eq", "enviado"), ("sent_at", "gte", store.today_start_iso())),
         pend=tasks.pending_count, pausa=tasks.paused, cron=lambda: store.get_kv("ultimo_cron"), prods=lambda: len(catalog.products()),
-        wa=lambda: len(whatsapp._ids()), quedan=lambda: sources.web_quedan() if sources.SERPER_API_KEY else None)
+        wa=lambda: whatsapp.cuantos(), quedan=lambda: sources.web_quedan() if sources.SERPER_API_KEY else None)
     return {
         "modo_db": store.mode(),
         "features": {"mail": mail is not None},
@@ -443,6 +443,8 @@ def a_registro_anular(b, s):
             f["agenda"] = "si" if lead.get("source") in ("Celular", "Manual") else None
         lead = store.update_id("pr_leads", lead["id"], f)
         whatsapp.volver(lead)
+    elif lead.get("status") == "contactado" and ev["hecho"]["tipo"] == "whatsapp":  # ya tenía un mail: sigue contactada, pero el WhatsApp vuelve a la lista
+        whatsapp.volver(lead)
     return a_registro({"lead_id": lead["id"]}, s)
 
 
@@ -499,7 +501,7 @@ def a_whatsapp_lista(b, s):
 
 def a_whatsapp_quitar(b, s):
     lead = _lead(b.get("id"))
-    whatsapp.no_tiene(lead) if b.get("no_tiene") else whatsapp.quitar(lead["id"])
+    whatsapp.no_tiene(lead) if b.get("no_tiene") else whatsapp.sacar(lead["id"])
     return whatsapp.lista(s)
 
 

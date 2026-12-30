@@ -58,7 +58,9 @@ misma base. No hay copias.
   WhatsApp llena busca solo en OpenStreetMap y datos abiertos, que no gastan. Los números están en `api/_lib/sources.py`.
 - **WhatsApp**: trata de tener 15 listos y repone de a 3 por vuelta (`cerebro.WA_LISTA`, `whatsapp.POR_VUELTA`). No salen
   solos: los mandás vos, porque un número que le escribe automáticamente a desconocidos termina bloqueado. Primero van las que no
-  publican mail; las que sí, solo si a la campaña le sobran, y a los 4 días sin mandar les escribe la campaña. Nunca ofrece
+  publican mail; las que sí, solo si a la campaña le sobran, y a los 4 días sin mandar les escribe la campaña. Sin ninguna nueva en la
+  lista, suma a las que no contestaron el mail (pasados los días del segundo mail) o les rebotó: una vez cada una, y si les mandás
+  el WhatsApp ya no reciben el segundo mail. Nunca ofrece
   dos veces el mismo número. El celular lo saca de la ficha de Google, el botón o el texto de su web, OpenStreetMap y los mismos
   resultados con los que busca el mail; además relee gratis la web de los clientes a los que les falta.
 - Las respuestas y los pedidos de **BAJA** se detectan leyendo la bandeja (IMAP): frenan los

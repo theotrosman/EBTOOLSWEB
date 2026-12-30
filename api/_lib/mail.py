@@ -550,7 +550,7 @@ def _escribir_segundo(s, auto, dias):
             segundo.add(m["lead_id"])
         elif m["status"] == "enviado" and not m.get("error"):
             primero.add(m["lead_id"])  # solo a quien ya le escribió esta herramienta: marcar una tarjeta como contactada a mano no dispara un mail
-    faltan = primero - segundo
+    faltan = primero - segundo - set(store.get_kv("wa_segunda") or []) - registro.en_persona()  # a esas les escribís o les escribiste vos
     for r in store.todas("pr_leads", [("status", "eq", "contactado"), ("tipo", "eq", "cliente"), ("contacted_at", "lte", store.ago_iso(days=dias)),
                                     ("do_not_contact", "eq", False)], "contacted_at", "id"):
         if r["id"] in faltan:

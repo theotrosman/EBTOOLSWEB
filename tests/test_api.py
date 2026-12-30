@@ -619,12 +619,12 @@ class Campania(unittest.TestCase):
 
 class WhatsApp(unittest.TestCase):
     """Es por donde más contestan: busca celulares en todos lados y arma los mensajes sin sacarle empresas a los mails."""
-    empresa = Campania.empresa
+    empresa, contactada, mensaje = Campania.empresa, Campania.contactada, staticmethod(whatsapp.mensaje)
 
     def setUp(self):
-        for t in ("pr_emails", "pr_leads", "pr_tasks", "pr_log"):
+        for t in ("pr_emails", "pr_leads", "pr_tasks", "pr_log", "pr_reports"):
             store.delete(t, [("id", "gt", 0)])
-        for k in ("wa_lista", "wa_vistas", "wa_repasadas", "wa_no_tienen", "ia_descansa", "cola_pausada"):
+        for k in ("wa_lista", "wa_segunda", "wa_vistas", "wa_vistas2", "wa_repasadas", "wa_no_tienen", "ia_descansa", "cola_pausada"):
             store.set_kv(k, None)
         self.s = json.loads(json.dumps(config.DEFAULT_SETTINGS))
         self.s["envio"]["activo"] = True
@@ -678,6 +678,74 @@ class WhatsApp(unittest.TestCase):
         sin = self.empresa("Carnes Oeste", email=None, phone=self.cel(3), analysis=wa(30))
         store.set_kv("wa_lista", [vieja, nueva, sin])
         self.assertEqual([r["id"] for r in whatsapp._vigentes([vieja, nueva, sin], self.s)], [nueva, sin])
+
+    def callada(self, nombre, n, dias=9, segundo=False, **mas):
+        """Se le mandó el mail y no contestó."""
+        i = self.contactada(nombre, dias, segundo)
+        registro.anotar(store.one("pr_leads", [("id", "eq", i)]), "mail", "bot", "mail:%s" % i, at=store.ago_iso(days=dias), asunto="Hola", texto="Texto")
+        return store.update_id("pr_leads", i, dict({"phone": self.cel(n)}, **mas))["id"]
+
+    def test_sin_nuevas_suma_a_las_que_no_contestaron(self):
+        una, dos, reciente = self.callada("Embutidos Norte", 1), self.callada("Embutidos Sur", 2, segundo=True), self.callada("Carnes Oeste", 3, dias=2)
+        reboto = self.callada("Quesos Este", 4, dias=1)
+        store.update("pr_emails", [("lead_id", "eq", reboto)], {"error": "Rebotó: no existe"})
+        nueva = self.empresa("Chacinados Sur", email=None, phone=self.cel(5))
+        self.assertEqual(self.vueltas(), [nueva])
+        self.assertEqual(store.get_kv("wa_segunda") or [], [])  # mientras haya una nueva sin mandar, no
+        router.a_registro_anotar({"id": nueva, "canal": "whatsapp", "listo": True}, self.s)
+        self.vueltas()
+        self.assertEqual(set(store.get_kv("wa_segunda")), {una, dos, reboto})
+        self.assertNotIn(reciente, store.get_kv("wa_segunda"))
+        otra = self.empresa("Chacinados Centro", email=None, phone=self.cel(6))
+        self.vueltas()
+        ver = whatsapp.lista(self.s)["lista"]
+        self.assertEqual([(x["id"], x["antes"]) for x in ver][:2], [(otra, ""), (reboto, "reboto")])
+        self.assertEqual({x["antes"] for x in ver[2:]}, {"llego"})
+        self.assertFalse(cerebro.hay_wa())  # las viejas no cuentan: sigue buscando nuevas
+
+    def test_nunca_insiste_a_quien_ya_hablo(self):
+        for n, (nombre, mas) in enumerate((("Contesto", {"status": "respondio"}), ("Pidio Baja", {"status": "baja"}), ("Compro", {"status": "compro"}), ("No Contactar", {"do_not_contact": True}),
+                                           ("Descartada", {"agenda": "no"}), ("Rival", {"tipo": "competidor"}), ("Puntaje Bajo", {"score": 50}))):
+            self.callada(nombre, n, **mas)
+        self.callada("Sucursal De Contesto", 0)  # mismo número que una que ya contestó
+        llamada, i = self.callada("Con Llamada", 20), self.callada("Embutidos Norte", 21)
+        registro.anotar(store.one("pr_leads", [("id", "eq", llamada)]), "llamada", "vos", "x:1", texto="Hablamos", resultado="hable")
+        self.vueltas()
+        self.assertEqual(store.get_kv("wa_segunda"), [i])
+
+    def test_una_sola_vez_y_sin_segundo_mail(self):
+        i = self.callada("Embutidos Norte", 1)
+        self.vueltas()
+        segundo = mock.Mock(return_value={"id": 0, "revisado": False})
+        with mock.patch.object(mail.emailbuild, "make_draft", segundo):
+            mail._escribir_segundo(self.s, True, 5)  # está esperando que le mandes el WhatsApp
+            r = router.a_registro_anotar({"id": i, "canal": "whatsapp", "listo": True}, self.s)
+            store.update_id("pr_leads", i, {"contacted_at": store.ago_iso(days=30)})
+            mail._escribir_segundo(self.s, True, 5)  # ya se lo mandaste
+            self.vueltas()
+            self.assertEqual((segundo.call_count, store.get_kv("wa_segunda")), (0, []))
+            ev = next(x["id"] for x in r["items"] if x["hecho"]["tipo"] == "whatsapp")
+            router.a_registro_anular({"id": i, "evento": ev}, self.s)  # lo destildás: vuelve a la lista
+            self.assertEqual([x["id"] for x in whatsapp.lista(self.s)["lista"]], [i])
+            router.a_whatsapp_quitar({"id": i}, self.s)
+            self.vueltas()
+            self.assertEqual(store.get_kv("wa_segunda"), [])
+            mail._escribir_segundo(self.s, True, 5)  # no se lo mandaste: ahí sí
+            self.assertEqual(segundo.call_count, 1)
+
+    def test_si_contesta_mientras_espera_sale_de_la_lista(self):
+        i = self.callada("Embutidos Norte", 1)
+        self.vueltas()
+        store.update_id("pr_leads", i, {"status": "respondio"})
+        self.assertEqual(whatsapp.lista(self.s)["lista"], [])
+
+    def test_el_mensaje_dice_que_ya_se_le_escribio(self):
+        lead, p = {"id": 1, "name": "Embutidos Norte"}, {"id": 7, "name": "Embutidora 5 L", "category": "Embutidoras"}
+        with mock.patch.object(whatsapp.ai, "lindo", lambda p: {"nombre": p["name"]}):
+            uno, dos = (self.mensaje(lead, {"relacion": "usa", "de_ellos": ""}, p, self.s, x) for x in (False, True))
+        self.assertNotIn("por mail", uno)
+        self.assertIn("Les habíamos escrito por mail", dos)
+        self.assertEqual(uno.split("\n\n")[1:-1], dos.split("\n\n")[1:-1])
 
     def test_los_filtros_siguen_igual(self):
         for n, (nombre, mas) in enumerate((("Puntaje Bajo", {"score": 59}), ("Rival", {"tipo": "competidor"}), ("Pidio Baja", {"do_not_contact": True}), ("Del Celular", {"source": "Celular"}),
