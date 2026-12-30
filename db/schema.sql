@@ -46,9 +46,11 @@ create table if not exists products (
   cat_order      jsonb    not null default '{}',   -- orden dentro de cada categoría
   subcat_order   jsonb    not null default '{}',
   active         boolean  not null default true,
+  lleva          jsonb    not null default '[]',   -- si no tiene stock propio, qué sale del depósito: [{ producto, unidades }]. Un kit que se arma, o el mismo producto cargado dos veces
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
+alter table products add column if not exists lleva jsonb not null default '[]';
 
 create table if not exists banner (
   id     int primary key,
@@ -191,6 +193,7 @@ alter table products add constraint products_datos_ok check (
   and coalesce(availability, 'available') in ('available', 'out_of_stock', 'on_request')
   and coalesce(badge_color, 'green') in ('green', 'red', 'yellow', 'orange', 'blue', 'black')
   and link_ok(img) and links_ok(images) and links_ok(videos)
+  and jsonb_typeof(lleva) = 'array' and jsonb_array_length(lleva) <= 20
 ) not valid;
 
 alter table banner drop constraint if exists banner_datos_ok;
@@ -466,8 +469,10 @@ create table if not exists venta_items (
   cantidad   int not null check (cantidad > 0),
   despachado int not null default 0 check (despachado between 0 and cantidad),
   devuelto   int not null default 0 check (devuelto between 0 and despachado),
+  de         text not null default '',         -- con qué nombre se vendió, si es parte de un kit (products.lleva)
   unique (venta_id, product_id)
 );
+alter table venta_items add column if not exists de text not null default '';
 create index if not exists venta_items_producto on venta_items (product_id);
 
 create or replace function ventas_numerar()
@@ -498,10 +503,12 @@ create table if not exists ml_cuenta (
   error         text,
   conecto       text not null default '',
   con_stock     boolean not null default false,          -- si ya se trajo el stock de cada publicación
-  salidas       timestamptz not null default 'epoch'     -- cuándo se preguntó qué paquetes ya salieron
+  salidas       timestamptz not null default 'epoch',    -- cuándo se preguntó qué paquetes ya salieron
+  con_full      boolean not null default false           -- si ya entraron las ventas que despacha Mercado Libre (Full), desde que se conectó
 );
 alter table ml_cuenta add column if not exists con_stock boolean not null default false;
 alter table ml_cuenta add column if not exists salidas timestamptz not null default 'epoch';
+alter table ml_cuenta add column if not exists con_full boolean not null default false;
 
 -- Cada publicación (y cada variante: color, medida) y qué sale del depósito cuando se vende: `unidades` de `product_id` y, si es un kit, también lo de `ademas`.
 create table if not exists ml_publicaciones (
@@ -515,13 +522,17 @@ create table if not exists ml_publicaciones (
   ademas     jsonb not null default '[]',      -- lo demás que trae un kit: [{ producto, unidades }]
   ignorar    boolean not null default false,   -- no lleva stock: no es de nuestro depósito, o no está en el catálogo
   vinculo    text not null default '',         -- quién la unió
-  stock      int,                              -- lo que dice Mercado Libre que queda. null: no se sabe, o está en su depósito (Full) y no en el nuestro
+  stock      int,                              -- lo que dice Mercado Libre que queda en el nuestro. null: no se sabe, o está en el de ellos
+  en_full    int,                              -- lo que queda en el depósito de Mercado Libre (Full). null: no está ahí
+  inventario text not null default '',         -- qué mercadería es allá: las publicaciones con el mismo número venden de la misma pila
   activa     boolean not null default true,
   primary key (item, variante)
 );
 alter table ml_publicaciones add column if not exists stock int;
 alter table ml_publicaciones add column if not exists activa boolean not null default true;
 alter table ml_publicaciones add column if not exists ademas jsonb not null default '[]';
+alter table ml_publicaciones add column if not exists en_full int;
+alter table ml_publicaciones add column if not exists inventario text not null default '';
 
 -- Lo que se vendió allá, tal cual. venta_items sale de acá, con lo que esté unido (ml_armar).
 create table if not exists ml_lineas (
@@ -533,20 +544,31 @@ create table if not exists ml_lineas (
   cancelada boolean not null default false,
   envio     text not null default '',          -- el número de envío de allá; '-' si no lleva
   precio    numeric(14, 2),                    -- a cuánto se vendió cada una
+  de_full   boolean not null default false,    -- la despacha Mercado Libre desde su depósito: no sale del nuestro
   primary key (orden, item, variante),
   foreign key (item, variante) references ml_publicaciones (item, variante)
 );
 alter table ml_lineas add column if not exists envio text not null default '';
 alter table ml_lineas add column if not exists precio numeric(14, 2);
+alter table ml_lineas add column if not exists de_full boolean not null default false;
 create index if not exists ml_lineas_venta on ml_lineas (venta_id);
 create index if not exists ml_lineas_item on ml_lineas (item, variante);
 
--- Cuánto tiene que salir de cada producto por una venta de allá. Un kit lleva todo lo que trae, y si compraron dos, el doble.
+-- Lo que sale del depósito por uno de ese producto: él mismo o, si no tiene stock propio, lo que diga `lleva`. No se anidan: cada parte sale tal cual.
+create or replace function partes_de(cual bigint)
+returns table (producto bigint, unidades int) language sql stable security definer set search_path = public as $$
+  select p.id, 1 from products p where p.id = cual and p.lleva = '[]'
+  union all
+  select q.id, least(greatest(coalesce((e ->> 'unidades')::int, 1), 1), 1000) from products p cross join lateral jsonb_array_elements(p.lleva) e join products q on q.id = (e ->> 'producto')::bigint where p.id = cual
+$$;
+
+-- Cuánto tiene que salir de cada producto por una venta de allá. Un kit lleva todo lo que trae, y si compraron dos, el doble. Lo de Full no sale de acá.
 create or replace function ml_debe(venta bigint)
 returns table (product_id bigint, n int) language sql stable security definer set search_path = public as $$
-  select x.producto, sum(l.cantidad * x.unidades)::int from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante
+  select y.producto, sum(l.cantidad * x.unidades * y.unidades)::int from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante
    cross join lateral (select p.product_id as producto, p.unidades union all select a.producto, a.unidades from jsonb_to_recordset(p.ademas) a(producto bigint, unidades int)) x
-   where l.venta_id = venta and not l.cancelada and not p.ignorar and p.product_id is not null group by 1
+   cross join lateral partes_de(x.producto) y
+   where l.venta_id = venta and not l.cancelada and not l.de_full and not p.ignorar and p.product_id is not null group by 1
 $$;
 
 -- Rehace lo que lleva una venta de Mercado Libre con las publicaciones que ya están unidas. Lo que ya salió no se toca.
@@ -565,16 +587,17 @@ begin
   insert into venta_items (venta_id, product_id, producto, cantidad) select venta, d.product_id, p.name, d.n from ml_debe(venta) d join products p on p.id = d.product_id
   on conflict (venta_id, product_id) do update set cantidad = greatest(excluded.cantidad, venta_items.despachado);
   select exists (select 1 from ml_lineas l where l.venta_id = venta and not l.cancelada),
-         exists (select 1 from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante where l.venta_id = venta and not l.cancelada and not p.ignorar and p.product_id is null)
+         exists (select 1 from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante where l.venta_id = venta and not l.cancelada and not l.de_full and not p.ignorar and p.product_id is null)
     into quedan, sin_unir;
   select coalesce(sum(i.despachado - i.devuelto), 0) into afuera from venta_items i where i.venta_id = venta;
   if not quedan and afuera = 0 then update ventas x set estado = 'cancelada', aviso = null where x.id = venta;
   elsif not quedan then update ventas x set estado = 'despachada', despachada_at = coalesce(x.despachada_at, now()), aviso = 'Se canceló en Mercado Libre y ya había salido. Cuando vuelva, anotá la devolución en Stock.' where x.id = venta;
   elsif sin_unir or exists (select 1 from venta_items i where i.venta_id = venta and i.despachado < i.cantidad) then update ventas x set estado = 'pendiente', despachada_at = null where x.id = venta;
-  else update ventas x set estado = 'despachada', despachada_at = coalesce(x.despachada_at, now()) where x.id = venta; end if;
+  -- si no lleva nada nuestro (Full, o algo que no lleva stock) ya está: no hay nada que despachar
+  else update ventas x set estado = 'despachada', despachada_at = coalesce(x.despachada_at, case when exists (select 1 from venta_items i where i.venta_id = venta) then now() else x.created_at end) where x.id = venta; end if;
 end $$;
 
--- Una venta de allá: { orden, pack, fecha, cliente, cancelada, items: [{ item, variante, titulo, foto, sku, cantidad, precio }] }. Mandarla dos veces no la repite.
+-- Una venta de allá: { orden, pack, fecha, cliente, cancelada, envio, de_full, items: [{ item, variante, titulo, foto, sku, cantidad, precio }] }. Mandarla dos veces no la repite.
 -- Un carrito son varias órdenes con el mismo pack: acá es una sola venta. Solo la llama el servidor.
 create or replace function ml_orden(o jsonb)
 returns text language plpgsql security definer set search_path = public as $$
@@ -601,8 +624,8 @@ begin
   insert into ml_publicaciones (item, variante, titulo, foto, sku)
   select distinct on (1, 2) e ->> 'item', coalesce(e ->> 'variante', ''), left(coalesce(e ->> 'titulo', ''), 200), coalesce(e ->> 'foto', ''), left(coalesce(e ->> 'sku', ''), 80) from jsonb_array_elements(o -> 'items') e
   on conflict (item, variante) do nothing;
-  insert into ml_lineas (orden, item, variante, venta_id, cantidad, envio, precio)
-  select o ->> 'orden', e ->> 'item', coalesce(e ->> 'variante', ''), cual, sum((e ->> 'cantidad')::int)::int, coalesce(o ->> 'envio', ''), max((e ->> 'precio')::numeric) from jsonb_array_elements(o -> 'items') e group by 2, 3;
+  insert into ml_lineas (orden, item, variante, venta_id, cantidad, envio, precio, de_full)
+  select o ->> 'orden', e ->> 'item', coalesce(e ->> 'variante', ''), cual, sum((e ->> 'cantidad')::int)::int, coalesce(o ->> 'envio', ''), max((e ->> 'precio')::numeric), coalesce((o ->> 'de_full')::boolean, false) from jsonb_array_elements(o -> 'items') e group by 2, 3;
   perform ml_armar(cual);
   return 'nueva';
 end $$;
@@ -757,6 +780,7 @@ begin
   if pedido_ is null then raise exception 'Falta el número de pedido'; end if;
   select name into como from products where id = producto_;
   if not found then raise exception 'Ese producto ya no está'; end if;
+  if exists (select 1 from products p where p.id = producto_ and p.lleva <> '[]') then raise exception 'Ese no tiene stock propio: sale de otros productos'; end if;
   insert into stock (product_id) values (producto_) on conflict (product_id) do nothing;
   select * into s from stock where product_id = producto_ for update;  -- de a uno por producto: dos personas a la vez no pisan la cuenta
   select * into m from stock_movimientos where pedido = pedido_;
@@ -977,7 +1001,6 @@ create or replace function venta_crear(canal text, cliente text, contacto text, 
 returns bigint language plpgsql security definer set search_path = public as $$
 declare
   n bigint;
-  puestos int;
 begin
   if not puede('ventas') then raise exception 'Tu usuario no puede anotar ventas' using errcode = '42501'; end if;
   select v.id into n from ventas v where v.clave = venta_crear.clave;
@@ -989,11 +1012,13 @@ begin
   values (canal, left(trim(cliente), 80), left(trim(coalesce(contacto, '')), 80), left(trim(coalesce(direccion, '')), 160), left(trim(coalesce(referencia, '')), 60), left(trim(coalesce(nota, '')), 300),
           pedido_qr, auth.uid(), quien_soy(), clave)
   returning id into n;
-  insert into venta_items (venta_id, product_id, producto, cantidad)
-  select n, p.id, p.name, x.suma from (select (e ->> 'id')::bigint as cual, sum((e ->> 'cantidad')::int)::int as suma from jsonb_array_elements(items) e group by 1) x
-    join products p on p.id = x.cual where x.suma between 1 and 1000000;
-  get diagnostics puestos = row_count;
-  if puestos <> (select count(distinct e ->> 'id') from jsonb_array_elements(items) e) then raise exception 'Revisá los productos y las cantidades'; end if;
+  -- un kit se anota con su nombre y se despacha por partes
+  if exists (select 1 from (select (e ->> 'id')::bigint as cual, sum((e ->> 'cantidad')::int) as suma from jsonb_array_elements(items) e group by 1) x
+              where x.suma is null or x.suma not between 1 and 1000000 or not exists (select 1 from partes_de(x.cual))) then raise exception 'Revisá los productos y las cantidades'; end if;
+  insert into venta_items (venta_id, product_id, producto, cantidad, de)
+  select n, p.id, p.name, sum(x.suma * y.unidades)::int, left(coalesce(string_agg(distinct o.name, ' + ') filter (where o.id <> p.id), ''), 300)
+    from (select (e ->> 'id')::bigint as cual, sum((e ->> 'cantidad')::int)::int as suma from jsonb_array_elements(items) e group by 1) x
+    join products o on o.id = x.cual cross join lateral partes_de(x.cual) y join products p on p.id = y.producto group by p.id, p.name;
   if pedido_qr is not null then
     update pedidos p set estado = 'cerrado', atendio = quien_soy(), atendido_at = now() where p.id = pedido_qr;
   end if;
@@ -1063,25 +1088,32 @@ language sql stable security definer set search_path = public as $$
    order by case when ventas_para.vuelve then -v.id else v.id end limit 60
 $$;
 
--- Cuánto dice Mercado Libre que hay de cada producto. La misma mercadería suele estar en varias publicaciones con el mismo número: no se suman, vale la
--- activa que más tenga. Las variantes de una misma publicación sí se suman. Las de kits no cuentan: no dicen cuánto hay de cada cosa.
-create or replace function stock_de_ml()
-returns table (product_id bigint, hay int) language sql stable security definer set search_path = public as $$
-  select distinct on (x.product_id) x.product_id, least(x.hay, 1000000)::int
-    from (select p.product_id, p.item, bool_or(p.activa) as activa, sum(greatest(p.stock, 0)::bigint * p.unidades) as hay
-            from ml_publicaciones p where p.product_id is not null and p.ademas = '[]' and not p.ignorar and p.stock is not null group by 1, 2) x
-   order by x.product_id, x.activa desc, x.hay desc
+-- Cuánto dice Mercado Libre que hay de cada producto. En el nuestro (`hay`): la misma mercadería suele estar en varias publicaciones con el mismo número, así
+-- que no se suman: vale la activa que más tenga. Las variantes de una misma publicación sí se suman. En el de ellos (`en_full`) cada pila tiene su número de
+-- inventario: se suman, cada una una vez. Las de kits no cuentan: no dicen cuánto hay de cada cosa.
+drop function if exists stock_lista();
+drop function if exists stock_de_ml();
+create function stock_de_ml()
+returns table (product_id bigint, hay int, en_full int) language sql stable security definer set search_path = public as $$
+  with p as (select y.producto, m.* from ml_publicaciones m cross join lateral (select max(z.producto) as producto from partes_de(m.product_id) z having count(*) = 1 and max(z.unidades) = 1) y
+              where m.ademas = '[]' and not m.ignorar),
+  aca as (select distinct on (x.producto) x.producto, x.hay
+            from (select p.producto, p.item, bool_or(p.activa) as activa, sum(greatest(p.stock, 0)::bigint * p.unidades) as hay from p where p.stock is not null group by 1, 2) x
+           order by x.producto, x.activa desc, x.hay desc),
+  alla as (select x.producto, sum(x.en_full) as en_full
+             from (select distinct on (p.producto, coalesce(nullif(p.inventario, ''), p.item || p.variante)) p.producto, greatest(p.en_full, 0)::bigint * p.unidades as en_full
+                     from p where p.en_full is not null order by p.producto, coalesce(nullif(p.inventario, ''), p.item || p.variante), p.unidades) x group by 1)
+  select coalesce(aca.producto, alla.producto), least(aca.hay, 1000000)::int, least(alla.en_full, 1000000)::int from aca full join alla on alla.producto = aca.producto
 $$;
 
 -- Lo que ve cada uno en la pantalla Stock. Quien solo cuenta no recibe las cantidades. `provisorio`: de lo que todavía no se contó, lo que dice Mercado
--- Libre. Es solo para mostrar: no es una cantidad nuestra, no se mueve ni deja movimientos, y desaparece cuando se cuenta.
-drop function if exists stock_lista();
+-- Libre. `en_full`: lo que hay en su depósito. Son solo para mostrar: no son cantidades nuestras, no se mueven ni dejan movimientos. El provisorio desaparece al contar.
 create function stock_lista()
-returns table (product_id bigint, cantidad int, unidad text, minimo int, contado boolean, contado_at timestamptz, vendido int, provisorio int)
+returns table (product_id bigint, cantidad int, unidad text, minimo int, contado boolean, contado_at timestamptz, vendido int, provisorio int, en_full int)
 language sql stable security definer set search_path = public as $$
   select coalesce(s.product_id, m.product_id), case when puede('escaneo') then s.cantidad end, coalesce(s.unidad, 'unidad'), case when puede('escaneo') then s.minimo end, s.cantidad is not null, s.contado_at,
          case when puede('escaneo') then (select coalesce(sum(i.cantidad - i.despachado), 0)::int from venta_items i join ventas v on v.id = i.venta_id where v.estado = 'pendiente' and i.product_id = s.product_id) end,
-         case when puede('escaneo') and s.cantidad is null then m.hay end
+         case when puede('escaneo') and s.cantidad is null then m.hay end, case when puede('escaneo') then m.en_full end
     from stock s full join stock_de_ml() m on m.product_id = s.product_id where puede('escaneo') or puede('conteo')
 $$;
 
@@ -1270,7 +1302,7 @@ end $$;
 create or replace function ml_por_salir()
 returns table (venta bigint, orden text, envio text) language sql stable security definer set search_path = public as $$
   select distinct on (v.id) v.id, l.orden, l.envio from ventas v join ml_lineas l on l.venta_id = v.id
-   where v.canal = 'mercadolibre' and v.estado = 'pendiente' and not l.cancelada and l.envio <> '-' and not pide_qr()
+   where v.canal = 'mercadolibre' and v.estado = 'pendiente' and not l.cancelada and not l.de_full and l.envio <> '-' and not pide_qr()
    order by v.id, l.envio desc, l.orden limit 400
 $$;
 -- [{ venta, cuando }]. Solo la llama el servidor.
@@ -2056,7 +2088,7 @@ grant select on ml_lineas, products to service_role;
 grant select on ml_publicaciones, ml_lineas to authenticated;
 create policy "ml publicaciones read" on ml_publicaciones for select to authenticated using ((select puede('ventas')));
 create policy "ml lineas read" on ml_lineas for select to authenticated using ((select puede('ventas')));
-revoke all on function ml_debe(bigint), ml_armar(bigint), ml_orden(jsonb), ml_unir(jsonb, text), ml_vincular(jsonb) from public, anon, authenticated;
+revoke all on function partes_de(bigint), ml_debe(bigint), ml_armar(bigint), ml_orden(jsonb), ml_unir(jsonb, text), ml_vincular(jsonb) from public, anon, authenticated;
 grant execute on function ml_orden(jsonb), ml_unir(jsonb, text) to service_role;
 grant execute on function ml_vincular(jsonb) to authenticated;
 

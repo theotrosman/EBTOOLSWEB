@@ -593,8 +593,8 @@ class Stock(unittest.TestCase):
 
 class MercadoLibre(Stock):
     """Las ventas que entran solas. Hereda lo de Stock para contar y mover; sus pruebas no se repiten."""
-    def orden(self, n, cuanto=2, item="MLA1", pack="", cancelada="false", variante="", envio=""):
-        o = {"envio": envio, "orden": "%d-%s" % (self.p, n), "pack": pack and "%d-%s" % (self.p, pack), "fecha": "2026-01-01T10:00:00Z", "cliente": "LUIS", "cancelada": cancelada == "true", "items": [{"item": "%s-%d" % (item, self.p), "variante": variante, "titulo": "Clips", "cantidad": cuanto}]}
+    def orden(self, n, cuanto=2, item="MLA1", pack="", cancelada="false", variante="", envio="", **mas):
+        o = {**mas, "envio": envio, "orden": "%d-%s" % (self.p, n), "pack": pack and "%d-%s" % (self.p, pack), "fecha": "2026-01-01T10:00:00Z", "cliente": "LUIS", "cancelada": cancelada == "true", "items": [{"item": "%s-%d" % (item, self.p), "variante": variante, "titulo": "Clips", "cantidad": cuanto}]}
         return psql("set role service_role; select ml_orden('%s')" % json.dumps(o)).split("\n")[-1]
 
     def unir(self, item="MLA1", producto=None, unidades=1, ignorar=False, quien="vende"):
@@ -676,9 +676,9 @@ class MercadoLibre(Stock):
         self.assertEqual(self.orden(6, cancelada="true"), "salteada")
         self.assertEqual(self.hay(), "100")
 
-    def publicada(self, item, stock, activa=True, variante="", unidades=1, ignorar=False):
-        psql("insert into ml_publicaciones (item, variante, titulo, product_id, stock, activa, unidades, ignorar) values ('%s-%d', '%s', 'x', %d, %s, %s, %d, %s)"
-             % (item, self.p, variante, self.p, "null" if stock is None else stock, activa, unidades, ignorar))
+    def publicada(self, item, stock, activa=True, variante="", unidades=1, ignorar=False, en_full=None, inventario="", producto=None):
+        psql("insert into ml_publicaciones (item, variante, titulo, product_id, stock, activa, unidades, ignorar, en_full, inventario) values ('%s-%d', '%s', 'x', %d, %s, %s, %d, %s, %s, '%s')"
+             % (item, self.p, variante, producto or self.p, "null" if stock is None else stock, activa, unidades, ignorar, "null" if en_full is None else en_full, inventario))
 
     def en_lista(self, quien="jefa"):
         return como(quien, "select coalesce(provisorio::text, '-') || '|' || coalesce(cantidad::text, '-') || '|' || contado from stock_lista() where product_id = %d" % self.p)
@@ -710,6 +710,75 @@ class MercadoLibre(Stock):
         self.assertEqual(self.movimientos(), "0")
         self.assertTrue(self.contar(7)["primero"], "no se compara con lo que decía Mercado Libre")
         self.assertEqual([self.en_lista(q) for q in ("jefa", "cuenta")], ["-|7|true", "-|-|true"])
+        self.assertTrue(self.revisar()["ok"])
+
+    def test_lo_que_hay_en_full(self):
+        """El depósito de Mercado Libre va aparte del nuestro. Dos publicaciones de la misma pila no se suman; las de pilas distintas, sí."""
+        ver = lambda quien="jefa": como(quien, "select coalesce(provisorio::text, '-') || '|' || coalesce(en_full::text, '-') from stock_lista() where product_id = %d" % self.p)
+        self.publicada("MLA1", None, en_full=10, inventario="A%d" % self.p)
+        self.publicada("MLA2", None, en_full=10, inventario="A%d" % self.p)
+        self.publicada("MLA3", None, en_full=4, unidades=3, inventario="B%d" % self.p)
+        self.assertEqual([ver(q) for q in ("jefa", "mueve", "cuenta")], ["-|22", "-|22", "-|-"])
+        self.publicada("MLA4", 6)
+        self.publicada("MLA5", None, en_full=1)
+        self.publicada("MLA6", None, en_full=50, ignorar=True)
+        self.assertEqual(ver(), "6|23")
+        self.contar(9)
+        self.assertEqual(ver(), "-|23", "lo de allá sigue estando después de contar lo de acá")
+
+    def test_lo_de_full_no_sale_del_nuestro(self):
+        """Lo que despacha Mercado Libre desde su depósito entra como venta ya salida: no resta, y no hay que despacharla ni escanearla."""
+        self.contar(100)
+        self.assertEqual((self.orden(1, 3, envio="90", de_full=True), self.orden(1, 3, envio="90", de_full=True)), ("nueva", "igual"))
+        self.assertEqual(self.la(1), "despachada", "sin saber todavía qué es")
+        self.unir()
+        self.assertEqual((self.la(1), self.hay(), self.movimientos()), ("despachada", "100", "1"))
+        self.assertEqual(psql("select v.despachada_at = v.created_at, l.de_full from ventas v join ml_lineas l on l.venta_id = v.id where v.id = %s" % self.id(1)), "t|t")
+        self.verificar(False)
+        self.unir(unidades=2)
+        self.assertEqual(self.la(1), "despachada", "cambiar qué lleva no la vuelve a abrir")
+        # un carrito con algo de cada depósito: hay que despachar solo lo nuestro, y se pregunta por ese envío
+        self.orden(2, 2, pack="p", envio="50")
+        self.orden(3, 5, pack="p", envio="99", de_full=True)
+        self.assertEqual(self.la("p"), "pendiente|4/0")
+        self.assertIn(self.id("p") + "|50", psql("set role service_role; select venta, envio from ml_por_salir()").split("\n"))
+        psql("set role service_role; select ml_salio('%s')" % json.dumps([{"venta": int(self.id("p")), "cuando": None}]))
+        self.assertEqual((self.la("p"), self.hay()), ("despachada|4/4", "96"))
+        self.orden(1, cancelada="true")
+        self.assertEqual((self.la(1), self.hay()), ("cancelada", "96"))
+        self.assertTrue(self.revisar()["ok"])
+
+    def test_lo_que_sale_de_otros_productos(self):
+        """Un kit del catálogo que se arma con otros, y el mismo producto cargado dos veces: no tienen stock propio. Se venden con su nombre y sale lo que llevan."""
+        nuevo = lambda nombre, lleva="[]": int(psql("insert into products (name, lleva) values ('%s', '%s') returning id" % (nombre, lleva if isinstance(lleva, str) else json.dumps(lleva))))
+        parte = lambda p, n=1: {"producto": p, "unidades": n}
+        cajas = nuevo("Cajas")
+        kit, doble, roto = nuevo("Kit", [parte(self.p), parte(cajas, 2)]), nuevo("Clips repetidos", [parte(self.p)]), nuevo("Roto", [parte(999999)])
+        items = lambda n: psql("select string_agg(i.producto || ' ' || i.cantidad || '/' || i.de, ', ' order by i.product_id) from venta_items i where i.venta_id = %s" % n)
+        n = self.vender(0, items=[{"id": kit, "cantidad": 3}, {"id": doble, "cantidad": 1}, {"id": self.p, "cantidad": 1}])
+        self.assertEqual(items(n), "Clips 5/Clips repetidos + Kit, Cajas 6/Kit")
+        self.assertEqual(items(self.vender(2)), "Clips 2/")
+        for malo in (kit, doble):
+            for s in ("select stock_contar(%d, 5, '', '%s')", "select stock_mover(%d, 5, 'compra', '', '%s')"):
+                with self.assertRaisesRegex(Error, "no tiene stock propio", msg=s):
+                    como("jefa", s % (malo, self.pedido()))
+        with self.assertRaisesRegex(Error, "Revisá los productos"):
+            self.vender(0, items=[{"id": roto, "cantidad": 1}])
+        # se despacha por partes
+        self.contar(100)
+        self.mover(5, "venta", venta=n)
+        self.assertEqual((self.venta(n), self.hay()), ("pendiente|5|5|0", "95"))
+        # en Mercado Libre, igual: la publicación puede decir el kit o sus partes
+        self.orden(1, 2)
+        self.unir(producto=kit, unidades=2)
+        self.assertEqual(psql("select string_agg(i.producto || ' ' || i.cantidad, ', ' order by i.product_id) from venta_items i where i.venta_id = %s" % self.id(1)), "Clips 4, Cajas 8")
+        # lo que dice Mercado Libre del repetido es del que se cuenta; lo del kit no dice cuánto hay de cada cosa
+        self.publicada("MLA7", 31, producto=doble)
+        self.publicada("MLA8", 500, producto=kit)
+        self.assertEqual(psql("select product_id, hay from stock_de_ml() where product_id in (%d, %d, %d, %d)" % (self.p, cajas, kit, doble)), "%d|31" % self.p)
+        for malo in ("{}", "5", json.dumps([parte(self.p)] * 21)):
+            with self.assertRaises(Error, msg=malo):
+                psql("update products set lleva = '%s' where id = %d" % (malo, kit))
         self.assertTrue(self.revisar()["ok"])
 
     def verificar(self, prendida):

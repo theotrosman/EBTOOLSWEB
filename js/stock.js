@@ -25,42 +25,68 @@ const Stock = (() => {
   const miles = n => Number(n).toLocaleString('es-AR');
   const cosas = (n, u) => `${miles(n)} ${u === 'caja' ? (Math.abs(n) === 1 ? 'caja' : 'cajas') : Math.abs(n) === 1 ? 'unidad' : 'unidades'}`;
   const cuando = iso => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-  const fila = id => filas.get(id) || { cantidad: null, unidad: 'unidad', minimo: null, contado: false, contado_at: null };
+  const VACIA = { cantidad: null, unidad: 'unidad', minimo: null, contado: false, contado_at: null };
+  /** Un producto puede no tener stock propio (`lleva`): un kit que se arma con otros, que alcanza hasta donde llega la parte que menos hay, o el mismo
+      producto cargado dos veces, que es el otro. La base hace lo mismo al vender (partes_de, en db/schema.sql). */
+  const lleva = id => state.products.find(p => p.id === id)?.lleva || [], propio = p => !p.lleva?.length;
+  function fila(id) {
+    const l = lleva(id); if (!l.length) return filas.get(id) || VACIA;
+    if (l.length === 1 && l[0].unidades === 1) return filas.get(l[0].producto) || VACIA;
+    const p = l.map(x => ({ ...(filas.get(x.producto) || VACIA), veces: x.unidades })), n = p.map(f => f.contado ? f.cantidad : f.provisorio), contado = p.every(f => f.contado);
+    const para = n.every(x => x != null) ? Math.min(...p.map((f, i) => Math.floor(n[i] / f.veces))) : null;
+    return { ...VACIA, contado, cantidad: contado ? para : null, provisorio: contado ? null : para };
+  }
+  const nombre = id => state.products.find(p => p.id === id)?.name || 'Un producto que ya no está';
+  /** De dónde sale lo que no tiene stock propio. */
+  const deDonde = l => l.length === 1 && l[0].unidades === 1 ? `Es lo mismo que ${nombre(l[0].producto)}` : `Se arma con ${l.length === 1 ? cosas(l[0].unidades, 'unidad') + ' de ' + nombre(l[0].producto) : l.length + ' productos'}`;
   const plano = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const fallo = e => /42883|42P01|42703|PGRST20[25]/.test(e.code || '') ? 'Falta actualizar la base: hay que correr db/schema.sql en Supabase.' : e.code ? e.message : 'No hay internet.';
 
   // ---------- lista de productos ----------
   /** Lo que todavía no se contó puede traer el número de Mercado Libre. Es para tener una idea: no se suma ni se resta, y al contar desaparece. */
   const provisorio = f => !f.contado && f.provisorio != null;
+  const soloFull = f => !f.contado && f.provisorio == null && f.en_full != null;
   const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['prov', 'Provisorio', provisorio], ['falta', 'Sin contar', f => !f.contado && !provisorio(f)]];
   const orden = f => f.contado ? 2 : provisorio(f) ? 1 : 0;
   function pintarProductos() {
     const q = plano(busca).split(/\s+/).filter(Boolean);
-    const hay = FILTROS.map(([k, t, si]) => [k, t, state.products.filter(p => si(fila(p.id))).length]).filter(([k, , n]) => (k !== 'poco' && k !== 'nada' || mueve()) && (n || !k));
+    const hay = FILTROS.map(([k, t, si]) => [k, t, state.products.filter(p => (!k || propio(p)) && si(fila(p.id))).length]).filter(([k, , n]) => (k !== 'poco' && k !== 'nada' || mueve()) && (n || !k));
     if (!hay.some(([k]) => k === filtro)) filtro = '';
     $('st-pills').innerHTML = hay.map(([k, t, n]) => `<button type="button" class="pill${k === filtro ? ' on' : ''}${k === 'poco' || k === 'nada' ? ' ojo' : k === 'prov' ? ' prov' : ''}" data-f="${k}">${t} <b>${n}</b></button>`).join('');
     const si = FILTROS.find(([k]) => k === filtro)[2];
     $('st-familia').hidden = !familia; $('st-familia').querySelector('span').textContent = familia && Usos.FAMILIAS[familia].nombre;
-    const l = state.products.filter(p => si(fila(p.id)) && (!familia || Usos.FAMILIAS[familia].es(p)) && q.every(x => plano(p.name).includes(x))).sort((a, b) => orden(fila(b.id)) - orden(fila(a.id)) || a.name.localeCompare(b.name, 'es'));
-    const faltan = state.products.filter(p => !fila(p.id).contado).length;
+    const l = state.products.filter(p => (!filtro || propio(p)) && si(fila(p.id)) && (!familia || Usos.FAMILIAS[familia].es(p)) && q.every(x => plano(p.name).includes(x))).sort((a, b) => orden(fila(b.id)) - orden(fila(a.id)) || a.name.localeCompare(b.name, 'es'));
+    const faltan = state.products.filter(p => propio(p) && !fila(p.id).contado).length;
     $('st-prov').hidden = !l.some(p => provisorio(fila(p.id)));
-    $('st-prov').innerHTML = `<b>Stock provisorio</b><p>Los números en amarillo son los que dice Mercado Libre: todavía no se contaron. Cuando contás un producto, queda el número real. <strong>${faltan === 1 ? 'Falta contar 1 producto' : `Faltan contar ${miles(faltan)} productos`}.</strong></p>`;
+    $('st-prov').innerHTML = `<b>Stock provisorio</b><p>Los números en amarillo son los que dice Mercado Libre: todavía no se contaron. Cuando contás un producto, queda el número real.${l.some(p => soloFull(fila(p.id))) ? ' Los que dicen «En Full» están en el depósito de Mercado Libre, no en el tuyo.' : ''} <strong>${faltan === 1 ? 'Falta contar 1 producto' : `Faltan contar ${miles(faltan)} productos`}.</strong></p>`;
     $('st-lista').innerHTML = l.map(p => {
-      const f = fila(p.id), poco = f.contado && f.minimo && f.cantidad <= f.minimo;
-      return `<button type="button" class="st-item" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="" loading="lazy">` : ''}</span><b>${esc(p.name)}</b>
-        ${provisorio(f) ? `<span class="st-num prov"><strong>${miles(f.provisorio)}</strong>${esc(cosas(f.provisorio, f.unidad).split(' ')[1])}<em>Provisorio</em></span>` : !f.contado ? '<span class="tag">Sin contar</span>' : mueve() ? `<span class="st-num${poco || !f.cantidad ? ' poco' : ''}"><strong>${miles(f.cantidad)}</strong>${esc(cosas(f.cantidad, f.unidad).split(' ')[1])}${f.vendido ? `<em>${miles(f.vendido)} por salir</em>` : ''}</span>` : `<span class="tag">${f.contado_at ? 'Contado ' + esc(relativeTime(f.contado_at)) : ''}</span>`}</button>`;
+      const f = fila(p.id), poco = f.contado && f.minimo && f.cantidad <= f.minimo, l = lleva(p.id);
+      return `<button type="button" class="st-item" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="" loading="lazy">` : ''}</span><b>${esc(p.name)}${l.length ? `<small>${esc(deDonde(l))}</small>` : ''}</b>
+        ${provisorio(f) ? `<span class="st-num prov"><strong>${miles(f.provisorio)}</strong>${esc(cosas(f.provisorio, f.unidad).split(' ')[1])}<em>Provisorio</em></span>` : soloFull(f) ? `<span class="st-num full"><strong>${miles(f.en_full)}</strong>${esc(cosas(f.en_full, f.unidad).split(' ')[1])}<em>En Full</em></span>` : !f.contado ? (l.length ? '' : '<span class="tag">Sin contar</span>') : mueve() ? `<span class="st-num${poco || !f.cantidad ? ' poco' : ''}"><strong>${miles(f.cantidad)}</strong>${esc(cosas(f.cantidad, f.unidad).split(' ')[1])}${f.vendido ? `<em>${miles(f.vendido)} por salir</em>` : ''}</span>` : `<span class="tag">${f.contado_at ? 'Contado ' + esc(relativeTime(f.contado_at)) : ''}</span>`}</button>`;
     }).join('') || '<div class="empty">No encontré ningún producto con eso.</div>';
   }
 
   // ---------- la hoja: sumar, restar o contar ----------
   const nuevoPedido = () => crypto.randomUUID();
   function abrirHoja(id) {
+    const l = lleva(id);
+    if (l.length === 1 && l[0].unidades === 1) return abrirHoja(l[0].producto);
+    if (l.length) return abrirPartes(id);
     const p = state.products.find(x => x.id === id), f = fila(id);
     const modos = [...(mueve() && f.contado ? ['entro', 'salio'] : []), ...(cuenta() ? ['conteo'] : [])];
     h = { p, modos, modo: modos.includes('salio') ? 'salio' : modos[0] || '', motivo: 'venta', n: '', pedido: nuevoPedido() };
     pintarHoja();
     if (!$('st-hoja').open) $('st-hoja').showModal();
     $('st-n')?.focus();
+  }
+  /** Un kit no se suma, ni se resta, ni se cuenta: eso se hace con cada cosa que lleva. */
+  function abrirPartes(id) {
+    const p = state.products.find(x => x.id === id), d = $('st-hoja');
+    h = { p, modos: [], modo: '' };
+    d.className = 'st-hoja';
+    d.innerHTML = `<div class="st-cab"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="">` : ''}</span><div><h3 id="st-hoja-t">${esc(p.name)}</h3><p>No tiene stock propio: cuando se vende, sale todo esto.</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>
+      <div class="et-res st-partes">${lleva(id).map(x => { const o = state.products.find(y => y.id === x.producto), f = fila(x.producto); return o ? `<button type="button" data-parte="${o.id}"><span class="st-foto">${o.img ? `<img src="${esc(mini(o.img, 120))}" alt="">` : ''}</span><b>${esc(x.unidades)} × ${esc(o.name)}<small>${!mueve() ? '' : f.contado ? `Quedan ${esc(cosas(f.cantidad, f.unidad))}` : provisorio(f) ? `${esc(cosas(f.provisorio, f.unidad))}, provisorio` : 'Sin contar'}</small></b></button>` : ''; }).join('')}</div>`;
+    if (!d.open) d.showModal();
   }
   /** Lo que leyó la cámara. Devuelve qué decir si no sirve; si sirve, abre el producto. */
   function escaneado(texto) {
@@ -76,7 +102,7 @@ const Stock = (() => {
   function cabeza() {
     const f = fila(h.p.id);
     return `<div class="st-cab"><span class="st-foto">${h.p.img ? `<img src="${esc(mini(h.p.img, 160))}" alt="">` : ''}</span><div><h3 id="st-hoja-t">${esc(h.p.name)}</h3>
-      <p>${provisorio(f) ? `Todavía no se contó. El número en amarillo es de Mercado Libre${cuenta() ? ': contá lo que haya' : ''}.` : !f.contado ? 'Todavía no se contó' : h.modo === 'conteo' || !mueve() ? 'Contá todo lo que haya, sin mirar el sistema' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>`;
+      <p>${provisorio(f) ? `Todavía no se contó. El número en amarillo es de Mercado Libre${cuenta() ? ': contá lo que haya' : ''}.` : !f.contado ? 'Todavía no se contó' : h.modo === 'conteo' || !mueve() ? 'Contá todo lo que haya, sin mirar el sistema' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}${f.en_full != null ? `<br>En Full hay ${miles(f.en_full)}: no van en este número.` : ''}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>`;
   }
   function pintarHoja() {
     const f = fila(h.p.id), d = $('st-hoja');
@@ -482,6 +508,7 @@ const Stock = (() => {
       if (e.target === d) return cerrarHoja();  // tocó afuera
       const b = e.target.closest('button'); if (!b || !h) return;
       const x = b.dataset;
+      if (x.parte) return abrirHoja(Number(x.parte));
       if (x.k) return tecla(x.k);
       if (x.venta !== undefined) { if (h.dudoso && String(h.venta || 0) !== x.venta) return; return conVenta(Number(x.venta)); }
       if (x.modo) { if (h.dudoso) return; h.modo = x.modo; h.motivo = MOTIVOS[x.modo]?.[0][0] || ''; h.n = ''; pintarHoja(); $('st-n').focus(); return; }

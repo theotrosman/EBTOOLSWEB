@@ -758,6 +758,42 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#st-prov strong")).to_have_text("Faltan contar 3 productos.")
         self.sin_fallas()
 
+    def test_stock_de_kits_repetidos_y_full(self):
+        """Lo que se arma con otros alcanza hasta donde llega la parte que menos hay, y no se toca: se cuenta cada parte. Lo que está en Full se dice aparte."""
+        sin = {"cantidad": None, "unidad": "unidad", "minimo": None, "contado": False, "contado_at": None, "vendido": 0, "provisorio": None, "en_full": None}
+        parte = lambda p, n=1: {"producto": p, "unidades": n}
+        base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera"), producto(9, name="Kit " + MALO, lleva=[parte(7), parte(8, 2)]), producto(10, name="Picadora repetida", lleva=[parte(7)]),
+                             producto(11, name="Exprimidor"), producto(12, name="Kit sin datos", lleva=[parte(8), parte(13)]), producto(13, name="Mangas")]}
+        hay = [{**self.HAY[0], "minimo": None, "provisorio": None, "en_full": 5}, {"product_id": 8, **sin, "provisorio": 13}, {"product_id": 11, **sin, "en_full": 1030}]
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p = self.deposito("todo", hay, base=base, ancho=ancho)
+                uno = lambda i: p.locator(f".st-item[data-p='{i}']")
+                expect(uno(9).locator(".st-num.prov")).to_have_text("6unidadesProvisorio")  # 240 picadoras, pero solo 13 tijeras y lleva dos
+                expect(uno(9).locator("b small")).to_have_text("Se arma con 2 productos")
+                expect(uno(10).locator(".st-num")).to_have_text("240cajas")
+                expect(uno(10).locator("b small")).to_have_text("Es lo mismo que Picadora")
+                expect(uno(11).locator(".st-num.full")).to_have_text("1.030unidadesEn Full")
+                expect(uno(12)).to_have_text(re.compile(r"^\s*Kit sin datosSe arma con 2 productos\s*$"))
+                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 7", "Provisorio 1", "Sin contar 2"])
+                expect(p.locator("#st-prov")).to_contain_text("Los que dicen «En Full» están en el depósito de Mercado Libre, no en el tuyo. Faltan contar 3 productos.")
+                self.assertEqual(self.axe(p), [])
+                uno(9).click()
+                expect(p.locator("#st-hoja .st-cab p")).to_have_text("No tiene stock propio: cuando se vende, sale todo esto.")
+                expect(p.locator("#st-hoja [data-parte] b")).to_have_text(["1 × PicadoraQuedan 240 cajas", "2 × Tijera13 unidades, provisorio"])
+                self.assertEqual(p.locator("#st-n, #st-dale").count(), 0, "un kit no se suma, ni se resta, ni se cuenta")
+                self.assertEqual(self.axe(p), [])
+                p.click("#st-hoja [data-parte='7']")
+                expect(p.locator("#st-hoja-t")).to_have_text("Picadora")
+                expect(p.locator("#st-hoja .st-cab p")).to_have_text("Quedan 240 cajasEn Full hay 5: no van en este número.")
+                p.click("#st-hoja [data-h=cerrar]")
+                self.assertEqual(p.evaluate("Stock.escaneado('https://www.ebtools.com.ar/q/10')"), "")
+                expect(p.locator("#st-hoja-t")).to_have_text("Picadora")  # el sticker del repetido abre el que se cuenta
+                p.click("#st-hoja [data-h=cerrar]")
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.assertIsNone(p.evaluate("window.__x || null"))
+                self.sin_fallas()
+
     def test_stock_provisorio_para_quien_no_cuenta(self):
         """Quien solo escanea ve el número pero no puede contar; a quien solo cuenta no le llega; y con la base sin actualizar queda como antes."""
         fila = {"product_id": 7, "cantidad": None, "unidad": "unidad", "minimo": None, "contado": False, "contado_at": None, "vendido": 0}
@@ -1063,6 +1099,35 @@ class Navegador(unittest.TestCase):
         self.assertEqual((a, a["motivo"], a["nota"], "venta" in a), (b, "venta", "2000012345", False))
         self.sin_fallas()
 
+    def test_ventas_de_full_y_de_kits(self):
+        """Las de Full ya salieron, y no de acá. De un kit se ve con qué nombre se vendió y todo lo que hay que despachar."""
+        venta = lambda i, items, lineas=(), **k: {**self.VENTA, "id": i, "cliente": "Luis", "contacto": "", "direccion": "", "nota": "", "referencia": "", "canal": "mercadolibre" if lineas else "directo", "ml_id": lineas and "2000", "ml_lineas": list(lineas),
+                                                  "venta_items": [{"product_id": p, "producto": q, "cantidad": n, "despachado": 0, "devuelto": 0, "de": de} for p, q, n, de in items], **k}
+        linea = lambda titulo, n=1, full=False, **k: {"orden": "1", "item": "MLA1", "variante": "", "cantidad": n, "cancelada": False, "envio": "7", "de_full": full, "ml_publicaciones": {"titulo": titulo, "product_id": 7, "ignorar": False, "unidades": 1, "ademas": [], **k}}
+        base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera"), producto(9, name="Kit de los dos", lleva=[{"producto": 7, "unidades": 1}, {"producto": 8, "unidades": 2}])],
+                "ventas": [venta(41, [], [linea("Todo de Full " + MALO, 3, True, product_id=None)], estado="despachada"), venta(42, [(7, "Picadora", 2, ""), (8, "Tijera", 4, "")], [linea("Kit " + MALO, 2, ademas=[{"producto": 8, "unidades": 2}]), linea("Mangas", 1, True)]),
+                           venta(43, [(7, "Picadora", 1, "Kit de los dos")]), venta(44, [(7, "Picadora", 1, "")], [linea("Una sola")])]}
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p = self.deposito(["ventas"], base=base, pestana="ventas", ancho=ancho, fondo={"qr_ver": False})
+                v = lambda n: p.locator(".ve-item").nth(n)
+                expect(p.locator(".ve-item")).to_have_count(4)
+                expect(v(0).locator("li")).to_have_text(["3 Todo de Full " + MALO + "Full: la despacha Mercado Libre de su depósito"])
+                self.assertEqual(v(0).locator("button").count(), 0, "no hay nada que hacer: ni despacharla, ni decir qué producto es")
+                expect(v(1).locator(".ve-kit")).to_have_text(["2 × Kit " + MALO])
+                expect(v(1).locator("li")).to_have_text([re.compile("^2 PicadoraFalta que salga"), re.compile("^4 TijeraFalta que salga"), re.compile("^1 MangasFull: ")])
+                expect(v(2).locator("li")).to_have_text(re.compile("^1 PicadoraKit de los dosFalta que salga"))
+                self.assertEqual(v(3).locator(".ve-kit").count(), 0, "si es una sola cosa no hace falta repetirlo")
+                self.assertEqual(self.axe(p), [])
+                p.click("#ve-nueva")
+                p.fill("#ve-buscar", "kit")
+                p.click("#ve-res [data-p='9']")
+                expect(p.locator("#ve-items b")).to_have_text("Kit de los dosSale: Picadora, 2 × Tijera")
+                self.assertEqual(self.axe(p), [])
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.assertIsNone(p.evaluate("window.__x || null"))
+                self.sin_fallas()
+
     def test_anotar_una_venta(self):
         p = self.deposito(["ventas"], base={"ventas": [self.VENTA]}, pestana="ventas")
         self.assertEqual(self.pestanas(p), ["ventas"])
@@ -1109,13 +1174,16 @@ class Navegador(unittest.TestCase):
     def test_informe_de_ventas(self):
         """Un Excel de un día, una semana, un mes, un año o los días que se elijan. Dice desde qué fecha y hora hay ventas de Mercado Libre."""
         cosa = lambda q, n: {"producto": q, "cantidad": n}
-        linea = lambda q, n, precio, id_=None, cancelada=False: {"cantidad": n, "cancelada": cancelada, "precio": precio, "ml_publicaciones": {"titulo": q, "product_id": id_}}
+        linea = lambda q, n, precio, id_=None, cancelada=False, full=False, **k: {"cantidad": n, "cancelada": cancelada, "precio": precio, "de_full": full, "ml_publicaciones": {"titulo": q, "product_id": id_, "unidades": 1, "ademas": [], "ignorar": False, **k}}
         venta = lambda i, canal, dia, cosas=(), lineas=(), **k: {"id": i, "created_at": "2026-01-%02dT15:30:00Z" % dia, "canal": canal, "cliente": "Luis", "contacto": "", "direccion": "", "referencia": "", "nota": "", "estado": "despachada",
                                                                  "despachada_at": "2026-01-%02dT18:00:00Z" % dia, "quien_nombre": "Ana", "confirmacion": None, "venta_items": list(cosas), "ml_lineas": list(lineas), **k}
         ventas = [venta(1, "mercadolibre", 6, [cosa("Clipeadora", 1), cosa("Clips", 2)], [linea("Clipeadora + 2 cajas", 1, 90000.5, 5)]),
                   venta(2, "directo", 6, [cosa("Clips", 3)], cliente="=1+1 " + MALO, nota="Con \x0b control & \"comillas\"", estado="pendiente", despachada_at=None),
                   venta(3, "mercadolibre", 7, [], [linea("Conservadora", 2, 1000), linea("Otra", 9, 500, cancelada=True)]),
-                  venta(4, "qr", 7, [cosa("Clips", 50)], estado="cancelada", despachada_at=None)]
+                  venta(4, "qr", 7, [cosa("Clips", 50)], estado="cancelada", despachada_at=None),
+                  venta(5, "mercadolibre", 7, [], [linea("Combo de Full", 2, 700, 9, full=True, ademas=[{"producto": 8, "unidades": 3}])]),
+                  venta(6, "directo", 7, [{**cosa("Clips", 1), "de": "Kit anotado"}])]
+        base_ = {"products": [producto(7, name="Clips"), producto(8, name="Tijera"), producto(9, name="Kit", lleva=[{"producto": 7, "unidades": 2}, {"producto": 8, "unidades": 1}])]}
         pedidas = []
 
         def base(r):
@@ -1125,14 +1193,14 @@ class Navegador(unittest.TestCase):
             r.fulfill(status=200, headers=self.CORS, content_type="application/json", body=json.dumps(ventas))
         for ancho in (1280, 390):
             with self.subTest(ancho=ancho):
-                p = self.deposito("todo", pestana="ventas", ancho=ancho)
+                p = self.deposito("todo", base=base_, pestana="ventas", ancho=ancho)
                 self.quedan(p, {"ml": 0, "anotadas": 0})
                 p.route(re.compile(r"/rest/v1/ventas[?]select=id[&%,]"), base)
                 p.clock.set_fixed_time("2026-01-08T15:00:00Z")
                 p.click("#ve-informe")
                 hoja, fecha, cuantas = p.locator("#in-hoja"), p.locator("#in-fecha b"), p.locator("#in-cuantas")
                 expect(fecha).to_have_text("Enero de 2026")
-                expect(cuantas).to_have_text("4 ventas")
+                expect(cuantas).to_have_text("6 ventas")
                 expect(p.locator("#in-desde")).to_have_text(re.compile(r"^Las ventas de Mercado Libre están desde el 05/01/2026 a las \d\d:42, cuando se conectó la cuenta EBTOOLS\. Las anteriores no entran\.$"))
                 expect(p.locator("[data-mover='1']")).to_be_disabled()  # todavía no hay nada más adelante
                 self.assertEqual(self.axe(p), [])
@@ -1149,7 +1217,7 @@ class Navegador(unittest.TestCase):
                 p.click(".cal .cal-dias button:text-is('6')")
                 p.click(".cal .cal-dias button:text-is('7')")
                 expect(fecha).to_have_text("Del 6 al 7 de enero")
-                expect(cuantas).to_have_text("4 ventas")
+                expect(cuantas).to_have_text("6 ventas")
                 with p.expect_download() as baja:
                     p.click("#in-bajar")
                 self.assertEqual(baja.value.suggested_filename, "ventas-2026-01-06-al-2026-01-07.xlsx")
@@ -1159,12 +1227,15 @@ class Navegador(unittest.TestCase):
                 self.assertEqual(list(h), ["Resumen", "Productos", "Día por día", "Publicaciones", "Venta por venta"])
                 self.assertEqual(h["Resumen"][0], ["Ventas: Del 6 al 7 de enero"])
                 self.assertIn("están desde el 05/01/2026", h["Resumen"][2][0])
-                self.assertEqual(h["Resumen"][5:9], [["Mercado Libre", 2, 5, 0, 0, 92000.5], ["Directa", 1, 3, 1, 0, None], ["Pedido por QR", 0, 0, 0, 1, None], ["Total", 3, 8, 1, 1, 92000.5]])
-                self.assertEqual(h["Productos"][1:], [["Clips", 5, 2, 3, 2], ["Conservadora", 2, 2, 1], ["Clipeadora", 1, 1, 1]], "un kit cuenta cada cosa que trae, y lo cancelado no cuenta")
-                self.assertEqual([f[1:3] for f in h["Día por día"][1:]], [[2, 6], [1, 2]])
-                self.assertEqual(h["Publicaciones"][1:], [["Conservadora", 2, 1, 2000], ["Clipeadora + 2 cajas", 1, 1, 90000.5]])
+                self.assertEqual(h["Resumen"][5:10], [["Mercado Libre", 2, 5, 0, 0, 92000.5], ["Mercado Libre Full", 1, 12, 0, 0, 1400], ["Directa", 2, 4, 1, 0, None], ["Pedido por QR", 0, 0, 0, 1, None], ["Total", 5, 21, 1, 1, 93400.5]])
+                self.assertIn("no resta de nuestro stock", h["Resumen"][11][0])
+                self.assertEqual(h["Productos"][1:], [["Clips", 10, 2, 4, 4, 4], ["Tijera", 8, 8, 1], ["Conservadora", 2, 2, 1], ["Clipeadora", 1, 1, 1]], "un kit cuenta cada cosa que trae, y lo cancelado no cuenta")
+                self.assertEqual([f[1:3] for f in h["Día por día"][1:]], [[2, 6], [3, 15]])
+                self.assertEqual(h["Publicaciones"][1:], [["Combo de Full", 2, 1, 1400], ["Conservadora", 2, 1, 2000], ["Clipeadora + 2 cajas", 1, 1, 90000.5]])
                 detalle = h["Venta por venta"]
-                self.assertEqual([(f[0], f[-1]) for f in detalle[1:]], [(1, "Ana"), (1, "Ana"), (2, "Ana"), (3, "Ana"), (4, "Ana")])
+                self.assertEqual([(f[0], f[-1]) for f in detalle[1:]], [(1, "Ana"), (1, "Ana"), (2, "Ana"), (3, "Ana"), (4, "Ana"), (5, "Ana"), (5, "Ana"), (5, "Ana"), (6, "Ana")])
+                self.assertEqual([f[3:8] for f in detalle[1:3] + detalle[6:]], [["Mercado Libre", "Luis", "Clipeadora", 1, "Clipeadora + 2 cajas"], ["Mercado Libre", "Luis", "Clips", 2, "Clipeadora + 2 cajas"],
+                                 ["Mercado Libre Full", "Luis", "Clips", 4, "Combo de Full"], ["Mercado Libre Full", "Luis", "Tijera", 2, "Combo de Full"], ["Mercado Libre Full", "Luis", "Tijera", 6, "Combo de Full"], ["Directa", "Luis", "Clips", 1, "Kit anotado"]], "con qué nombre se vendió cada cosa")
                 self.assertEqual(len({f[1] for f in detalle[1:]}), 2)
                 texto = json.dumps(detalle, ensure_ascii=False)
                 self.assertIn("=1+1 <img src=x", texto, "va como texto: Excel no lo calcula")
