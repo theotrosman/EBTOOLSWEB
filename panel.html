@@ -12,7 +12,7 @@
   <title>Panel · EBTOOLS</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/panel.css?v=38">
+  <link rel="stylesheet" href="css/panel.css?v=39">
 </head>
 <body>
 
@@ -324,6 +324,7 @@
         <input type="search" id="st-buscar" class="admin-search" placeholder="Buscar un producto" aria-label="Buscar un producto" autocomplete="off">
         <button type="button" class="pill on" id="st-familia" hidden><span></span> ×</button>
         <div class="pills" id="st-pills"></div>
+        <div class="st-prov" id="st-prov" hidden></div>
         <div class="st-grilla" id="st-lista"></div>
       </div>
       <div id="st-movimientos" hidden>
@@ -384,8 +385,9 @@
     </section>
 
     <section id="tab-ventas" class="tab-panel" data-privado>
-      <div class="panel-head"><div><h2>Ventas</h2><p>Anotá lo que se vende. El stock baja cuando lo escanean al salir y eligen la venta.</p></div><button type="button" class="btn-primary" id="ve-nueva">+ Anotar venta</button></div>
+      <div class="panel-head"><div><h2>Ventas</h2><p id="ve-intro">Anotá lo que se vende. El stock baja cuando lo escanean al salir y eligen la venta.</p></div><button type="button" class="btn-primary" id="ve-nueva">+ Anotar venta</button></div>
       <div class="ve-ml" id="ve-ml" hidden></div>
+      <div class="ve-ml ve-qr" id="ve-qr" hidden><div><b id="ve-qr-t">Verificación con el QR</b> <span class="tag" id="ve-qr-e"></span><p id="ve-qr-p"></p></div><button type="button" class="llave" id="ve-llave" role="switch" aria-checked="false" aria-labelledby="ve-qr-t" aria-describedby="ve-qr-p"><i aria-hidden="true"></i></button></div>
       <input type="search" id="ve-buscador" class="admin-search" placeholder="Buscar por cliente, número o producto" aria-label="Buscar una venta" autocomplete="off">
       <div class="pills" id="ve-estados"></div>
       <div class="pe-lista" id="ve-lista"></div>
@@ -472,11 +474,11 @@
 <script src="js/qr.js?v=1"></script>
 <script src="js/escaner.js?v=1"></script>
 <script src="js/limpiar.js?v=1"></script>
-<script src="js/stock.js?v=5"></script>
+<script src="js/stock.js?v=6"></script>
 <script src="js/escenas.js?v=1"></script>
 <script src="js/etiquetas.js?v=4"></script>
 <script src="js/pedidos.js?v=3"></script>
-<script src="js/ventas.js?v=3"></script>
+<script src="js/ventas.js?v=4"></script>
 <script src="js/control.js?v=2"></script>
 <script src="js/compras.js?v=5"></script>
 <script src="js/prospector-gate.js?v=5"></script>
