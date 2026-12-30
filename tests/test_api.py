@@ -292,6 +292,7 @@ class MercadoLibre(unittest.TestCase):
         for t in ("ml_cuenta", "ml_publicaciones", "ml_lineas", "panel_historial"):
             store.delete(t, [("rowid", "gt", 0)])
         self.yo, self.sirve, self.vuelta, self.ordenes, self.envios, self.items, self.llegaron, self.unidas, self.pedidos = dict(self.JEFA), "TG-codigo-bueno-1", 0, [], {}, [], [], [], []
+        self.rechaza, self.dice = ("nada",), "status_code"
         for obj, nombre, valor in ((http, "request", self.red), (store, "rpc", self.rpc), (mercadolibre, "ML_APP_ID", "123"), (mercadolibre, "ML_APP_SECRET", "secreto-de-prueba"), (time, "sleep", lambda s: None)):
             p = mock.patch.object(obj, nombre, valor)
             p.start()
@@ -325,6 +326,8 @@ class MercadoLibre(unittest.TestCase):
             return r(200, {"access_token": self.entra, "refresh_token": self.sirve, "expires_in": 21600, "user_id": 555})
         if headers["Authorization"] != "Bearer " + self.entra:
             return r(401, {"message": "invalid access token"})
+        if url.split("?")[0].endswith(self.rechaza):
+            return r(403, {"message": "At least one policy returned UNAUTHORIZED."})
         if url.endswith("/users/me"):
             return r(200, {"id": 555, "nickname": "EBTOOLS_OFICIAL"})
         if "/orders/search" in url:
@@ -334,8 +337,15 @@ class MercadoLibre(unittest.TestCase):
             return r(200, self.envios[int(url.rsplit("/", 1)[1])])
         if "/items/search" in url:
             return r(200, {"results": [] if "scroll_id" in url else [x["id"] for x in self.items], "scroll_id": "s"})
-        if "/items?" in url:
-            return r(200, [{"code": 200, "body": x} for x in self.items])
+        if "/items?" in url:  # así se pedían: Mercado Libre lo dio de baja en diciembre de 2026
+            return r(410, {"message": "Gone"})
+        if "/items/bulk?" in url:
+            q = dict(__import__("urllib.parse").parse.parse_qsl(url.split("?")[1]))
+            pide, de = q["attributes"].split(","), {x["id"]: x for x in self.items}
+            self.assertLessEqual(len(q["ids"].split(",")), 20)
+            self.assertIn("status_code", pide, "sin pedirlo no viene, y no se sabe cuál salió bien")
+            self.assertTrue(all(x == "status_code" or x.startswith("body.") for x in pide))
+            return r(200, [{"id": i, self.dice: 200, "body": {k[5:]: de[i][k[5:]] for k in pide if k[5:] in de[i]}} if i in de else {"id": i, self.dice: 404, "body": None} for i in q["ids"].split(",")])
         return r(404, {})
 
     def pedir(self, a, sesion="sesion", **b):
@@ -377,9 +387,64 @@ class MercadoLibre(unittest.TestCase):
         self.pedir("ml_traer")
         self.assertEqual(self.llegaron[2:], [{"orden": "1001", "pack": "", "cancelada": True}])
 
+    def otra_vez(self):
+        store.update("ml_cuenta", [("id", "eq", 1)], {"sincronizado": store.ago_iso(minutes=5)})
+        with mock.patch.object(store, "select", side_effect=lambda t, *a, _s=store.select, **k: [{"id": 57, "name": "Clips C506 para Clipeadora de Embutidos x 4400 u"}] if t == "products" else _s(t, *a, **k)):
+            return self.pedir("ml_traer")[1]
+
+    def test_muchas_publicaciones(self):
+        """De a veinte y varias tandas a la vez. Las cerradas no entran, y una que no se puede ver no frena a las demás."""
+        self.items = [{"id": "MLA%d" % n, "title": "Publicación %d" % n, "thumbnail": "http://x/%d.jpg" % n, "status": "closed" if n == 7 else "active", "variations": []} for n in range(1, 131)]
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        self.assertIsNone(self.otra_vez()["error"])
+        hay = {x["item"]: x for x in store.select("ml_publicaciones", limit=1000)}
+        self.assertEqual((len(hay), "MLA7" in hay, hay["MLA130"]["titulo"], hay["MLA1"]["foto"]), (129, False, "Publicación 130", "https://x/1.jpg"))
+        self.assertEqual(sum("/items/bulk?" in u for u in self.pedidos), 7)
+        self.assertGreater(store.parse_iso(store.one("ml_cuenta", [("id", "eq", 1)])["publicado"]).year, 2000)
+
+    def test_se_dice_que_no_se_pudo_traer(self):
+        """Si fallan las publicaciones, las ventas entran igual; y el cartel dice qué pasó."""
+        self.items = [{"id": "MLA1", "title": "Clips C506", "status": "active"}]
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        self.ordenes, self.envios = [self.orden(1001, 1), self.orden(1002, 9)], {1: {"logistic": {"type": "drop_off"}}}
+        self.rechaza = ("/items/bulk", "/shipments/9")
+        r = self.otra_vez()
+        self.assertEqual(r["error"], "Mercado Libre no deja ver las publicaciones: a la aplicación le falta ese permiso. Activalo allá y volvé a conectar.")
+        self.assertEqual((r["nuevas"], [x["orden"] for x in self.llegaron]), (2, ["1001", "1002"]), "también la del envío que no se puede ver")
+        self.rechaza = ("/orders/search",)
+        self.assertIn("no deja ver las ventas", self.otra_vez()["error"])
+        self.assertEqual(len(store.select("ml_publicaciones", limit=10)), 1)
+        self.rechaza = ("nada",)
+        self.assertIsNone(self.otra_vez()["error"])
+
+    def test_una_venta_que_falla_no_frena_a_las_demas(self):
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        self.items, self.envios = [{"id": "MLA1", "title": "Clips C506", "status": "active"}], {1: {"logistic": {"type": "drop_off"}}}
+        self.ordenes = [self.orden(1001, 1), self.orden(1002, 1), self.orden(1003, 1)]
+        rota, self.ordenes[1]["order_items"] = self.ordenes[1]["order_items"], [{"quantity": 1}]
+        self.assertIn("No se pudieron traer las ventas", self.otra_vez()["error"])
+        self.assertEqual([x["orden"] for x in self.llegaron], ["1001", "1003"])
+        self.assertIsNone(store.one("ml_cuenta", [("id", "eq", 1)])["hasta"], "no se da por traída: se vuelve a pedir")
+        self.ordenes[1]["order_items"] = rota
+        self.assertIsNone(self.otra_vez()["error"])
+        self.assertEqual([x["orden"] for x in self.llegaron], ["1001", "1003", "1002"])
+
+    def test_si_cambian_el_formato_se_nota(self):
+        self.items, self.dice = [{"id": "MLA1", "title": "Clips C506", "status": "active"}], "estado"
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        self.assertIn("No se pudieron traer las publicaciones", self.otra_vez()["error"])
+
+    def test_cuenta_sin_publicaciones(self):
+        """Pasa si alguien conecta su cuenta personal: se avisa, y se vuelve a mirar cada vez en lugar de esperar doce horas."""
+        self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
+        self.assertEqual(self.otra_vez()["error"], "En la cuenta EBTOOLS_OFICIAL no hay publicaciones. ¿Es la cuenta de la tienda?")
+        self.items = [{"id": "MLA1", "title": "Clips C506", "status": "active"}]
+        self.assertIsNone(self.otra_vez()["error"])
+
     def test_el_permiso_se_renueva_una_sola_vez(self):
         self.pedir("ml_volver", code="TG-codigo-bueno-1", state=self.conectar()["state"])
         store.update("ml_cuenta", [("id", "eq", 1)], {"vence": store.ago_iso(minutes=1)})
+        self.items = [{"id": "MLA1", "title": "Una sola", "status": "closed"}]
         self.pedir("ml_traer")
         c = store.one("ml_cuenta", [("id", "eq", 1)])
         self.assertEqual((c["access_token"], c["refresh_token"], c["error"]), ("APP_USR-2", "TG-renovar-2", None))
