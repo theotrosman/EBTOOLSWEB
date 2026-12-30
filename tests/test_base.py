@@ -121,6 +121,23 @@ class Base(unittest.TestCase):
                 with self.assertRaisesRegex(Error, "permission denied|row-level security", msg=(q, s)):
                     como(q, s)
 
+    def test_cada_uno_cambia_su_foto(self):
+        foto = lambda q: json.loads(como(q, "select panel_yo()"))["foto"]
+        gato = "data:image/jpeg;base64," + "/9j/" * 3000 + "AA=="
+        self.assertIsNone(foto("catalogo"))
+        como("catalogo", "select mi_foto('%s')" % gato)
+        self.assertEqual((foto("catalogo"), foto("jefa")), (gato, None))
+        for malo in ("https://x.com/a.jpg", "javascript:alert(1)", "data:image/svg+xml;base64,AAAA", gato + "\" onerror=", "data:image/jpeg;base64," + "A" * 40000):
+            with self.assertRaisesRegex(Error, "panel_usuarios_foto_ok"):
+                como("catalogo", "select mi_foto('%s')" % malo)
+        for q in ("baja", "nadie"):
+            with self.assertRaisesRegex(Error, "Tu sesión se cerró"):
+                como(q, "select mi_foto('%s')" % gato)
+        with self.assertRaisesRegex(Error, "permission denied"):
+            como(None, "select mi_foto('%s')" % gato)
+        como("catalogo", "select mi_foto('')")
+        self.assertIsNone(foto("catalogo"))
+
     def test_historial(self):
         antes = int(psql("select coalesce(max(id), 0) from panel_historial"))
         como("catalogo", "insert into products (id, name) values (50, 'Nuevo')")

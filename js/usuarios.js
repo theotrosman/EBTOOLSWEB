@@ -50,16 +50,20 @@ const Usuarios = (() => {
   // ---------- pantalla ----------
   // cada persona tiene su color, según el orden en que se creó: como nadie se borra, no cambia nunca
   const COLORES = 8;
-  let color = new Map();
-  const pintarColores = l => { color = new Map(l.map((u, i) => [u.id, i % COLORES])); };
+  let color = new Map(), fotos = new Map();
+  const pintarColores = l => { color = new Map(l.map((u, i) => [u.id, i % COLORES])); fotos = new Map(l.map(u => [u.id, u.foto])); };
   /** Para otras pantallas que muestran quién hizo algo. */
   async function cargarGente() {
-    const { data } = await sb.from('panel_usuarios').select('id,nombre').order('created_at');
+    const { data } = await sb.from('panel_usuarios').select('id,nombre,foto').order('created_at');
     pintarColores(data || []);
     return data || [];
   }
   const iniciales = n => { const p = String(n || '?').trim().split(/\s+/); return (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); };
-  const cara = (id, nombre, marca = '') => `<span class="us-cara${color.has(id) ? ' c' + color.get(id) : ''}" aria-hidden="true">${esc(iniciales(nombre))}${marca}</span>`;
+  /** La foto de perfil de cada uno o, si no puso, sus iniciales. */
+  const cara = (id, nombre, marca = '') => {
+    const f = id === yo.id ? yo.foto : fotos.get(id);
+    return `<span class="us-cara${color.has(id) ? ' c' + color.get(id) : ''}" aria-hidden="true">${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f || '') ? `<img src="${f}" alt="">` : esc(iniciales(nombre))}${marca}</span>`;
+  };
   const puedeQue = u => (u.es_admin ? `<span class="us-que admin">${dibujo('admin')}Administra todo</span>` : PERMISOS.filter(([k]) => u.permisos.includes(k)).map(p => `<span class="us-que">${dibujo(p[0])}${p[3]}</span>`).join('')) || '<span class="us-que nada">Sin permisos</span>';
   function pintar() {
     $('us-lista').innerHTML = gente.length ? '<div class="us-grid">' + gente.map(u => `
@@ -181,7 +185,40 @@ const Usuarios = (() => {
   }
   function editar(u) { openModal(u ? u.nombre : 'Nuevo usuario', formulario(u), () => guardar(u)); preparar(u); }
 
+  // ---------- mi foto ----------
+  function miCara() {
+    $('mi-cara').hidden = !yo.usuario;  // la llave de repuesto no es una persona
+    $('mi-cara').innerHTML = `${cara(yo.id, yo.nombre)}<span>${esc(yo.nombre)} <small>${yo.foto ? 'Cambiar foto' : 'Poner foto'}</small></span>`;
+  }
+  function abrirFoto(error = '') {
+    const d = $('cara-hoja');
+    d.innerHTML = `<div class="st-cab"><h3 id="cara-t">Tu foto de perfil</h3><button type="button" class="modal-x" data-c="cerrar" aria-label="Cerrar">×</button></div>${cara(yo.id, yo.nombre)}<p class="st-error" role="alert">${esc(error)}</p>
+      <input type="file" id="cara-foto" accept="image/*" hidden><button type="button" class="btn-primary" data-c="elegir">${yo.foto ? 'Elegir otra foto' : 'Elegir foto'}</button>${yo.foto ? '<button type="button" class="btn-ghost" data-c="sacar">Sacar la foto</button>' : ''}`;
+    if (!d.open) d.showModal();
+  }
+  /** Cuadrada y chica. Si es vertical, se corta más de abajo que de arriba, que es donde suele estar la cara. */
+  async function achicar(file) {
+    const b = await createImageBitmap(file, { imageOrientation: 'from-image' }), l = Math.min(b.width, b.height), c = Object.assign(document.createElement('canvas'), { width: 192, height: 192 }), x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 192, 192);
+    x.drawImage(b, (b.width - l) / 2, (b.height - l) * .2, l, l, 0, 0, 192, 192);
+    return c.toDataURL('image/jpeg', .84);
+  }
+  async function guardarFoto(file) {
+    let dato = '';
+    $('cara-hoja').inert = true;
+    try { if (file) dato = await achicar(file); } catch (_) { $('cara-hoja').inert = false; return abrirFoto('No se pudo leer esa foto. Probá con otra.'); }
+    const { error } = await sb.rpc('mi_foto', { dato });
+    $('cara-hoja').inert = false;
+    if (error) return abrirFoto(error.code ? 'No se pudo guardar. Probá de nuevo.' : 'No hay internet. Probá de nuevo.');
+    yo.foto = dato || null; miCara(); $('cara-hoja').close();
+    if ($('tab-usuarios').classList.contains('active')) { pintar(); historial(); }
+    toast(dato ? 'Listo, ya está tu foto' : 'Listo, sin foto');
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    $('mi-cara').addEventListener('click', () => abrirFoto());
+    $('cara-hoja').addEventListener('change', e => { if (e.target.files?.[0]) guardarFoto(e.target.files[0]); });
+    $('cara-hoja').addEventListener('click', e => { const c = e.target.closest('[data-c]')?.dataset.c; if (c === 'cerrar') $('cara-hoja').close(); else if (c === 'elegir') $('cara-foto').click(); else if (c === 'sacar') guardarFoto(null); });
     $('us-nuevo').addEventListener('click', () => editar());
     $('us-lista').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (b) editar(gente.find(u => u.id === b.dataset.u)); });
     $('us-quien').addEventListener('change', e => { quien = e.target.value; hasta = POR_VEZ; historial(); });
@@ -191,5 +228,5 @@ const Usuarios = (() => {
     $('us-historial').addEventListener('click', e => { const b = e.target.closest('[data-limpiar]'); if (b) Limpiar.abrir({ que: 'historial', filas: [{ id: Number(b.dataset.limpiar), created_at: b.dataset.cuando }], listo: historial }); });
     $('us-mas').addEventListener('click', () => { hasta += POR_VEZ; historial(); });
   });
-  return { abrir, pinNuevo, cambios, cara, cargarGente };
+  return { abrir, pinNuevo, cambios, cara, cargarGente, miCara };
 })();

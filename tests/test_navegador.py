@@ -735,6 +735,42 @@ class Navegador(unittest.TestCase):
         self.assertEqual([x for x in pines if not re.fullmatch(r"\d{6}", x) or len(set(x)) < 4], [])
         self.assertGreater(len(set(pines)), 1950)
 
+    def test_usuarios_foto_de_perfil(self):
+        """Cada uno pone la suya: se achica antes de mandarla y aparece donde estaban las iniciales. Si en la ficha hay otra cosa, quedan las iniciales."""
+        gente = [{**{k: q[k] for k in ("id", "usuario", "nombre", "permisos", "activo")}, "es_admin": q["admin"], "visto_at": None, "created_at": "2026-01-01T10:00:00Z", "foto": f} for q, f in ((self.JEFA, None), (self.NICO, 'x" onerror="window.__x=1'))]
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p = self.deposito("todo", base={"panel_usuarios": gente}, ancho=ancho)
+                if ancho < 600:
+                    p.click("#barra-mas")
+                    p.wait_for_timeout(400)
+                expect(p.locator("#mi-cara .us-cara")).to_have_text("J")
+                expect(p.get_by_role("button", name="Jefa Poner foto")).to_be_visible()
+                self.assertEqual(self.axe(p), [])
+                p.click("#mi-cara")
+                self.assertEqual(p.locator("[data-c=sacar]").count(), 0)
+                p.set_input_files("#cara-foto", {"name": "nota.txt", "mimeType": "text/plain", "buffer": b"hola"})
+                expect(p.locator("#cara-hoja .st-error")).to_have_text("No se pudo leer esa foto. Probá con otra.")
+                p.set_input_files("#cara-foto", {"name": "gato.png", "mimeType": "image/png", "buffer": PIXEL})
+                expect(p.locator("#cara-hoja")).to_be_hidden()
+                expect(p.locator("#mi-cara .us-cara img")).to_have_attribute("src", re.compile(r"^data:image/jpeg;base64,/9j/"))
+                guardadas = [d["dato"] for n, d in self.llamadas if n == "mi_foto"]
+                self.assertEqual((len(guardadas), len(guardadas[0]) < 40000), (1, True))
+                p.evaluate("abrirMenu(false); document.querySelector('[data-tab=usuarios]').click()")
+                expect(p.locator(".us-item")).to_have_count(2)
+                self.assertEqual(p.locator(".us-item .us-cara img").count(), 1)
+                expect(p.locator(".us-item", has_text="Nico").locator(".us-cara")).to_have_text("N")
+                p.evaluate("document.querySelector('#mi-cara').click()")
+                p.wait_for_timeout(200)
+                self.assertEqual(self.axe(p), [])
+                p.click("[data-c=sacar]")
+                expect(p.locator("#cara-hoja")).to_be_hidden()
+                self.assertEqual([d["dato"] for n, d in self.llamadas if n == "mi_foto"][-1], "")
+                self.assertEqual(p.locator("#mi-cara img, .us-item .us-cara img").count(), 0)
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.assertIsNone(p.evaluate("window.__x || null"))
+                self.sin_fallas()
+
     def test_usuarios_en_el_celular(self):
         gente = [{"id": str(i), "usuario": "u" * 30, "nombre": "Nombre larguísimo " * 3, "es_admin": False, "permisos": ["compra", "catalogo", "web", "estadisticas", "prospeccion"], "activo": i < 2, "visto_at": None} for i in range(3)]
         hist = [{"id": 1, "created_at": "2026-01-01T10:00:00Z", "quien": "x", "quien_nombre": "Nombre larguísimo " * 3, "accion": "cambió", "cosa": "products", "nombre": "Producto " * 12, "detalle": "name,descr"}]
@@ -785,7 +821,7 @@ class Navegador(unittest.TestCase):
                 return r.abort()
             st, cuerpo = self.contesta.get(nombre, (200, None))
             r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
-        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa|limpiar|qr_)"), rpc)
+        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa|limpiar|qr_|mi_foto)"), rpc)
         self.entrar(p)
         expect(p.locator("#admin-view")).to_be_visible()
         p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
