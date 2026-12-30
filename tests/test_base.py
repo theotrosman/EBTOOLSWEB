@@ -702,7 +702,7 @@ class MercadoLibre(Stock):
         self.assertEqual(self.en_lista(), "22|-|false", "las variantes de una misma publicación, sí")
         self.publicada("MLA7", 90)
         psql("update ml_publicaciones set ademas = '[{\"producto\": 1, \"unidades\": 1}]' where item = 'MLA7-%d'" % self.p)
-        self.assertEqual(self.en_lista(), "22|-|false", "la de un kit no dice cuánto hay de cada cosa")
+        self.assertEqual(self.en_lista(), "22|-|false", "la de un kit no vale si hay una de eso solo")
         self.vender(5)
         self.assertEqual(self.en_lista(), "22|-|false")
         with self.assertRaisesRegex(Error, "Primero hay que contar"):
@@ -773,9 +773,21 @@ class MercadoLibre(Stock):
         self.unir(producto=kit, unidades=2)
         self.assertEqual(psql("select string_agg(i.producto || ' ' || i.cantidad, ', ' order by i.product_id) from venta_items i where i.venta_id = %s" % self.id(1)), "Clips 4, Cajas 8")
         # lo que dice Mercado Libre del repetido es del que se cuenta; lo del kit no dice cuánto hay de cada cosa
+        dice = lambda: psql("select product_id, hay from stock_de_ml() where product_id in (%d, %d, %d, %d, %d) order by 1" % (self.p, cajas, kit, doble, con)).split("\n")
+        # una máquina que viene con algo tiene stock propio, y al venderla sale también lo otro
+        con = nuevo("Cortadora")
+        psql("update products set lleva = '%s' where id = %d" % (json.dumps([parte(con), parte(cajas, 2)]), con))
+        self.assertEqual(items(self.vender(0, items=[{"id": con, "cantidad": 3}])), "Cajas 6/Cortadora, Cortadora 3/")
+        como("cuenta", "select stock_contar(%d, 8, '', '%s')" % (con, self.pedido()))
+        self.orden(2, 1, item="MLA2")
+        self.unir("MLA2", producto=con)
+        self.assertEqual(psql("select string_agg(i.producto || ' ' || i.cantidad, ', ' order by i.product_id) from venta_items i where i.venta_id = %s" % self.id(2)), "Cortadora 1", "la publicación dice ella misma todo lo que trae")
         self.publicada("MLA7", 31, producto=doble)
         self.publicada("MLA8", 500, producto=kit)
-        self.assertEqual(psql("select product_id, hay from stock_de_ml() where product_id in (%d, %d, %d, %d)" % (self.p, cajas, kit, doble)), "%d|31" % self.p)
+        self.assertEqual(dice(), ["%d|31" % self.p])
+        self.publicada("MLA9", 6, producto=con)
+        psql("update ml_publicaciones set ademas = '%s' where item = 'MLA9-%d'" % (json.dumps([parte(cajas)]), self.p))
+        self.assertEqual(dice(), ["%d|31" % self.p, "%d|6" % con], "la de un kit habla de lo principal que lleva")
         for malo in ("{}", "5", json.dumps([parte(self.p)] * 21)):
             with self.assertRaises(Error, msg=malo):
                 psql("update products set lleva = '%s' where id = %d" % (malo, kit))

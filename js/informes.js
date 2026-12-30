@@ -40,8 +40,8 @@ const Informes = (() => {
   /** Full es lo que despacha Mercado Libre desde su depósito. Un carrito con algo de cada uno cuenta como nuestro. */
   const deDonde = x => x.ml_lineas?.length && x.ml_lineas.every(l => l.de_full) ? 'full' : x.canal;
   const nuestro = id => state.products.find(p => p.id === id);
-  /** Lo que lleva cada una que se vende de una publicación. Si dice un kit nuestro, las partes del kit. */
-  const trae = p => !p?.product_id ? [] : [{ producto: p.product_id, unidades: p.unidades || 1 }, ...(p.ademas || [])].flatMap(x => { const l = nuestro(x.producto)?.lleva || []; return l.length ? l.map(y => ({ producto: y.producto, unidades: y.unidades * x.unidades })) : [x]; });
+  /** Lo que lleva cada una que se vende de una publicación. Si dice un kit nuestro, las partes del kit (como partes_de, en db/schema.sql). */
+  const trae = p => !p?.product_id ? [] : [{ producto: p.product_id, unidades: p.unidades || 1 }, ...(p.ademas || [])].flatMap(x => { const l = nuestro(x.producto)?.lleva || []; return l.length && !l.some(y => y.producto === x.producto) ? l.map(y => ({ producto: y.producto, unidades: y.unidades * x.unidades })) : [x]; });
   /** Lo que se vendió: [[producto, cuántos, con qué nombre]]. Lo que sale de nuestro depósito está en la venta. Lo de Full, y lo que no lleva stock, en la publicación. */
   function cosas(x) {
     const ml = lineas(x), titulo = l => l.ml_publicaciones?.titulo || 'Una publicación de Mercado Libre', titulos = [...new Set(ml.filter(l => !l.de_full).map(titulo))].join(' + ');

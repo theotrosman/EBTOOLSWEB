@@ -763,7 +763,7 @@ class Navegador(unittest.TestCase):
         sin = {"cantidad": None, "unidad": "unidad", "minimo": None, "contado": False, "contado_at": None, "vendido": 0, "provisorio": None, "en_full": None}
         parte = lambda p, n=1: {"producto": p, "unidades": n}
         base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera"), producto(9, name="Kit " + MALO, lleva=[parte(7), parte(8, 2)]), producto(10, name="Picadora repetida", lleva=[parte(7)]),
-                             producto(11, name="Exprimidor"), producto(12, name="Kit sin datos", lleva=[parte(8), parte(13)]), producto(13, name="Mangas")]}
+                             producto(11, name="Exprimidor"), producto(12, name="Kit sin datos", lleva=[parte(8), parte(13)]), producto(13, name="Mangas", lleva=[parte(13), parte(8)])]}  # las mangas tienen stock propio: solo vienen con algo
         hay = [{**self.HAY[0], "minimo": None, "provisorio": None, "en_full": 5}, {"product_id": 8, **sin, "provisorio": 13}, {"product_id": 11, **sin, "en_full": 1030}]
         for ancho in (1280, 390):
             with self.subTest(ancho=ancho):
@@ -1104,7 +1104,7 @@ class Navegador(unittest.TestCase):
         venta = lambda i, items, lineas=(), **k: {**self.VENTA, "id": i, "cliente": "Luis", "contacto": "", "direccion": "", "nota": "", "referencia": "", "canal": "mercadolibre" if lineas else "directo", "ml_id": lineas and "2000", "ml_lineas": list(lineas),
                                                   "venta_items": [{"product_id": p, "producto": q, "cantidad": n, "despachado": 0, "devuelto": 0, "de": de} for p, q, n, de in items], **k}
         linea = lambda titulo, n=1, full=False, **k: {"orden": "1", "item": "MLA1", "variante": "", "cantidad": n, "cancelada": False, "envio": "7", "de_full": full, "ml_publicaciones": {"titulo": titulo, "product_id": 7, "ignorar": False, "unidades": 1, "ademas": [], **k}}
-        base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera"), producto(9, name="Kit de los dos", lleva=[{"producto": 7, "unidades": 1}, {"producto": 8, "unidades": 2}])],
+        base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera", lleva=[{"producto": 8, "unidades": 1}, {"producto": 7, "unidades": 3}]), producto(9, name="Kit de los dos", lleva=[{"producto": 7, "unidades": 1}, {"producto": 8, "unidades": 2}])],
                 "ventas": [venta(41, [], [linea("Todo de Full " + MALO, 3, True, product_id=None)], estado="despachada"), venta(42, [(7, "Picadora", 2, ""), (8, "Tijera", 4, "")], [linea("Kit " + MALO, 2, ademas=[{"producto": 8, "unidades": 2}]), linea("Mangas", 1, True)]),
                            venta(43, [(7, "Picadora", 1, "Kit de los dos")]), venta(44, [(7, "Picadora", 1, "")], [linea("Una sola")])]}
         for ancho in (1280, 390):
@@ -1123,6 +1123,9 @@ class Navegador(unittest.TestCase):
                 p.fill("#ve-buscar", "kit")
                 p.click("#ve-res [data-p='9']")
                 expect(p.locator("#ve-items b")).to_have_text("Kit de los dosSale: Picadora, 2 × Tijera")
+                p.fill("#ve-buscar", "tijera")
+                p.click("#ve-res [data-p='8']")
+                expect(p.locator("#ve-items b")).to_have_text(["Kit de los dosSale: Picadora, 2 × Tijera", "TijeraViene con: 3 × Picadora"])
                 self.assertEqual(self.axe(p), [])
                 self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.assertIsNone(p.evaluate("window.__x || null"))
@@ -1183,7 +1186,7 @@ class Navegador(unittest.TestCase):
                   venta(4, "qr", 7, [cosa("Clips", 50)], estado="cancelada", despachada_at=None),
                   venta(5, "mercadolibre", 7, [], [linea("Combo de Full", 2, 700, 9, full=True, ademas=[{"producto": 8, "unidades": 3}])]),
                   venta(6, "directo", 7, [{**cosa("Clips", 1), "de": "Kit anotado"}])]
-        base_ = {"products": [producto(7, name="Clips"), producto(8, name="Tijera"), producto(9, name="Kit", lleva=[{"producto": 7, "unidades": 2}, {"producto": 8, "unidades": 1}])]}
+        base_ = {"products": [producto(7, name="Clips"), producto(8, name="Tijera", lleva=[{"producto": 8, "unidades": 1}, {"producto": 7, "unidades": 1}]), producto(9, name="Kit", lleva=[{"producto": 7, "unidades": 2}, {"producto": 8, "unidades": 1}])]}
         pedidas = []
 
         def base(r):

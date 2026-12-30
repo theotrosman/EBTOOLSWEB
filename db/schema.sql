@@ -46,7 +46,7 @@ create table if not exists products (
   cat_order      jsonb    not null default '{}',   -- orden dentro de cada categoría
   subcat_order   jsonb    not null default '{}',
   active         boolean  not null default true,
-  lleva          jsonb    not null default '[]',   -- si no tiene stock propio, qué sale del depósito: [{ producto, unidades }]. Un kit que se arma, o el mismo producto cargado dos veces
+  lleva          jsonb    not null default '[]',   -- qué sale del depósito al venderlo, si no es solo él: [{ producto, unidades }] (partes_de)
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
@@ -554,12 +554,15 @@ alter table ml_lineas add column if not exists de_full boolean not null default 
 create index if not exists ml_lineas_venta on ml_lineas (venta_id);
 create index if not exists ml_lineas_item on ml_lineas (item, variante);
 
--- Lo que sale del depósito por uno de ese producto: él mismo o, si no tiene stock propio, lo que diga `lleva`. No se anidan: cada parte sale tal cual.
-create or replace function partes_de(cual bigint)
+-- Lo que sale del depósito por uno de ese producto: él mismo, o lo que diga `lleva`. Si él está en esa lista, tiene stock propio y además viene con algo (una
+-- cortadora con su correa de repuesto). Si no está, no tiene stock propio: es un kit que se arma con otros, o el mismo producto cargado dos veces.
+-- `completo` en falso deja afuera lo que viene de más: una publicación ya dice, ella misma, todo lo que trae. No se anidan: cada parte sale tal cual.
+create or replace function partes_de(cual bigint, completo boolean)
 returns table (producto bigint, unidades int) language sql stable security definer set search_path = public as $$
-  select p.id, 1 from products p where p.id = cual and p.lleva = '[]'
+  select p.id, 1 from products p where p.id = cual and (p.lleva = '[]' or not completo and p.lleva @> jsonb_build_array(jsonb_build_object('producto', p.id)))
   union all
-  select q.id, least(greatest(coalesce((e ->> 'unidades')::int, 1), 1), 1000) from products p cross join lateral jsonb_array_elements(p.lleva) e join products q on q.id = (e ->> 'producto')::bigint where p.id = cual
+  select q.id, least(greatest(coalesce((e ->> 'unidades')::int, 1), 1), 1000) from products p cross join lateral jsonb_array_elements(p.lleva) e join products q on q.id = (e ->> 'producto')::bigint
+   where p.id = cual and (completo or not p.lleva @> jsonb_build_array(jsonb_build_object('producto', p.id)))
 $$;
 
 -- Cuánto tiene que salir de cada producto por una venta de allá. Un kit lleva todo lo que trae, y si compraron dos, el doble. Lo de Full no sale de acá.
@@ -567,7 +570,7 @@ create or replace function ml_debe(venta bigint)
 returns table (product_id bigint, n int) language sql stable security definer set search_path = public as $$
   select y.producto, sum(l.cantidad * x.unidades * y.unidades)::int from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante
    cross join lateral (select p.product_id as producto, p.unidades union all select a.producto, a.unidades from jsonb_to_recordset(p.ademas) a(producto bigint, unidades int)) x
-   cross join lateral partes_de(x.producto) y
+   cross join lateral partes_de(x.producto, false) y
    where l.venta_id = venta and not l.cancelada and not l.de_full and not p.ignorar and p.product_id is not null group by 1
 $$;
 
@@ -780,7 +783,7 @@ begin
   if pedido_ is null then raise exception 'Falta el número de pedido'; end if;
   select name into como from products where id = producto_;
   if not found then raise exception 'Ese producto ya no está'; end if;
-  if exists (select 1 from products p where p.id = producto_ and p.lleva <> '[]') then raise exception 'Ese no tiene stock propio: sale de otros productos'; end if;
+  if exists (select 1 from products p where p.id = producto_ and p.lleva <> '[]' and not p.lleva @> jsonb_build_array(jsonb_build_object('producto', p.id))) then raise exception 'Ese no tiene stock propio: sale de otros productos'; end if;
   insert into stock (product_id) values (producto_) on conflict (product_id) do nothing;
   select * into s from stock where product_id = producto_ for update;  -- de a uno por producto: dos personas a la vez no pisan la cuenta
   select * into m from stock_movimientos where pedido = pedido_;
@@ -1012,13 +1015,13 @@ begin
   values (canal, left(trim(cliente), 80), left(trim(coalesce(contacto, '')), 80), left(trim(coalesce(direccion, '')), 160), left(trim(coalesce(referencia, '')), 60), left(trim(coalesce(nota, '')), 300),
           pedido_qr, auth.uid(), quien_soy(), clave)
   returning id into n;
-  -- un kit se anota con su nombre y se despacha por partes
+  -- un kit se anota con su nombre y se despacha por partes; lo que viene con algo, también
   if exists (select 1 from (select (e ->> 'id')::bigint as cual, sum((e ->> 'cantidad')::int) as suma from jsonb_array_elements(items) e group by 1) x
-              where x.suma is null or x.suma not between 1 and 1000000 or not exists (select 1 from partes_de(x.cual))) then raise exception 'Revisá los productos y las cantidades'; end if;
+              where x.suma is null or x.suma not between 1 and 1000000 or not exists (select 1 from partes_de(x.cual, true))) then raise exception 'Revisá los productos y las cantidades'; end if;
   insert into venta_items (venta_id, product_id, producto, cantidad, de)
   select n, p.id, p.name, sum(x.suma * y.unidades)::int, left(coalesce(string_agg(distinct o.name, ' + ') filter (where o.id <> p.id), ''), 300)
     from (select (e ->> 'id')::bigint as cual, sum((e ->> 'cantidad')::int)::int as suma from jsonb_array_elements(items) e group by 1) x
-    join products o on o.id = x.cual cross join lateral partes_de(x.cual) y join products p on p.id = y.producto group by p.id, p.name;
+    join products o on o.id = x.cual cross join lateral partes_de(x.cual, true) y join products p on p.id = y.producto group by p.id, p.name;
   if pedido_qr is not null then
     update pedidos p set estado = 'cerrado', atendio = quien_soy(), atendido_at = now() where p.id = pedido_qr;
   end if;
@@ -1089,17 +1092,16 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Cuánto dice Mercado Libre que hay de cada producto. En el nuestro (`hay`): la misma mercadería suele estar en varias publicaciones con el mismo número, así
--- que no se suman: vale la activa que más tenga. Las variantes de una misma publicación sí se suman. En el de ellos (`en_full`) cada pila tiene su número de
--- inventario: se suman, cada una una vez. Las de kits no cuentan: no dicen cuánto hay de cada cosa.
+-- que no se suman: vale la activa que más tenga. Las variantes de una misma publicación sí se suman. La de un kit habla de lo principal que lleva, y vale si no hay
+-- una de eso solo. En el de ellos (`en_full`) cada pila tiene su número de inventario: se suman, cada una una vez.
 drop function if exists stock_lista();
 drop function if exists stock_de_ml();
 create function stock_de_ml()
 returns table (product_id bigint, hay int, en_full int) language sql stable security definer set search_path = public as $$
-  with p as (select y.producto, m.* from ml_publicaciones m cross join lateral (select max(z.producto) as producto from partes_de(m.product_id) z having count(*) = 1 and max(z.unidades) = 1) y
-              where m.ademas = '[]' and not m.ignorar),
+  with p as (select y.producto, m.* from ml_publicaciones m cross join lateral (select max(z.producto) as producto from partes_de(m.product_id, false) z having count(*) = 1 and max(z.unidades) = 1) y where not m.ignorar),
   aca as (select distinct on (x.producto) x.producto, x.hay
-            from (select p.producto, p.item, bool_or(p.activa) as activa, sum(greatest(p.stock, 0)::bigint * p.unidades) as hay from p where p.stock is not null group by 1, 2) x
-           order by x.producto, x.activa desc, x.hay desc),
+            from (select p.producto, p.item, bool_or(p.activa) as activa, p.ademas = '[]' as sola, sum(greatest(p.stock, 0)::bigint * p.unidades) as hay from p where p.stock is not null group by 1, 2, 4) x
+           order by x.producto, x.activa desc, x.sola desc, x.hay desc),
   alla as (select x.producto, sum(x.en_full) as en_full
              from (select distinct on (p.producto, coalesce(nullif(p.inventario, ''), p.item || p.variante)) p.producto, greatest(p.en_full, 0)::bigint * p.unidades as en_full
                      from p where p.en_full is not null order by p.producto, coalesce(nullif(p.inventario, ''), p.item || p.variante), p.unidades) x group by 1)
@@ -2088,7 +2090,7 @@ grant select on ml_lineas, products to service_role;
 grant select on ml_publicaciones, ml_lineas to authenticated;
 create policy "ml publicaciones read" on ml_publicaciones for select to authenticated using ((select puede('ventas')));
 create policy "ml lineas read" on ml_lineas for select to authenticated using ((select puede('ventas')));
-revoke all on function partes_de(bigint), ml_debe(bigint), ml_armar(bigint), ml_orden(jsonb), ml_unir(jsonb, text), ml_vincular(jsonb) from public, anon, authenticated;
+revoke all on function partes_de(bigint, boolean), ml_debe(bigint), ml_armar(bigint), ml_orden(jsonb), ml_unir(jsonb, text), ml_vincular(jsonb) from public, anon, authenticated;
 grant execute on function ml_orden(jsonb), ml_unir(jsonb, text) to service_role;
 grant execute on function ml_vincular(jsonb) to authenticated;
 

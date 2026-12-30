@@ -115,8 +115,10 @@ const Ventas = (() => {
   const fotoMl = p => `<span class="st-foto">${/^https:\/\//.test(p.foto || '') ? `<img src="${esc(p.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
   const opcion = p => `<button type="button" data-es="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="">` : ''}</span><b>${esc(p.name)}</b></button>`;
   const buscados = texto => { const q = plano(texto).split(/\s+/).filter(Boolean); return q.length ? state.products.filter(p => q.every(x => plano(p.name).includes(x))).slice(0, 6) : null; };
-  /** Un kit del catálogo que se arma con otros: qué hay que agarrar. */
-  const partes = id => { const l = nuestro(id)?.lleva || []; return l.length > 1 ? 'Sale: ' + l.map(x => (x.unidades > 1 ? x.unidades + ' × ' : '') + nombre(x.producto)).join(', ') : ''; };
+  /** Qué más hay que agarrar: las partes de un kit del catálogo, o lo que viene con una máquina. Lo suma la base al guardar. */
+  const partes = id => { const l = nuestro(id)?.lleva || [], otras = l.filter(x => x.producto !== id); return !otras.length || l.length < 2 ? '' : (otras.length < l.length ? 'Viene con: ' : 'Sale: ') + otras.map(x => (x.unidades > 1 ? x.unidades + ' × ' : '') + nombre(x.producto)).join(', '); };
+  /** En una publicación se elige cada cosa que trae: solo hace falta decir las partes de un kit. */
+  const otroKit = id => nuestro(id)?.lleva?.some(x => x.producto === id) ? '' : partes(id);
   const linea = (img, nombre, cuantos, n, abajo = '') => `<div class="ve-linea"><span class="st-foto">${img ? `<img src="${esc(mini(img, 120))}" alt="">` : ''}</span><b>${esc(nombre)}${abajo ? `<small>${esc(abajo)}</small>` : ''}</b><div><button type="button" class="icon-btn" data-menos="${n}" aria-label="Una menos">−</button><input data-n="${n}" inputmode="numeric" maxlength="6" value="${cuantos || ''}" aria-label="Cantidad de ${esc(nombre)}"><button type="button" class="icon-btn" data-mas="${n}" aria-label="Una más">+</button></div></div>`;
   function pintarUnir() {
     const u = unir, p = u.faltan[0];
@@ -133,7 +135,7 @@ const Ventas = (() => {
   }
   function pintarTrae() {
     const ya = unir.trae.map(x => x.producto);
-    $('ve-trae').innerHTML = unir.trae.map((x, n) => linea(nuestro(x.producto)?.img, nombre(x.producto), x.unidades, n, partes(x.producto))).join('');
+    $('ve-trae').innerHTML = unir.trae.map((x, n) => linea(nuestro(x.producto)?.img, nombre(x.producto), x.unidades, n, otroKit(x.producto))).join('');
     $('ve-opciones').innerHTML = (unir.faltan[0].parecidos || []).filter(id => !ya.includes(id)).map(nuestro).filter(Boolean).map(opcion).join('');
     $('ve-hoja').querySelector('[data-h=unir]').disabled = !ya.length;
   }

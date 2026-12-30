@@ -26,9 +26,10 @@ const Stock = (() => {
   const cosas = (n, u) => `${miles(n)} ${u === 'caja' ? (Math.abs(n) === 1 ? 'caja' : 'cajas') : Math.abs(n) === 1 ? 'unidad' : 'unidades'}`;
   const cuando = iso => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
   const VACIA = { cantidad: null, unidad: 'unidad', minimo: null, contado: false, contado_at: null };
-  /** Un producto puede no tener stock propio (`lleva`): un kit que se arma con otros, que alcanza hasta donde llega la parte que menos hay, o el mismo
-      producto cargado dos veces, que es el otro. La base hace lo mismo al vender (partes_de, en db/schema.sql). */
-  const lleva = id => state.products.find(p => p.id === id)?.lleva || [], propio = p => !p.lleva?.length;
+  /** Un producto puede no tener stock propio: un kit que se arma con otros (`lleva`), que alcanza hasta donde llega la parte que menos hay, o el mismo producto
+      cargado dos veces, que es el otro. Si él mismo está en `lleva` sí tiene: solo viene con algo más. La base hace lo mismo al vender (partes_de, en db/schema.sql). */
+  const propio = p => !p.lleva?.length || p.lleva.some(x => x.producto === p.id);
+  const lleva = id => { const p = state.products.find(x => x.id === id); return p && !propio(p) ? p.lleva : []; };
   function fila(id) {
     const l = lleva(id); if (!l.length) return filas.get(id) || VACIA;
     if (l.length === 1 && l[0].unidades === 1) return filas.get(l[0].producto) || VACIA;
