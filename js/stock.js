@@ -46,24 +46,31 @@ const Stock = (() => {
   // ---------- lista de productos ----------
   /** Lo que todavía no se contó puede traer el número de Mercado Libre. Es para tener una idea: no se suma ni se resta, y al contar desaparece. */
   const provisorio = f => !f.contado && f.provisorio != null;
-  const soloFull = f => !f.contado && f.provisorio == null && f.en_full != null;
-  const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['prov', 'Provisorio', provisorio], ['falta', 'Sin contar', f => !f.contado && !provisorio(f)]];
+  const enFull = f => f.en_full != null;
+  const RAYO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4.5 13.5H11L9.5 22l10-12.5H13z"/></svg>';
+  /** Lo que también se vende por Full tiene dos números, siempre juntos y en el mismo orden: lo nuestro, que se suma, se resta y se cuenta, y lo que tiene
+      Mercado Libre en su depósito, que solo se muestra. `n`: cuánto hay nuestro, si no es lo que dice la fila. */
+  function dos(f, n = f.contado ? f.cantidad : f.provisorio) {
+    const abajo = n == null ? 'sin contar' : [f.unidad === 'caja' && (n === 1 ? 'caja' : 'cajas'), provisorio(f) && 'provisorio', f.vendido && `${miles(f.vendido)} por salir`].filter(Boolean).join(' · ');
+    return `<span class="st-dos"><span class="nuestro${provisorio(f) ? ' prov' : f.contado && (!n || f.minimo && n <= f.minimo) ? ' poco' : ''}"><i>Nuestro${abajo ? `<small>${esc(abajo)}</small>` : ''}</i><strong>${n == null ? '—' : miles(n)}</strong></span><span class="full"><i>${RAYO}Full</i><strong>${miles(f.en_full)}</strong></span></span>`;
+  }
+  const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['prov', 'Provisorio', provisorio], ['falta', 'Sin contar', f => !f.contado && !provisorio(f)], ['full', 'En Full', enFull]];
   const orden = f => f.contado ? 2 : provisorio(f) ? 1 : 0;
   function pintarProductos() {
     const q = plano(busca).split(/\s+/).filter(Boolean);
     const hay = FILTROS.map(([k, t, si]) => [k, t, state.products.filter(p => (!k || propio(p)) && si(fila(p.id))).length]).filter(([k, , n]) => (k !== 'poco' && k !== 'nada' || mueve()) && (n || !k));
     if (!hay.some(([k]) => k === filtro)) filtro = '';
-    $('st-pills').innerHTML = hay.map(([k, t, n]) => `<button type="button" class="pill${k === filtro ? ' on' : ''}${k === 'poco' || k === 'nada' ? ' ojo' : k === 'prov' ? ' prov' : ''}" data-f="${k}">${t} <b>${n}</b></button>`).join('');
+    $('st-pills').innerHTML = hay.map(([k, t, n]) => `<button type="button" class="pill${k === filtro ? ' on' : ''}${k === 'poco' || k === 'nada' ? ' ojo' : k === 'prov' || k === 'full' ? ' ' + k : ''}" data-f="${k}">${k === 'full' ? RAYO : ''}${t} <b>${n}</b></button>`).join('');
     const si = FILTROS.find(([k]) => k === filtro)[2];
     $('st-familia').hidden = !familia; $('st-familia').querySelector('span').textContent = familia && Usos.FAMILIAS[familia].nombre;
     const l = state.products.filter(p => (!filtro || propio(p)) && si(fila(p.id)) && (!familia || Usos.FAMILIAS[familia].es(p)) && q.every(x => plano(p.name).includes(x))).sort((a, b) => orden(fila(b.id)) - orden(fila(a.id)) || a.name.localeCompare(b.name, 'es'));
     const faltan = state.products.filter(p => propio(p) && !fila(p.id).contado).length;
     $('st-prov').hidden = !l.some(p => provisorio(fila(p.id)));
-    $('st-prov').innerHTML = `<b>Stock provisorio</b><p>Los números en amarillo son los que dice Mercado Libre: todavía no se contaron. Cuando contás un producto, queda el número real.${l.some(p => soloFull(fila(p.id))) ? ' Los que dicen «En Full» están en el depósito de Mercado Libre, no en el tuyo.' : ''} <strong>${faltan === 1 ? 'Falta contar 1 producto' : `Faltan contar ${miles(faltan)} productos`}.</strong></p>`;
+    $('st-prov').innerHTML = `<b>Stock provisorio</b><p>Los números en amarillo son los que dice Mercado Libre: todavía no se contaron. Cuando contás un producto, queda el número real.${l.some(p => enFull(fila(p.id))) ? ' En verde, lo que está en el depósito de Full: va aparte y no se cuenta.' : ''} <strong>${faltan === 1 ? 'Falta contar 1 producto' : `Faltan contar ${miles(faltan)} productos`}.</strong></p>`;
     $('st-lista').innerHTML = l.map(p => {
       const f = fila(p.id), poco = f.contado && f.minimo && f.cantidad <= f.minimo, l = lleva(p.id);
-      return `<button type="button" class="st-item" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="" loading="lazy">` : ''}</span><b>${esc(p.name)}${l.length ? `<small>${esc(deDonde(l))}</small>` : ''}</b>
-        ${provisorio(f) ? `<span class="st-num prov"><strong>${miles(f.provisorio)}</strong>${esc(cosas(f.provisorio, f.unidad).split(' ')[1])}<em>Provisorio</em></span>` : soloFull(f) ? `<span class="st-num full"><strong>${miles(f.en_full)}</strong>${esc(cosas(f.en_full, f.unidad).split(' ')[1])}<em>En Full</em></span>` : !f.contado ? (l.length ? '' : '<span class="tag">Sin contar</span>') : mueve() ? `<span class="st-num${poco || !f.cantidad ? ' poco' : ''}"><strong>${miles(f.cantidad)}</strong>${esc(cosas(f.cantidad, f.unidad).split(' ')[1])}${f.vendido ? `<em>${miles(f.vendido)} por salir</em>` : ''}</span>` : `<span class="tag">${f.contado_at ? 'Contado ' + esc(relativeTime(f.contado_at)) : ''}</span>`}</button>`;
+      return `<button type="button" class="st-item${enFull(f) ? ' con-full' : ''}" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="" loading="lazy">` : ''}</span><b>${esc(p.name)}${l.length ? `<small>${esc(deDonde(l))}</small>` : ''}</b>
+        ${enFull(f) ? dos(f) : provisorio(f) ? `<span class="st-num prov"><strong>${miles(f.provisorio)}</strong>${esc(cosas(f.provisorio, f.unidad).split(' ')[1])}<em>Provisorio</em></span>` : !f.contado ? (l.length ? '' : '<span class="tag">Sin contar</span>') : mueve() ? `<span class="st-num${poco || !f.cantidad ? ' poco' : ''}"><strong>${miles(f.cantidad)}</strong>${esc(cosas(f.cantidad, f.unidad).split(' ')[1])}${f.vendido ? `<em>${miles(f.vendido)} por salir</em>` : ''}</span>` : `<span class="tag">${f.contado_at ? 'Contado ' + esc(relativeTime(f.contado_at)) : ''}</span>`}</button>`;
     }).join('') || '<div class="empty">No encontré ningún producto con eso.</div>';
   }
 
@@ -101,9 +108,9 @@ const Stock = (() => {
   const cerrarHoja = () => { $('st-hoja').close(); h = null; };
   const TITULO = { entro: 'Entró', salio: 'Salió', conteo: 'Contar' };
   function cabeza() {
-    const f = fila(h.p.id);
+    const f = fila(h.p.id), contando = f.contado && (h.modo === 'conteo' || !mueve());
     return `<div class="st-cab"><span class="st-foto">${h.p.img ? `<img src="${esc(mini(h.p.img, 160))}" alt="">` : ''}</span><div><h3 id="st-hoja-t">${esc(h.p.name)}</h3>
-      <p>${provisorio(f) ? `Todavía no se contó. El número en amarillo es de Mercado Libre${cuenta() ? ': contá lo que haya' : ''}.` : !f.contado ? 'Todavía no se contó' : h.modo === 'conteo' || !mueve() ? 'Contá todo lo que haya, sin mirar el sistema' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}${f.en_full != null ? `<br>En Full hay ${miles(f.en_full)}: no van en este número.` : ''}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>`;
+      <p>${provisorio(f) ? `Todavía no se contó. El número en amarillo es de Mercado Libre${cuenta() ? ': contá lo que haya' : ''}.` : !f.contado ? 'Todavía no se contó' : contando ? 'Contá todo lo que haya, sin mirar el sistema' : enFull(f) ? 'Lo que sumes o restes cambia solo lo nuestro' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>${!enFull(f) ? '' : contando ? `<p class="st-aparte">${RAYO}<span>En Full hay <b>${miles(f.en_full)}</b> más. Los tiene Mercado Libre: no los cuentes.</span></p>` : dos(f)}`;
   }
   function pintarHoja() {
     const f = fila(h.p.id), d = $('st-hoja');
@@ -230,11 +237,11 @@ const Stock = (() => {
   }
   function conVenta(id) { h.ml = ''; h.falta = null; h.venta = id || null; $('st-hoja').querySelectorAll('[data-venta]').forEach(b => b.classList.toggle('si', b.dataset.venta === String(id))); dale(); }
   function pintarListo() {
-    const r = h.listo, conteo = h.modo === 'conteo', mal = conteo && !r.coincide;
+    const r = h.listo, f = fila(h.p.id), conteo = h.modo === 'conteo', mal = conteo && !r.coincide;
     $('st-hoja').className = 'st-hoja listo' + (mal ? ' ojo' : '');
     const dif = r.cantidad, t = !conteo ? `${r.cantidad > 0 ? 'Sumaste' : 'Restaste'} ${cosas(Math.abs(r.cantidad), r.unidad)}` : mal ? 'No coincide con el sistema' : r.primero ? 'Primer conteo guardado' : 'Coincide justo';
     const s = !conteo ? `Quedan <b>${esc(cosas(r.despues, r.unidad))}</b>` : `Contaste <b>${esc(cosas(r.contado, r.unidad))}</b>${mal ? (dif === undefined ? '. Contá de nuevo para estar seguro.' : `: ${dif < 0 ? 'faltan' : 'sobran'} <b>${esc(cosas(Math.abs(dif), r.unidad))}</b>`) : ''}`;
-    $('st-hoja').innerHTML = `<div class="st-listo"><span class="st-tilde">${dibujo(mal ? 'correccion' : 'conteo')}</span><h3 id="st-hoja-t">${esc(t)}</h3><p>${esc(h.p.name)}</p><p>${s}</p>${r.confirmar ? `<p class="st-aviso">Quedó anotada la venta N.º ${esc(r.venta)}, de ${esc(h.falta.cliente)}. Falta que la confirmen en Ventas.</p>` : ''}<small>Movimiento N.º ${esc(r.numero)} · ${esc(cuando(r.hora))}</small></div>
+    $('st-hoja').innerHTML = `<div class="st-listo"><span class="st-tilde">${dibujo(mal ? 'correccion' : 'conteo')}</span><h3 id="st-hoja-t">${esc(t)}</h3><p>${esc(h.p.name)}</p>${enFull(f) && !conteo ? '' : `<p>${s}</p>`}${enFull(f) ? dos({ ...f, contado: true, provisorio: null, vendido: 0 }, conteo ? r.contado : r.despues) : ''}${r.confirmar ? `<p class="st-aviso">Quedó anotada la venta N.º ${esc(r.venta)}, de ${esc(h.falta.cliente)}. Falta que la confirmen en Ventas.</p>` : ''}<small>Movimiento N.º ${esc(r.numero)} · ${esc(cuando(r.hora))}</small></div>
       <p class="st-error" id="st-error" role="alert"></p>
       <button type="button" class="btn-primary" data-h="cerrar">Listo</button>
       ${conteo ? (mal ? '<button type="button" class="btn-ghost" data-h="otra">Contar de nuevo</button>' : '') : '<button type="button" class="btn-ghost" data-h="deshacer">Me equivoqué, deshacer</button>'}`;

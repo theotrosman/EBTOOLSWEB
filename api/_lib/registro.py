@@ -184,7 +184,7 @@ def completar():
 
 
 def visitas():
-    """Quiénes entraron a la web desde un mail. Espera media hora para contar la visita completa."""
+    """Quiénes entraron a la web desde un mail y quiénes volvieron después y consultaron. Espera media hora para contar la visita completa."""
     from . import stats
     n = 0
     for v in stats.visitas(days=7):
@@ -192,9 +192,13 @@ def visitas():
             continue
         lead = store.one("pr_leads", [("id", "eq", v["lead_id"])])
         if lead:
-            vio = ", ".join(v["vio"][:4])
-            n += bool(anotar(lead, "web", "empresa", "web:" + v["sesion"], at=v["at"], productos=v["vio"], consulto=v["wa"],
-                             nota="Entró a la web desde el mail%s%s." % (" y miró " + vio if vio else "", ". Tocó el botón de WhatsApp para consultar" if v["wa"] else "")))
+            vio, wa = ", ".join(v["vio"][:4]), "Tocó el botón de WhatsApp para consultar"
+            nueva = anotar(lead, "web", "empresa", "web:" + v["sesion"], at=v["at"], productos=v["vio"], consulto=bool(v["wa"]),
+                           nota="%s%s%s." % ("Volvió a la web" if v["volvio"] else "Entró a la web desde el mail", " y miró " + vio if vio else "", ". " + wa if v["wa"] else ""))
+            # dejó la página abierta y consultó cuando la visita ya estaba anotada
+            if not nueva and v["wa"] and not any(e["hecho"].get("ref") == "web:" + v["sesion"] and e["hecho"]["datos"].get("consulto") for e in de_empresa(lead["id"])):
+                nueva = anotar(lead, "web", "empresa", "consulta:" + v["sesion"], at=v["wa"], productos=v["vio"], consulto=True, nota="Después de entrar desde el mail, %s." % (wa[0].lower() + wa[1:]))
+            n += bool(nueva)
     return n
 
 

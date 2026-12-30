@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from tests import RAIZ
-from _lib import ajeno, auth, catalog, cerebro, config, contactos, filtro, http, leads, mail, mercadolibre, registro, ritmo, router, sources, store, tasks, telefono, usuarios, whatsapp
+from _lib import ajeno, auth, catalog, cerebro, config, contactos, filtro, http, leads, mail, mercadolibre, registro, ritmo, router, sources, stats, store, tasks, telefono, usuarios, whatsapp
 
 
 def pedir(a, body=None, token="", device="dispositivo-1", ip="8.8.8.8", metodo="POST", **cab):
@@ -975,6 +975,73 @@ class WhatsApp(unittest.TestCase):
             for i in (cel, fijo):
                 tasks.analyze_lead(i, self.s, diferir=True)
         self.assertEqual([c.args[0]["id"] for c in ia.call_args_list], [cel])
+
+
+class VisitasDesdeMails(unittest.TestCase):
+    """Se sigue a la persona: si consulta ya adentro de la web, en otra pestaña o cuando vuelve, es una consulta de ese mail."""
+
+    def setUp(self):
+        for t in ("pr_emails", "pr_leads", "pr_reports"):
+            store.delete(t, [("id", "gt", 0)])
+        self.eventos, self.base = [], datetime.now(timezone.utc) - timedelta(days=3)
+        for obj, nombre, valor in ((store, "mode", lambda: "supabase"), (stats.catalog, "products", lambda *a, **k: [{"id": 7, "name": "Picadora"}, {"id": 8, "name": "Tijera"}]), (store, "todas", self.todas)):
+            p = mock.patch.object(obj, nombre, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        self.norte, self.sur, self.este = (store.insert("pr_leads", {"name": n, "dedupe_key": n, "status": "contactado", "source": "Web"}) for n in ("Norte", "Sur", "Este"))
+
+    def todas(self, tabla, where, orden, cols):
+        self.assertEqual((tabla, orden), ("analytics_events", "id"))
+        w = {c: v for c, _, v in where}
+        return [e for e in self.eventos if e["type"] in w["type"] and e["visitor_id"] in w.get("visitor_id", [e["visitor_id"]]) and store.parse_iso(e["created_at"]) >= store.parse_iso(w["created_at"])]
+
+    def pasa(self, quien, visita, minuto, tipo, producto=None, **meta):
+        self.eventos.append({"id": len(self.eventos) + 1, "created_at": (self.base + timedelta(minutes=minuto)).isoformat(), "visitor_id": quien, "session_id": visita, "type": tipo, "product_id": producto, "meta": meta})
+
+    def entra(self, quien, visita, minuto, lead, producto=None, isp="Telecom Argentina", **meta):
+        self.pasa(quien, visita, minuto, "mail_click", producto, lead=leads.token(lead), **meta)
+        self.pasa(quien, visita, minuto, "geo", isp=isp)
+
+    def notas(self, lead):
+        return [e["nota"]["texto"] for e in registro.de_empresa(lead["id"])]
+
+    def test_consulta_adentro_de_la_web_y_cuando_vuelve(self):
+        self.pasa("ana", "a0", -9, "whatsapp_click", 8, where="producto")  # antes del mail: no es del mail
+        self.entra("ana", "a1", 0, self.norte, 7)
+        self.pasa("ana", "a1", 1, "product_view", 7)
+        self.pasa("ana", "a1", 4, "whatsapp_click", 7, where="producto")
+        self.pasa("ana", "a2", 1500, "whatsapp_click", None, where="catalogo")  # al otro día, escribiendo la dirección
+        self.pasa("ana", "a2", 1500, "consult_list", None, ids=[7, 8])  # «Enviar por WhatsApp» anota dos: es una sola
+        self.entra("beto", "b1", 0, self.sur)
+        self.pasa("otro", "o1", 5, "whatsapp_click", 7, where="producto")  # no vino de un mail
+        r = stats.mail_stats(30)
+        self.assertEqual([(e["name"], e["clicks"], e["vistas"], e["wa"]) for e in r["empresas"]], [("Norte", 1, 1, 2), ("Sur", 1, 0, 0)])
+        self.assertEqual((r["kpis"]["clicks"], r["kpis"]["consultas_wa"], r["kpis"]["empresas_wa"]), (2, 2, 1))
+        self.assertEqual([(p["name"], p["n"]) for p in r["productos_wa"]], [("Picadora", 2), ("Tijera", 1)])
+        self.assertEqual(registro.visitas(), 3)
+        self.assertEqual(self.notas(self.norte), ["Entró a la web desde el mail y miró Picadora. Tocó el botón de WhatsApp para consultar.", "Volvió a la web y miró Picadora, Tijera. Tocó el botón de WhatsApp para consultar."])
+        self.assertEqual(self.notas(self.sur), ["Entró a la web desde el mail."])
+        self.assertEqual(registro.visitas(), 0)
+
+    def test_consulta_despues_de_anotada_la_visita(self):
+        self.entra("ana", "a1", 0, self.norte, 7)
+        self.assertEqual(registro.visitas(), 1)
+        self.pasa("ana", "a1", 300, "whatsapp_click", 7, where="producto")
+        self.assertEqual((registro.visitas(), registro.visitas()), (1, 0))
+        self.assertEqual(self.notas(self.norte), ["Entró a la web desde el mail y miró Picadora.", "Después de entrar desde el mail, tocó el botón de WhatsApp para consultar."])
+
+    def test_los_antivirus_no_cuentan_pero_las_personas_si(self):
+        self.entra("robot", "r1", 0, self.norte, 7, isp="Microsoft Azure")
+        self.pasa("robot", "r1", 0, "product_view", 7)
+        self.entra("iphone", "i1", 2, self.sur, 7, isp="Cloudflare")  # con la dirección escondida, pero tocó el botón
+        self.pasa("iphone", "i1", 3, "whatsapp_click", 7, where="producto")
+        self.pasa("dos", "d1", 5, "mail_click", None, lead=leads.token(self.sur), action="whatsapp")
+        self.pasa("dos", "d1", 5, "whatsapp_click", 7, where="mail", products=[7, 8])
+        self.entra("dos", "d2", 90, self.este)  # la misma persona, desde el mail de otra empresa
+        self.pasa("dos", "d2", 91, "whatsapp_click", None, where="inicio")
+        r = stats.mail_stats(30)
+        self.assertEqual({e["name"]: (e["clicks"], e["wa"]) for e in r["empresas"]}, {"Sur": (2, 2), "Este": (1, 1)})
+        self.assertEqual(r["kpis"]["bots_ignorados"], 1)
 
 
 class BusquedasGratis(unittest.TestCase):

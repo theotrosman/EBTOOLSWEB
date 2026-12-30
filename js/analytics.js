@@ -8,8 +8,8 @@
    configurado, el sitio sigue andando exactamente igual. Nunca tira errores
    hacia la UI.
 
-   Se carga en index.html, producto.html y las páginas de cada producto — NUNCA en panel.html (no queremos
-   trackear al propio administrador). */
+   Se carga en todas las páginas de la web, así una consulta se cuenta salga de donde salga — NUNCA en panel.html (no queremos
+   trackear al propio administrador) ni en el arrepentimiento, que no es una consulta. */
 
 (function () {
   'use strict';
@@ -200,7 +200,8 @@
   const IS_BOT = isBot() || IS_LOCAL;
 
   // ---------- API pública ----------
-  const track = (type, extra) => { if (IS_BOT) return; try { enqueue(baseRow(type, extra)); } catch (_) {} };
+  // Una consulta se manda en el momento: el celular se va a WhatsApp, y lo que queda esperando se puede perder.
+  const track = (type, extra) => { if (IS_BOT) return; try { const r = baseRow(type, extra); if (type === 'whatsapp_click' || type === 'consult_list') enviar([r]); else enqueue(r); } catch (_) {} };
 
   // ---------- Scroll depth ----------
   let maxScroll = 0;

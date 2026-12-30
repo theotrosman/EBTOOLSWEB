@@ -181,6 +181,12 @@ class Paginas(unittest.TestCase):
                         self.assertIn("integrity", a)
             self.assertNotRegex(PAGINAS[pag], r'(?:src|href)="http://', pag)
 
+    def test_las_consultas_se_cuentan_en_todas(self):
+        """Quien entra desde un mail puede terminar tocando WhatsApp en cualquier página."""
+        for pag, t in PAGINAS.items():
+            if "https://wa.me/" in t and pag not in ("panel.html", "arrepentimiento.html"):
+                self.assertRegex(t, r'src="/?js/config\.js[^"]*"[\s\S]*src="/?js/analytics\.js', pag)
+
     def test_misma_version_en_todas(self):
         """Si un archivo cambia de ?v= en una página y no en otra, alguien ve la versión vieja."""
         vistas = {}

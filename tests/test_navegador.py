@@ -373,6 +373,17 @@ class Navegador(unittest.TestCase):
         bien = probar(name=" Pico\u202e  de\u200b prueba ", img="http://ejemplo.com/a.jpg", descr="Uno\r\nDos\x00")[0]
         self.assertEqual((bien["name"], bien["slug"], bien["img"], bien["descr"]), ("Pico de prueba", "pico-de-prueba", "https://ejemplo.com/a.jpg", "Uno\nDos"))
 
+    def test_el_panel_deja_los_ocultos_al_final(self):
+        """Se ordene como se ordene, primero lo que está en la web. Y a un oculto no se le pide que esté completo."""
+        p = self.panel()
+        p.evaluate("""() => { const [a, b] = state.products; state.products = [{ ...a, id: 1, name: 'Aaa oculto', active: false, subcats: [], descr: '', short: '', img: '', sort: 0, created_at: '2026-12-30T10:00:00Z', updated_at: '2026-12-30T10:00:00Z' },
+          { ...a, created_at: '2026-01-01T10:00:00Z', updated_at: '2026-02-01T10:00:00Z' }, { ...b, created_at: '2026-01-02T10:00:00Z', updated_at: '2026-01-02T10:00:00Z' }]; }""")
+        for orden, primero in (("recent", "Picadora N° 22"), ("new", "Tijera de poda"), ("name", "Picadora N° 22"), ("sort", "Picadora N° 22")):
+            with self.subTest(orden):
+                nombres = p.evaluate("k => { state.psort = k; renderProducts(); return [...document.querySelectorAll('.p-nom')].map(x => x.textContent); }", orden)
+                self.assertEqual((nombres[0], nombres[-1]), (primero, "Aaa oculto"))
+        self.assertEqual(p.evaluate("[...document.querySelectorAll('#product-pills .pill')].map(x => x.textContent)"), ["Todos3", "Ocultos1", "Sin subcategoría1"])
+
     def test_el_panel_solo_sube_fotos_y_videos(self):
         p = self.panel()
         self.assertEqual(p.evaluate("Promise.all(['image/svg+xml', 'text/html', 'application/pdf', '', 'constructor'].map(type => subir(new File(['x'], 'foto.jpg', { type }))))"), [None] * 5)
@@ -471,6 +482,77 @@ class Navegador(unittest.TestCase):
         p.click("#stats-error button")
         expect(p.locator("#stats-kpis [data-k=sessions] strong")).to_have_text("4")
         expect(p.locator("#stats-error")).to_be_hidden()
+
+    def test_visitas_desde_mails(self):
+        """Cuenta lo que consultan ya adentro de la web y cuando vuelven otro día, y separa lo que tocan en el mail."""
+        hoy, filas = datetime.datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0) - datetime.timedelta(days=2), []
+
+        def pasa(quien, visita, minuto, tipo, producto=None, **meta):
+            filas.append({"id": len(filas) + 1, "created_at": (hoy + datetime.timedelta(minutes=minuto)).isoformat(), "visitor_id": quien, "session_id": visita, "type": tipo, "path": "x", "product_id": producto, "query": None, "meta": meta})
+        pasa("ana", "a1", 0, "mail_click", 7, lead="embutidos-norte-12", campaign="verano", landing="producto")
+        pasa("ana", "a1", 0, "geo", isp="Telecom", city="Rosario", region="Santa Fe")
+        pasa("ana", "a1", 1, "product_view", 7)
+        pasa("ana", "a2", 1440, "whatsapp_click", None, where="catalogo")
+        pasa("ana", "a2", 1440, "consult_list", None, ids=[7, 8])
+        pasa("beto", "b1", 5, "mail_click", None, lead=MALO, landing=MALO)
+        pasa("robot", "r1", 6, "mail_click", 7, lead="embutidos-norte-12", landing="producto")
+        pasa("robot", "r1", 6, "geo", isp="Microsoft Azure")
+        pasa("caro", "c1", 9, "mail_click", None, lead="carnes-sur-3", landing="whatsapp", action="whatsapp")
+        pasa("caro", "c1", 9, "whatsapp_click", 8, where="mail", products=[8])
+        for ancho in (390, 1280):
+            with self.subTest(ancho=ancho):
+                p = self.con_sesion(self.JEFA, ancho=ancho)
+
+                def eventos(r):
+                    q = {k: v[0] for k, v in parse_qs(urlsplit(r.request.url).query).items()}
+                    tipos = re.findall(r"\w+", q.get("type", "").split(".", 1)[-1])
+                    r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps([f for f in filas if f["type"] in tipos and ("visitor_id" not in q or f["visitor_id"] in q["visitor_id"])]))
+                p.route("**/rest/v1/analytics_events*", eventos)
+                self.entrar(p, "jefa")
+                expect(p.locator("#admin-view")).to_be_visible()
+                p.evaluate("document.querySelector('[data-tab=mail]').click()")
+                expect(p.locator("#mail-kpis .kpi")).to_have_text([re.compile(t) for t in ("Veces que entraron3", "Empresas3", "Productos vistos1", "Consultaron desde la web1", "Consultaron desde el mail1", "Empresas que consultaron2 de 3")])
+                expect(p.locator("#mail-kpis .check-hint")).to_contain_text("No se cuentan 1 entrada automática")
+                expect(p.locator("#mail-wa-leads")).to_contain_text("Embutidos Norte")
+                expect(p.locator("#mail-wa-products")).to_contain_text("Tijera de poda")
+                expect(p.locator("#mail-recent tbody tr")).to_have_count(3)
+                expect(p.locator("#mail-recent tbody tr").first).to_contain_text("Consultó desde el mail")
+                expect(p.locator("#mail-recent tbody tr").last).to_contain_text(re.compile(r"Vio 1 producto\s*Consultó desde la web el \d+/\d+\s*Picadora N° 22 · Tijera de poda"))
+                self.assertEqual(self.axe(p), [])
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.assertIsNone(p.evaluate("window.__x || null"))
+                self.sin_fallas()
+
+    def test_consulta_desde_otra_pagina(self):
+        """Entra a un producto desde el mail, pasa a la categoría y toca WhatsApp ahí: se anota en el momento y con el mismo código."""
+        ctx = self.chrome.new_context(user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", viewport={"width": 390, "height": 800})
+        self.addCleanup(ctx.close)
+        ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', { get: () => false })")
+        p, llego = ctx.new_page(), []
+
+        def anotar(r):
+            if r.request.method == "POST":
+                llego.extend(json.loads(r.request.post_data))
+            r.fulfill(status=200, content_type="application/json", headers=self.CORS, body="[]")
+        ctx.route("**/*.supabase.co/**", anotar)
+        ctx.route(re.compile(r"ipwho\.is|ipapi\.co|wa\.me|whatsapp\.com|mercadolibre"), lambda r: r.abort())
+        web = f"http://web.localhost:{PUERTO}"  # en localhost no se cuenta nada
+        p.goto(web + "/producto/7?m=embutidos-norte-12&c=verano")
+        for _ in range(40):
+            if any(e["type"] == "mail_click" for e in llego):
+                break
+            p.wait_for_timeout(100)
+        entrada = next(e for e in llego if e["type"] == "mail_click")
+        self.assertEqual((entrada["product_id"], entrada["meta"]["lead"]), (7, "embutidos-norte-12"))
+        for ruta in ("/categoria/gastronomia", "/catalogo", "/preguntas-frecuentes"):
+            with self.subTest(ruta):
+                p.goto(web + ruta)
+                p.wait_for_load_state("load")
+                antes = len(llego)
+                p.evaluate("document.querySelector('.wa-float').addEventListener('click', e => e.preventDefault()); document.querySelector('.wa-float').click()")
+                p.wait_for_timeout(300)
+                nuevos = [e for e in llego[antes:] if e["type"] == "whatsapp_click"]
+                self.assertEqual([(e["visitor_id"], e["meta"]["where"]) for e in nuevos], [(entrada["visitor_id"], ruta[1:])])
 
     # ---------- usuarios ----------
     NICO = {"id": "00000000-0000-4000-8000-000000000002", "usuario": "nico", "nombre": "Nico", "admin": False, "permisos": ["compra"], "activo": True}
@@ -771,12 +853,12 @@ class Navegador(unittest.TestCase):
                 uno = lambda i: p.locator(f".st-item[data-p='{i}']")
                 expect(uno(9).locator(".st-num.prov")).to_have_text("6unidadesProvisorio")  # 240 picadoras, pero solo 13 tijeras y lleva dos
                 expect(uno(9).locator("b small")).to_have_text("Se arma con 2 productos")
-                expect(uno(10).locator(".st-num")).to_have_text("240cajas")
+                expect(uno(10).locator(".st-dos > span")).to_have_text(["Nuestrocajas240", "Full5"])
                 expect(uno(10).locator("b small")).to_have_text("Es lo mismo que Picadora")
-                expect(uno(11).locator(".st-num.full")).to_have_text("1.030unidadesEn Full")
+                expect(uno(11).locator(".st-dos > span")).to_have_text(["Nuestrosin contar—", "Full1.030"])
                 expect(uno(12)).to_have_text(re.compile(r"^\s*Kit sin datosSe arma con 2 productos\s*$"))
-                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 7", "Provisorio 1", "Sin contar 2"])
-                expect(p.locator("#st-prov")).to_contain_text("Los que dicen «En Full» están en el depósito de Mercado Libre, no en el tuyo. Faltan contar 3 productos.")
+                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 7", "Provisorio 1", "Sin contar 2", "En Full 2"])
+                expect(p.locator("#st-prov")).to_contain_text("En verde, lo que está en el depósito de Full: va aparte y no se cuenta. Faltan contar 3 productos.")
                 self.assertEqual(self.axe(p), [])
                 uno(9).click()
                 expect(p.locator("#st-hoja .st-cab p")).to_have_text("No tiene stock propio: cuando se vende, sale todo esto.")
@@ -785,7 +867,23 @@ class Navegador(unittest.TestCase):
                 self.assertEqual(self.axe(p), [])
                 p.click("#st-hoja [data-parte='7']")
                 expect(p.locator("#st-hoja-t")).to_have_text("Picadora")
-                expect(p.locator("#st-hoja .st-cab p")).to_have_text("Quedan 240 cajasEn Full hay 5: no van en este número.")
+                expect(p.locator("#st-hoja .st-cab p")).to_have_text("Lo que sumes o restes cambia solo lo nuestro")
+                expect(p.locator("#st-hoja .st-dos > span")).to_have_text(["Nuestrocajas240", "Full5"])
+                p.click("#st-hoja [data-modo=conteo]")
+                expect(p.locator("#st-hoja .st-aparte")).to_have_text("En Full hay 5 más. Los tiene Mercado Libre: no los cuentes.")
+                self.assertEqual(p.locator("#st-hoja .st-dos").count(), 0, "se cuenta sin mirar cuánto dice el sistema")
+                self.assertEqual(self.axe(p), [])
+                p.click("#st-hoja [data-modo=entro]")
+                self.contesta["stock_mover"] = (200, {"numero": 12, "hora": "2026-01-01T10:00:00Z", "cantidad": 10, "antes": 240, "despues": 250, "unidad": "caja"})
+                p.keyboard.type("10")
+                p.click("#st-dale")
+                expect(p.locator("#st-hoja .st-listo .st-dos > span")).to_have_text(["Nuestrocajas250", "Full5"])  # sumar no toca lo de Full
+                self.assertEqual(self.axe(p), [])
+                p.click("#st-hoja .btn-primary")
+                p.click("#st-pills [data-f=full]")
+                expect(p.locator(".st-item > b")).to_have_text(["Picadora", "Exprimidor"])
+                p.click("#st-pills [data-f='']")
+                p.click(".st-item[data-p='7']")
                 p.click("#st-hoja [data-h=cerrar]")
                 self.assertEqual(p.evaluate("Stock.escaneado('https://www.ebtools.com.ar/q/10')"), "")
                 expect(p.locator("#st-hoja-t")).to_have_text("Picadora")  # el sticker del repetido abre el que se cuenta
