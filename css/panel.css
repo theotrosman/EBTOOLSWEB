@@ -525,7 +525,7 @@ details.f-sec .field+.field{margin-top:18px}
   .filter-bar{gap:8px;margin-bottom:10px}.filter-bar .admin-search{flex:1 1 100%}
   .filter-bar-select{flex:1 1 calc(50% - 4px);min-width:0;min-height:44px;padding:0 4px 0 6px}.filter-bar-select>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .filter-bar-select select{flex:1;width:100%;max-width:none;font-size:.88rem!important;text-overflow:ellipsis}
-  .pills{flex-wrap:nowrap;margin:0 -14px 12px;padding:2px 14px;overflow-x:auto;scrollbar-width:none}.pill{flex:none;min-height:42px}
+  .pills{flex-wrap:nowrap;margin:0 -14px 12px;padding:2px 14px;overflow-x:auto;scrollbar-width:none}.pill{flex:none;min-height:42px;padding:0 12px}
   .c-grid,.s-grid,.banner-dos{grid-template-columns:minmax(0,1fr)}
 
   /* productos: una fila por producto, y toda la fila abre la ficha */
