@@ -34,9 +34,10 @@ TABLES = {
     "panel_usuarios": "id text primary key, usuario text unique, nombre text, es_admin integer default 0, permisos text, activo integer default 1, visto_at text, created_at text",
     "panel_intentos": "id integer primary key autoincrement, created_at text, usuario text, ip text, ok integer default 0",
     "ml_cuenta": ("id integer primary key default 1, user_id integer, nickname text default '', access_token text, refresh_token text, vence text, candado text default '1970-01-01T00:00:00+00:00', "
-                  "desde text, hasta text, sincronizado text default '1970-01-01T00:00:00+00:00', publicado text default '1970-01-01T00:00:00+00:00', error text, conecto text default ''"),
-    "ml_publicaciones": "item text, variante text default '', titulo text default '', foto text default '', sku text default '', product_id integer, unidades integer default 1, ignorar integer default 0, vinculo text default '', primary key (item, variante)",
-    "ml_lineas": "orden text, item text, variante text default '', venta_id integer, cantidad integer, cancelada integer default 0",
+                  "desde text, hasta text, sincronizado text default '1970-01-01T00:00:00+00:00', publicado text default '1970-01-01T00:00:00+00:00', error text, conecto text default '', con_stock integer default 0, "
+                  "salidas text default '1970-01-01T00:00:00+00:00'"),
+    "ml_publicaciones": "item text, variante text default '', titulo text default '', foto text default '', sku text default '', product_id integer, unidades integer default 1, ignorar integer default 0, vinculo text default '', stock integer, activa integer default 1, primary key (item, variante)",
+    "ml_lineas": "orden text, item text, variante text default '', venta_id integer, cantidad integer, cancelada integer default 0, envio text default ''",
     "panel_historial": "id integer primary key autoincrement, created_at text, quien text, quien_nombre text, accion text, cosa text, cosa_id text, nombre text, detalle text",
 }
 

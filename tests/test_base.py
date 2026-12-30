@@ -593,8 +593,8 @@ class Stock(unittest.TestCase):
 
 class MercadoLibre(Stock):
     """Las ventas que entran solas. Hereda lo de Stock para contar y mover; sus pruebas no se repiten."""
-    def orden(self, n, cuanto=2, item="MLA1", pack="", cancelada="false", variante=""):
-        o = {"orden": "%d-%s" % (self.p, n), "pack": pack and "%d-%s" % (self.p, pack), "fecha": "2026-01-01T10:00:00Z", "cliente": "LUIS", "cancelada": cancelada == "true", "items": [{"item": "%s-%d" % (item, self.p), "variante": variante, "titulo": "Clips", "cantidad": cuanto}]}
+    def orden(self, n, cuanto=2, item="MLA1", pack="", cancelada="false", variante="", envio=""):
+        o = {"envio": envio, "orden": "%d-%s" % (self.p, n), "pack": pack and "%d-%s" % (self.p, pack), "fecha": "2026-01-01T10:00:00Z", "cliente": "LUIS", "cancelada": cancelada == "true", "items": [{"item": "%s-%d" % (item, self.p), "variante": variante, "titulo": "Clips", "cantidad": cuanto}]}
         return psql("set role service_role; select ml_orden('%s')" % json.dumps(o)).split("\n")[-1]
 
     def unir(self, item="MLA1", producto=None, unidades=1, ignorar=False, quien="vende"):
@@ -641,6 +641,112 @@ class MercadoLibre(Stock):
         self.assertEqual(self.orden(6, cancelada="true"), "salteada")
         self.assertEqual(self.hay(), "100")
 
+    def publicada(self, item, stock, activa=True, variante="", unidades=1, ignorar=False):
+        psql("insert into ml_publicaciones (item, variante, titulo, product_id, stock, activa, unidades, ignorar) values ('%s-%d', '%s', 'x', %d, %s, %s, %d, %s)"
+             % (item, self.p, variante, self.p, "null" if stock is None else stock, activa, unidades, ignorar))
+
+    def en_lista(self, quien="jefa"):
+        return como(quien, "select coalesce(provisorio::text, '-') || '|' || coalesce(cantidad::text, '-') || '|' || contado from stock_lista() where product_id = %d" % self.p)
+
+    def movimientos(self):
+        return psql("select count(*) from stock_movimientos where product_id = %d" % self.p)
+
+    def test_stock_provisorio(self):
+        """De lo que no se contó se muestra lo que dice Mercado Libre. No es una cantidad nuestra: no se mueve, y las ventas anotadas no la tocan."""
+        self.assertEqual(self.en_lista(), "")
+        self.publicada("MLA1", 12)
+        self.assertEqual([self.en_lista(q) for q in ("jefa", "mueve", "cuenta", "vende")], ["12|-|false", "12|-|false", "-|-|false", ""], "quien solo cuenta no lo ve")
+        self.publicada("MLA2", 40, activa=False)
+        self.publicada("MLA3", None)
+        self.publicada("MLA4", 500, ignorar=True)
+        self.assertEqual(self.en_lista(), "12|-|false", "ni la pausada, ni la que está en Full, ni la que no sale del depósito")
+        self.publicada("MLA5", 15)
+        self.assertEqual(self.en_lista(), "15|-|false", "la misma mercadería en dos publicaciones no se suma")
+        self.publicada("MLA6", 10, variante="a")
+        self.publicada("MLA6", 4, variante="b", unidades=3)
+        self.assertEqual(self.en_lista(), "22|-|false", "las variantes de una misma publicación, sí")
+        self.vender(5)
+        self.assertEqual(self.en_lista(), "22|-|false")
+        with self.assertRaisesRegex(Error, "Primero hay que contar"):
+            self.mover(1)
+        self.assertEqual(self.movimientos(), "0")
+        self.assertTrue(self.contar(7)["primero"], "no se compara con lo que decía Mercado Libre")
+        self.assertEqual([self.en_lista(q) for q in ("jefa", "cuenta")], ["-|7|true", "-|-|true"])
+        self.assertTrue(self.revisar()["ok"])
+
+    def verificar(self, prendida):
+        psql("update control set qr = %s, qr_desde = %s" % (prendida, "now()" if prendida else "null"))
+
+    def test_apagada_las_anotadas_se_dan_por_salidas_a_mano(self):
+        self.verificar(False)
+        salio = lambda v: como("vende", "select venta_cambiar(%s, 'despachada')" % v)
+        a = self.vender(5)
+        salio(a)
+        self.assertEqual((self.venta(a), self.movimientos()), ("despachada|5|0|0", "0"), "sin contar no hay de dónde restar")
+        self.contar(20)
+        b = self.vender(3)
+        self.assertEqual(self.hay(), "20", "al anotarla todavía está en el depósito")
+        salio(b)
+        self.assertEqual((self.venta(b), self.hay()), ("despachada|3|3|0", "17"))
+        self.assertEqual(psql("select tipo, motivo, cantidad, quien_nombre, nota like '%%sin escanear' from stock_movimientos where venta_id = %s" % b), "salio|venta|-3|Vende Pérez|t")
+        c = self.vender(30)
+        salio(c)
+        self.assertEqual((self.venta(c), self.hay()), ("despachada|30|17|0", "0"), "nunca queda en menos que cero")
+        self.assertTrue(self.revisar()["ok"])
+        for q in ("mueve", "cuenta", "nadie"):
+            with self.assertRaisesRegex(Error, "no puede cambiar", msg=q):
+                como(q, "select venta_cambiar(%s, 'despachada')" % self.vender(1))
+        self.verificar(True)
+        with self.assertRaisesRegex(Error, "Todavía no salió nada"):
+            salio(self.vender(1))
+
+    def test_apagada_las_de_mercado_libre_se_cierran_solas(self):
+        self.verificar(False)
+        for n, k in ((1, {"envio": "77"}), (2, {"envio": "78", "item": "MLA9"}), (3, {"envio": "-"})):
+            self.orden(n, **k)
+        self.unir()
+        mias = lambda: [x for x in psql("set role service_role; select venta, envio from ml_por_salir()").split("\n") if x.split("|")[0] in [self.id(n) for n in range(1, 7)]]
+        salio = lambda n, cuando=None: psql("set role service_role; select ml_salio('%s')" % json.dumps([{"venta": int(self.id(n)), "cuando": cuando}])).split("\n")[-1]
+        self.assertEqual(mias(), [self.id(1) + "|77"], "de la segunda no se sabe qué es, y la tercera no lleva envío")
+        self.contar(10)
+        self.assertEqual((salio(1), salio(1)), ("1", "0"))
+        self.assertEqual((self.la(1), self.hay(), mias()), ("despachada|2/2", "8", []))
+        self.assertEqual(psql("select quien_nombre from stock_movimientos where venta_id = %s" % self.id(1)), "Mercado Libre")
+        self.orden(4, envio="79")
+        self.assertEqual((salio(4, "2026-01-01T10:00:00Z"), self.la(4), self.hay()), ("1", "despachada|2/0", "8"), "salió antes de que lo contaran: ese conteo ya no la incluía")
+        self.orden(4, cancelada="true")
+        self.assertEqual(self.la(4), "cancelada")
+        self.assertTrue(self.revisar()["ok"])
+        self.verificar(True)
+        self.orden(5, envio="80")
+        self.assertEqual((mias(), salio(5), self.la(5)), ([], "0", "pendiente|2/0"), "prendida, la cierra quien escanea")
+        for q in ("jefa", "vende"):
+            for s in ("select ml_salio('[]')", "select * from ml_por_salir()", "select venta_sin_escanear(1)", "select pide_qr()", "select * from stock_de_ml()"):
+                with self.assertRaisesRegex(Error, "permission denied", msg=(q, s)):
+                    como(q, s)
+
+    def test_prender_la_verificacion(self):
+        """Un solo interruptor para todas las ventas, y solo para quien administra."""
+        self.verificar(False)
+        for q in ("mueve", "vende", "nadie"):
+            with self.assertRaisesRegex(Error, "Solo quien administra", msg=q):
+                como(q, "select qr_guardar(true)")
+        self.assertEqual([como(q, "select qr_ver()") for q in ("jefa", "mueve", "vende", "nadie")], ["f", "f", "f", ""])
+        self.contar(10)
+        anotada, quedan = self.vender(2), "select count(*) from ventas where estado = 'pendiente'"
+        self.orden(1, envio="77")
+        self.unir()
+        antes = psql(quedan)
+        self.assertEqual((como("jefa", "select qr_guardar(true, false)"), psql(quedan)), ("0", antes), "todavía están acá: hay que escanearlas")
+        self.assertEqual([como(q, "select qr_ver()") for q in ("jefa", "mueve")], ["t", "t"])
+        como("jefa", "select qr_guardar(false)")
+        self.assertEqual((como("jefa", "select qr_guardar(true, true)"), psql(quedan)), (antes, "0"))
+        self.assertEqual((self.venta(anotada), self.la(1), self.hay()), ("despachada|2|2|0", "despachada|2/2", "6"))
+        n = "select count(*) from panel_historial where nombre like 'Verificación con el QR%'"
+        hubo = psql(n)
+        self.assertEqual((como("jefa", "select qr_guardar(true)"), psql(n)), ("0", hubo), "ya estaba prendida: no se anota de nuevo")
+        self.assertTrue(self.revisar()["ok"])
+
     def test_lo_que_no_sale_del_deposito(self):
         self.orden(1)
         self.unir(ignorar=True)
@@ -673,11 +779,33 @@ class Control(Stock):
 
     def setUp(self):
         super().setUp()
-        psql("update control set abre = '00:00', cierra = '23:59:59.999', domingos = true")
+        psql("update control set abre = '00:00', cierra = '23:59:59.999', domingos = true, qr = true, qr_desde = '2020-01-01'")
 
     def raro(self, tipo=None):
         l = [x for x in json.loads(psql("select que_no_cuadra(dia_ar(now()))")) if x.get("producto") == self.p or tipo]
         return [x for x in l if not tipo or x["tipo"] == tipo]
+
+    def test_ventas_que_no_se_escanean(self):
+        """Prendida, la venta que pasa tres días sin escanear se ve en el resumen; a las de antes se les cuenta desde que se prendió. Apagada, nada de esto se mira."""
+        self.contar(100)
+        v = self.vender(3)
+        psql("update ventas set created_at = now() - interval '9 days', aviso = 'Se canceló y ya había salido' where id = %s" % v)
+        hay = lambda: [bool(self.raro(k)) for k in ("pendientes", "venta")]
+        self.assertEqual(hay(), [True, True])
+        psql("update control set qr_desde = now() - interval '1 day'")
+        self.assertEqual(hay(), [False, True])
+        psql("update control set qr_desde = now() - interval '5 days'")
+        self.assertEqual(hay(), [True, True])
+        psql("update control set qr = false, qr_desde = null")
+        self.assertEqual(hay(), [False, False])
+        n = self.al_escanear(5)["venta"]
+        self.assertFalse([x for x in self.raro("confirmar") if x["venta"] == n])
+        psql("update control set abre = '00:00', cierra = '00:00:00.001'")
+        como("vende", "select venta_cambiar(%s, 'despachada')" % self.vender(1))
+        dicho = lambda: " ".join(x["que"] for x in self.raro("hora"))
+        self.assertNotIn("Vende Pérez", dicho(), "darla por salida a la noche, desde la oficina, no es mover stock fuera de hora")
+        psql("update control set qr = true, qr_desde = now()")
+        self.assertIn("Vende Pérez", dicho())
 
     def test_un_dia_que_cuadra(self):
         self.contar(100)

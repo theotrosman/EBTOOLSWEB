@@ -71,8 +71,10 @@ Panel de administración con login, pensado para que cualquier persona del equip
 
 **Ventas**
 - Se anota qué se vendió y a quién. No resta stock: queda por despachar hasta que se escanea la salida y se elige la venta
+- **Verificación con el QR**: un solo interruptor para todas las ventas, en Ventas, solo para quien administra (`qr_guardar`). Arranca apagada, hasta que el stock esté contado. Apagada, nadie escanea: las anotadas se dan por salidas con Ya salió, las de Mercado Libre se cierran solas cuando allá dicen que el paquete salió (`_salieron`), y ninguna aparece en el resumen por no estar escaneada. Solo restan de los productos ya contados
 - Si al escanear la venta no está en la lista, quien no tiene Ventas la anota ahí mismo (`stock_vender`) y la mercadería sale igual. Queda sin confirmar hasta que alguien de Ventas la confirma o dice que no existe (`venta_confirmar`); la que no se confirma en el día sale en rojo en el resumen
 - Las de Mercado Libre entran solas por su conexión oficial (`api/_lib/mercadolibre.py`, con `ML_APP_ID` y `ML_APP_SECRET`): la cuenta principal da permiso una vez desde Ventas, y entran solo las ventas hechas desde ese momento. Las publicaciones se unen solas con los productos cuando no hay dudas; las demás se eligen en Publicaciones. Las que manda Mercado Libre desde Full no entran. Mientras la cuenta no está conectada no se anotan: al escanear la salida se toca Es de Mercado Libre y se pone el número de la etiqueta del envío
+- De lo que todavía no se contó, Stock muestra en amarillo lo que dice Mercado Libre que queda (`stock_de_ml`), como **provisorio**: es para mirar, no se mueve ni deja movimientos, las ventas anotadas no lo tocan y desaparece cuando se cuenta. Vale la publicación activa que más tenga; lo que está en Full no cuenta
 
 **Etiquetas y QR**
 - Stickers en blanco y negro para impresoras térmicas, con un dibujo por tipo de producto y el QR adentro (`js/escenas.js`, `assets/stickers`), o con fondo de color para imprenta (arranca siempre apagado). Los de clips preguntan siempre "¿Es tu última caja de clips?". Uno por producto o uno para toda una familia (todos los clips)
