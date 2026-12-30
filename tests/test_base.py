@@ -705,7 +705,7 @@ class MercadoLibre(Stock):
         for n, k in ((1, {"envio": "77"}), (2, {"envio": "78", "item": "MLA9"}), (3, {"envio": "-"})):
             self.orden(n, **k)
         self.unir()
-        mias = lambda: [x for x in psql("set role service_role; select venta, envio from ml_por_salir()").split("\n") if x.split("|")[0] in [self.id(n) for n in range(1, 7)]]
+        mias = lambda: [x for x in psql("set role service_role; select venta, envio from ml_por_salir()").split("\n") if x and x.split("|")[0] in [self.id(n) for n in range(1, 7)]]
         salio = lambda n, cuando=None: psql("set role service_role; select ml_salio('%s')" % json.dumps([{"venta": int(self.id(n)), "cuando": cuando}])).split("\n")[-1]
         self.assertEqual(mias(), [self.id(1) + "|77"], "de la segunda no se sabe qué es, y la tercera no lleva envío")
         self.contar(10)
