@@ -1099,13 +1099,13 @@ drop function if exists stock_de_ml();
 create function stock_de_ml()
 returns table (product_id bigint, hay int, en_full int) language sql stable security definer set search_path = public as $$
   with p as (select y.producto, m.* from ml_publicaciones m cross join lateral (select max(z.producto) as producto from partes_de(m.product_id, false) z having count(*) = 1 and max(z.unidades) = 1) y where not m.ignorar),
-  aca as (select distinct on (x.producto) x.producto, x.hay
+  aca as (select distinct on (x.producto) x.producto, least(x.hay, 1000000)::int as hay
             from (select p.producto, p.item, bool_or(p.activa) as activa, p.ademas = '[]' as sola, sum(greatest(p.stock, 0)::bigint * p.unidades) as hay from p where p.stock is not null group by 1, 2, 4) x
            order by x.producto, x.activa desc, x.sola desc, x.hay desc),
-  alla as (select x.producto, sum(x.en_full) as en_full
+  alla as (select x.producto, least(sum(x.en_full), 1000000)::int as en_full
              from (select distinct on (p.producto, coalesce(nullif(p.inventario, ''), p.item || p.variante)) p.producto, greatest(p.en_full, 0)::bigint * p.unidades as en_full
                      from p where p.en_full is not null order by p.producto, coalesce(nullif(p.inventario, ''), p.item || p.variante), p.unidades) x group by 1)
-  select coalesce(aca.producto, alla.producto), least(aca.hay, 1000000)::int, least(alla.en_full, 1000000)::int from aca full join alla on alla.producto = aca.producto
+  select coalesce(aca.producto, alla.producto), aca.hay, alla.en_full from aca full join alla on alla.producto = aca.producto
 $$;
 
 -- Lo que ve cada uno en la pantalla Stock. Quien solo cuenta no recibe las cantidades. `provisorio`: de lo que todavía no se contó, lo que dice Mercado

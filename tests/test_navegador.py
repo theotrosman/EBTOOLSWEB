@@ -1106,18 +1106,21 @@ class Navegador(unittest.TestCase):
         linea = lambda titulo, n=1, full=False, **k: {"orden": "1", "item": "MLA1", "variante": "", "cantidad": n, "cancelada": False, "envio": "7", "de_full": full, "ml_publicaciones": {"titulo": titulo, "product_id": 7, "ignorar": False, "unidades": 1, "ademas": [], **k}}
         base = {"products": [producto(7, name="Picadora"), producto(8, name="Tijera", lleva=[{"producto": 8, "unidades": 1}, {"producto": 7, "unidades": 3}]), producto(9, name="Kit de los dos", lleva=[{"producto": 7, "unidades": 1}, {"producto": 8, "unidades": 2}])],
                 "ventas": [venta(41, [], [linea("Todo de Full " + MALO, 3, True, product_id=None)], estado="despachada"), venta(42, [(7, "Picadora", 2, ""), (8, "Tijera", 4, "")], [linea("Kit " + MALO, 2, ademas=[{"producto": 8, "unidades": 2}]), linea("Mangas", 1, True)]),
-                           venta(43, [(7, "Picadora", 1, "Kit de los dos")]), venta(44, [(7, "Picadora", 1, "")], [linea("Una sola")])]}
+                           venta(43, [(7, "Picadora", 1, "Kit de los dos")]), venta(44, [(7, "Picadora", 1, "")], [linea("Una sola")]),
+                           venta(45, [(7, "Picadora", 1, "")], [linea("La repetida", product_id=10)])]}
+        base["products"].append(producto(10, name="Picadora repetida", lleva=[{"producto": 7, "unidades": 1}]))
         for ancho in (1280, 390):
             with self.subTest(ancho=ancho):
                 p = self.deposito(["ventas"], base=base, pestana="ventas", ancho=ancho, fondo={"qr_ver": False})
                 v = lambda n: p.locator(".ve-item").nth(n)
-                expect(p.locator(".ve-item")).to_have_count(4)
+                expect(p.locator(".ve-item")).to_have_count(5)
                 expect(v(0).locator("li")).to_have_text(["3 Todo de Full " + MALO + "Full: la despacha Mercado Libre de su depósito"])
                 self.assertEqual(v(0).locator("button").count(), 0, "no hay nada que hacer: ni despacharla, ni decir qué producto es")
                 expect(v(1).locator(".ve-kit")).to_have_text(["2 × Kit " + MALO])
                 expect(v(1).locator("li")).to_have_text([re.compile("^2 PicadoraFalta que salga"), re.compile("^4 TijeraFalta que salga"), re.compile("^1 MangasFull: ")])
                 expect(v(2).locator("li")).to_have_text(re.compile("^1 PicadoraKit de los dosFalta que salga"))
                 self.assertEqual(v(3).locator(".ve-kit").count(), 0, "si es una sola cosa no hace falta repetirlo")
+                expect(v(4).locator(".ve-kit")).to_have_text("1 × La repetida")
                 self.assertEqual(self.axe(p), [])
                 p.click("#ve-nueva")
                 p.fill("#ve-buscar", "kit")

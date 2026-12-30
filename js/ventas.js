@@ -117,8 +117,8 @@ const Ventas = (() => {
   const buscados = texto => { const q = plano(texto).split(/\s+/).filter(Boolean); return q.length ? state.products.filter(p => q.every(x => plano(p.name).includes(x))).slice(0, 6) : null; };
   /** Qué más hay que agarrar: las partes de un kit del catálogo, o lo que viene con una máquina. Lo suma la base al guardar. */
   const partes = id => { const l = nuestro(id)?.lleva || [], otras = l.filter(x => x.producto !== id); return !otras.length || l.length < 2 ? '' : (otras.length < l.length ? 'Viene con: ' : 'Sale: ') + otras.map(x => (x.unidades > 1 ? x.unidades + ' × ' : '') + nombre(x.producto)).join(', '); };
-  /** En una publicación se elige cada cosa que trae: solo hace falta decir las partes de un kit. */
-  const otroKit = id => nuestro(id)?.lleva?.some(x => x.producto === id) ? '' : partes(id);
+  /** No tiene stock propio: es un kit, o está cargado dos veces. En una publicación se elige cada cosa que trae, así que solo hace falta decir las partes de esos. */
+  const ajeno = id => { const l = nuestro(id)?.lleva || []; return l.length > 0 && !l.some(x => x.producto === id); }, otroKit = id => ajeno(id) ? partes(id) : '';
   const linea = (img, nombre, cuantos, n, abajo = '') => `<div class="ve-linea"><span class="st-foto">${img ? `<img src="${esc(mini(img, 120))}" alt="">` : ''}</span><b>${esc(nombre)}${abajo ? `<small>${esc(abajo)}</small>` : ''}</b><div><button type="button" class="icon-btn" data-menos="${n}" aria-label="Una menos">−</button><input data-n="${n}" inputmode="numeric" maxlength="6" value="${cuantos || ''}" aria-label="Cantidad de ${esc(nombre)}"><button type="button" class="icon-btn" data-mas="${n}" aria-label="Una más">+</button></div></div>`;
   function pintarUnir() {
     const u = unir, p = u.faltan[0];
@@ -185,7 +185,7 @@ const Ventas = (() => {
     $('ve-lista').innerHTML = l.map(v => {
       const afuera = v.venta_items.reduce((t, i) => t + i.despachado - i.devuelto, 0), salio = v.venta_items.reduce((t, i) => t + i.despachado, 0), deAlla = (v.ml_lineas || []).filter(l => !l.cancelada && l.ml_publicaciones), sinUnir = deAlla.filter(l => !l.de_full && !l.ml_publicaciones.product_id && !l.ml_publicaciones.ignorar);
       // de un kit salen varias cosas: se dice con qué nombre se vendió
-      const kits = deAlla.filter(l => !l.de_full && (l.ml_publicaciones.ademas?.length || l.ml_publicaciones.unidades > 1));
+      const kits = deAlla.filter(l => !l.de_full && (l.ml_publicaciones.ademas?.length || l.ml_publicaciones.unidades > 1 || ajeno(l.ml_publicaciones.product_id)));
       // las de Mercado Libre se cierran solas. A mano, solo si no va por su envío o si pasaron días y no avisó
       const sinEnvio = (v.ml_lineas || []).some(l => l.envio === '-'), vieja = Date.now() - new Date(v.created_at) > 5 * 864e5;
       return `<article class="pe-item ve-item"><header><b>${esc(v.cliente)}</b><span>N.º ${esc(v.id)}</span></header><div>${canal(v.canal)}${MARCA[v.confirmacion] || ''}${v.referencia ? `<small>${esc(v.referencia)}</small>` : ''}</div>${v.aviso ? `<p class="st-aviso">${esc(v.aviso)}</p>` : ''}
