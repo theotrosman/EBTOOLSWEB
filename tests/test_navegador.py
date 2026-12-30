@@ -1221,7 +1221,7 @@ class Navegador(unittest.TestCase):
         expect(p.locator("#ve-hoja .st-aviso")).to_contain_text("todas unidas")
         self.assertEqual(pedidos[-1], ("vincular", {"lista": [{"item": "MLA1", "variante": "", "producto": 7, "unidades": 1, "ademas": [{"producto": 8, "unidades": 2}], "ignorar": False}]}))
         p.click("[data-ver=unidas]")
-        expect(p.locator("#ve-unidas small")).to_contain_text("Picadora N° 22 + 2 × Tijera de poda")
+        expect(p.locator("#ve-unidas small")).to_have_text(["1 × Picadora N° 22", "2 × Tijera de poda"])
         p.fill("#ve-filtro", "tijera")
         expect(p.locator("#ve-unidas > div")).to_have_count(1)  # se encuentra por cualquier cosa que traiga
         p.click("[data-cambiar]")

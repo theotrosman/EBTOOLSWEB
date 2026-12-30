@@ -65,7 +65,7 @@ const Informes = (() => {
   function pintar() {
     const futuro = v.hasta > Date.now();
     $('in-tipos').innerHTML = TIPOS.map(([k, t]) => `<button type="button" data-tipo="${k}" aria-pressed="${v.tipo === k}">${t}</button>`).join('');
-    $('in-cual').innerHTML = `<button type="button" class="icon-btn" data-mover="-1" aria-label="Anterior"${v.tipo === 'varios' ? ' disabled' : ''}>${flecha('M15 18l-6-6 6-6')}</button><button type="button" id="in-fecha" aria-haspopup="dialog" aria-label="${esc(nombre(v))}. Elegir otra fecha"><b>${esc(nombre(v))}</b><small>Tocá para elegir otra fecha</small></button><button type="button" class="icon-btn" data-mover="1" aria-label="Siguiente"${futuro || v.tipo === 'varios' ? ' disabled' : ''}>${flecha('M9 18l6-6-6-6')}</button>`;
+    $('in-cual').innerHTML = `<button type="button" class="icon-btn" data-mover="-1" aria-label="Anterior"${v.tipo === 'varios' ? ' disabled' : ''}>${flecha('M15 18l-6-6 6-6')}</button><button type="button" id="in-fecha" aria-haspopup="dialog"><b>${esc(nombre(v))}</b><small>Tocá para elegir otra fecha</small></button><button type="button" class="icon-btn" data-mover="1" aria-label="Siguiente"${futuro || v.tipo === 'varios' ? ' disabled' : ''}>${flecha('M9 18l6-6-6-6')}</button>`;
     contar();
   }
   async function contar() {

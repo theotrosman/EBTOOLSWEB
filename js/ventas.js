@@ -98,7 +98,9 @@ const Ventas = (() => {
   // ---------- qué sale del depósito con cada publicación ----------
   /** Lo arma siempre una persona: el título no dice cuántas cajas trae ni con qué insumos viene. [{ producto, unidades }], y un kit lleva varios. */
   const trae = p => p.product_id ? [{ producto: p.product_id, unidades: p.unidades || 1 }, ...(p.ademas || [])] : [];
-  const nuestro = id => state.products.find(x => x.id === id), dicho = p => p.ignorar ? 'No lleva stock' : trae(p).map(x => `${x.unidades > 1 ? x.unidades + ' × ' : ''}${nuestro(x.producto)?.name || 'Un producto que ya no está'}`).join(' + ');
+  const nuestro = id => state.products.find(x => x.id === id), nombre = id => nuestro(id)?.name || 'Un producto que ya no está';
+  /** Lo que sale, un renglón por producto. */
+  const dicho = p => p.ignorar ? ['No lleva stock'] : trae(p).map((x, i, l) => `${l.length > 1 || x.unidades > 1 ? x.unidades + ' × ' : ''}${nombre(x.producto)}`);
   async function abrirUnir(item, variante) {
     const d = $('ve-hoja'); d.innerHTML = '<div class="ve-tit"><h3 id="ve-hoja-t">Publicaciones de Mercado Libre</h3><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div><p class="check-hint">Un segundo…</p>';
     if (!d.open) d.showModal();
@@ -129,7 +131,7 @@ const Ventas = (() => {
   }
   function pintarTrae() {
     const ya = unir.trae.map(x => x.producto);
-    $('ve-trae').innerHTML = unir.trae.map((x, n) => linea(nuestro(x.producto)?.img, nuestro(x.producto)?.name || 'Un producto que ya no está', x.unidades, n)).join('');
+    $('ve-trae').innerHTML = unir.trae.map((x, n) => linea(nuestro(x.producto)?.img, nombre(x.producto), x.unidades, n)).join('');
     $('ve-opciones').innerHTML = (unir.faltan[0].parecidos || []).filter(id => !ya.includes(id)).map(nuestro).filter(Boolean).map(opcion).join('');
     $('ve-hoja').querySelector('[data-h=unir]').disabled = !ya.length;
   }
@@ -142,7 +144,7 @@ const Ventas = (() => {
   }
   function pintarUnidas() {
     const q = plano(unir.q).split(/\s+/).filter(Boolean);
-    $('ve-unidas').innerHTML = unir.unidas.filter(p => { const t = plano(p.titulo + ' ' + dicho(p)); return q.every(x => t.includes(x)); }).map(p => `<div>${fotoMl(p)}<p><b>${esc(p.titulo)}</b><small>${esc(dicho(p))}${p.vinculo ? ' · ' + esc(p.vinculo) : ''}</small></p><button type="button" class="btn-ghost" data-cambiar="${esc(p.item)}" data-variante="${esc(p.variante)}">Cambiar</button></div>`).join('') || '<p class="check-hint">No encontré ninguna.</p>';
+    $('ve-unidas').innerHTML = unir.unidas.filter(p => { const t = plano(p.titulo + ' ' + dicho(p).join(' ')); return q.every(x => t.includes(x)); }).map(p => `<div>${fotoMl(p)}<p><b>${esc(p.titulo)}</b>${dicho(p).map(x => `<small>${esc(x)}</small>`).join('')}</p><button type="button" class="btn-ghost" data-cambiar="${esc(p.item)}" data-variante="${esc(p.variante)}">Cambiar</button></div>`).join('') || '<p class="check-hint">No encontré ninguna.</p>';
   }
   async function guardarTrae(b, nada) {
     const p = unir.faltan[0], l = nada ? [] : unir.trae.filter(x => x.unidades > 0), como = { product_id: l[0]?.producto || null, unidades: l[0]?.unidades || 1, ademas: l.slice(1), ignorar: !l.length };
