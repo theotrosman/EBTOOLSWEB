@@ -679,7 +679,7 @@ class Navegador(unittest.TestCase):
         yo = self.JEFA if permisos == "todo" else {**self.NICO, "permisos": permisos}
         p = self.con_sesion(yo, base, ancho=ancho)
         self.llamadas, self.cortes, self.contesta, self.buscado, self.movs = [], 0, {**(contesta or {})}, [], {"vivos": [], "borrados": []}
-        self.fondo = {"control_avisos": {"rojos": 0, "que": None, "toca": False, "terminado": None}, "en_pausa": False, "sorpresa_mia": None, **(fondo or {})}
+        self.fondo = {"control_avisos": {"rojos": 0, "que": None, "toca": False, "terminado": None}, "en_pausa": False, "sorpresa_mia": None, "qr_ver": True, **(fondo or {})}
 
         def rpc(r):
             nombre = r.request.url.split("/rpc/")[1]
@@ -695,7 +695,7 @@ class Navegador(unittest.TestCase):
                 return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps({
                     "total": len(l), "entro": sum(m["cantidad"] for m in l if m["tipo"] == "entro"), "salio": -sum(m["cantidad"] for m in l if m["tipo"] == "salio"), "conteos": sum(m["tipo"] == "conteo" for m in l),
                     "personas": [{"id": k, "nombre": n, "n": sum(m["quien"] == k for m in l)} for k, n in gente.items()], "productos": len({m["product_id"] for m in l}), "filas": l[:b["cuantos"]]}))
-            if nombre in ("control_avisos", "en_pausa", "sorpresa_mia"):  # las pide solo, de fondo
+            if nombre in ("control_avisos", "en_pausa", "sorpresa_mia", "qr_ver"):  # las pide solo, de fondo
                 return r.fulfill(status=200, content_type="application/json", headers=self.CORS, body=json.dumps(self.fondo.get(nombre)))
             self.llamadas.append((nombre, r.request.post_data_json))
             if self.cortes:
@@ -703,7 +703,7 @@ class Navegador(unittest.TestCase):
                 return r.abort()
             st, cuerpo = self.contesta.get(nombre, (200, None))
             r.fulfill(status=st, content_type="application/json", headers=self.CORS, body=json.dumps(cuerpo))
-        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa|limpiar)"), rpc)
+        p.route(re.compile(r"/rpc/(stock_|movimientos_|pedido_|venta|resumenes_|control_|sorpresa_|respaldo_|en_pausa|limpiar|qr_)"), rpc)
         self.entrar(p)
         expect(p.locator("#admin-view")).to_be_visible()
         p.evaluate("k => document.querySelector(`.admin-tabs [data-tab=${k}]`).click()", pestana)
@@ -711,6 +711,165 @@ class Navegador(unittest.TestCase):
 
     HAY = [{"product_id": 7, "cantidad": 240, "unidad": "caja", "minimo": 300, "contado": True, "contado_at": "2026-01-01T10:00:00Z"}]
     ciega = [{**HAY[0], "cantidad": None, "minimo": None}]
+
+    def axe(self, p):
+        p.wait_for_timeout(400)
+        return [f"{v['id']}: {n['target'][0]}" for v in Axe().run(p, options={"runOnly": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]}).response["violations"] for n in v["nodes"]]
+
+    def test_stock_provisorio(self):
+        """Lo que no se contó muestra en amarillo lo que dice Mercado Libre. Es para tener una idea: no se suma ni se resta, y al contar no se dice el número."""
+        sin = {"cantidad": None, "unidad": "unidad", "minimo": None, "contado": False, "contado_at": None, "vendido": 0}
+        base = {"products": [producto(7, name="Picadora N° 22"), producto(8, name="Tijera"), producto(9, name="Atadora"), producto(10, name="Boquilla"), producto(11, name="Acople")]}
+        hay = [{**self.HAY[0], "minimo": None, "provisorio": None}, {"product_id": 8, **sin, "provisorio": 1240}, {"product_id": 9, **sin, "provisorio": 0}, {"product_id": 10, **sin, "provisorio": None}]
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p = self.deposito("todo", hay, base=base, ancho=ancho)
+                nombres, cartel = p.locator(".st-item > b"), p.locator("#st-prov")
+                expect(nombres).to_have_text(["Picadora N° 22", "Atadora", "Tijera", "Acople", "Boquilla"])  # contados, provisorios, y los que no tienen ningún número
+                expect(p.locator(".st-item[data-p='8'] .st-num.prov")).to_have_text("1.240unidadesProvisorio")
+                expect(p.locator(".st-item[data-p='9'] .st-num.prov")).to_have_text("0unidadesProvisorio")
+                expect(p.locator(".st-item .tag")).to_have_text(["Sin contar", "Sin contar"])
+                expect(p.locator("#st-pills .pill")).to_have_text(["Todos 5", "Provisorio 2", "Sin contar 2"])
+                expect(cartel).to_contain_text("Los números en amarillo son los que dice Mercado Libre")
+                expect(cartel.locator("strong")).to_have_text("Faltan contar 4 productos.")
+                self.assertEqual(self.axe(p), [])
+                p.click("[data-f=falta]")
+                expect(nombres).to_have_text(["Acople", "Boquilla"])
+                expect(cartel).to_be_hidden()
+                p.click("[data-f=prov]")
+                expect(nombres).to_have_text(["Atadora", "Tijera"])
+                expect(cartel).to_be_visible()
+                self.assertEqual(self.axe(p), [])
+                p.click(".st-item[data-p='8']")
+                expect(p.locator("#st-hoja .st-cab p")).to_have_text("Todavía no se contó. El número en amarillo es de Mercado Libre: contá lo que haya.")
+                self.assertNotIn("240", p.inner_text("#st-hoja"), "se cuenta sin saber cuánto dice")
+                self.assertEqual(p.locator("[data-modo]").count(), 0, "no se suma ni se resta hasta contarlo")
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.sin_fallas()
+        self.contesta["stock_contar"] = (200, {"numero": 9, "hora": "2026-01-01T10:00:00Z", "contado": 5, "unidad": "unidad", "coincide": True, "primero": True, "cantidad": 0, "antes": None})
+        hay[1] = {**hay[1], "cantidad": 5, "contado": True, "contado_at": "2026-01-01T10:00:00Z", "provisorio": None}
+        p.click("#st-hoja [data-k='5']")
+        p.click("#st-dale")
+        expect(p.locator("#st-hoja-t")).to_have_text("Primer conteo guardado")
+        p.click("#st-hoja button:has-text('Listo')")
+        expect(p.locator(".st-item > b")).to_have_text(["Atadora"])  # la que se contó deja de ser provisoria
+        p.click("#st-pills [data-f='']")
+        expect(p.locator(".st-item[data-p='8'] .st-num")).to_have_text("5unidades")
+        expect(p.locator("#st-prov strong")).to_have_text("Faltan contar 3 productos.")
+        self.sin_fallas()
+
+    def test_stock_provisorio_para_quien_no_cuenta(self):
+        """Quien solo escanea ve el número pero no puede contar; a quien solo cuenta no le llega; y con la base sin actualizar queda como antes."""
+        fila = {"product_id": 7, "cantidad": None, "unidad": "unidad", "minimo": None, "contado": False, "contado_at": None, "vendido": 0}
+        p = self.deposito(["escaneo"], [{**fila, "provisorio": 12}])
+        expect(p.locator(".st-item[data-p='7'] .prov strong")).to_have_text("12")
+        p.click(".st-item[data-p='7']")
+        expect(p.locator("#st-hoja .st-cab p")).to_have_text("Todavía no se contó. El número en amarillo es de Mercado Libre.")
+        expect(p.locator("#st-hoja .st-aviso")).to_contain_text("Pedile a alguien que pueda contar")
+        for permisos, stock in ((["conteo"], [{**fila, "provisorio": None}]), ("todo", [fila])):
+            p = self.deposito(permisos, stock)
+            expect(p.locator(".st-item .tag")).to_have_text(["Sin contar", "Sin contar"])
+            self.assertEqual(p.locator("[data-f=prov], .prov").count(), 0)
+            expect(p.locator("#st-prov")).to_be_hidden()
+            p.click(".st-item[data-p='7']")
+            expect(p.locator("#st-hoja .st-cab p")).to_have_text("Todavía no se contó")
+            self.sin_fallas()
+
+    def quedan(self, p, n):
+        """Cuántas ventas dice la base que están por despachar."""
+        p.route(re.compile(r"/rest/v1/ventas[?]select=id&"), lambda r: r.fulfill(status=200, headers={**self.CORS, "content-range": "0-0/%d" % (n[0] if "estado=eq.pendiente" in r.request.url else 0)}))
+
+    def test_verificacion_con_el_qr(self):
+        """El interruptor es de quien administra y vale para todas las ventas. Al prenderlo pregunta qué pasó con lo que estaba por despachar."""
+        for ancho in (1280, 390):
+            with self.subTest(ancho=ancho):
+                p, n = self.deposito("todo", base={"ventas": [self.VENTA]}, pestana="ventas", fondo={"qr_ver": False}, ancho=ancho), [1200]
+                self.quedan(p, n)
+                llave, hoja = p.locator("#ve-llave"), p.locator("#ve-hoja")
+                expect(llave).to_have_attribute("aria-checked", "false")
+                expect(p.locator("#ve-qr")).to_contain_text("Nadie tiene que escanear lo que sale")
+                self.assertGreaterEqual(min(llave.bounding_box()[k] for k in ("width", "height")), 44)
+                self.assertEqual(self.axe(p), [])
+                llave.click()
+                expect(hoja).to_contain_text("Hay 1.200 ventas por despachar. ¿Ya salieron?")
+                self.assertEqual(self.axe(p), [])
+                p.click("#ve-hoja [data-h=cerrar]")
+                self.assertEqual(self.llamadas, [], "cerrar no cambia nada")
+                llave.click()
+                self.cortes = 1
+                p.click("[data-prender=si]")
+                expect(p.locator("#ve-error")).to_contain_text("No hay internet")
+                expect(llave).to_have_attribute("aria-checked", "false")
+                self.contesta["qr_guardar"] = (200, 1200)
+                p.click("[data-prender=si]")
+                expect(p.locator("#toast")).to_have_text("Verificación prendida. 1.200 ventas pasaron a Despachadas")
+                self.assertEqual(self.llamadas[-1], ("qr_guardar", {"prendida": True, "salieron": True}))
+                expect(hoja).to_be_hidden()
+                expect(llave).to_have_attribute("aria-checked", "true")
+                expect(p.locator("#ve-qr")).to_contain_text("las ventas de Mercado Libre y las que se anotan")
+                self.assertEqual(self.axe(p), [])
+                # se apaga, y con una sola por despachar que sigue acá
+                p.once("dialog", lambda d: d.dismiss())
+                llave.click()
+                self.assertEqual(len(self.llamadas), 2, "si se arrepiente no se apaga")
+                p.once("dialog", lambda d: d.accept())
+                self.contesta["qr_guardar"], n[0] = (200, 0), 1
+                llave.click()
+                expect(p.locator("#toast")).to_have_text("Verificación apagada")
+                self.assertEqual(self.llamadas[-1], ("qr_guardar", {"prendida": False, "salieron": False}))
+                llave.press("Space")
+                expect(hoja).to_contain_text("Hay 1 venta por despachar. ¿Ya salió?")
+                p.click("[data-prender=no]")
+                expect(p.locator("#toast")).to_have_text("Verificación prendida")
+                self.assertEqual(self.llamadas[-1], ("qr_guardar", {"prendida": True, "salieron": False}))
+                # sin nada por despachar no hay nada que preguntar
+                p.once("dialog", lambda d: d.accept())
+                n[0] = 0
+                llave.click()
+                expect(llave).to_have_attribute("aria-checked", "false")
+                llave.click()
+                expect(p.locator("[data-prender]")).to_have_text(["Prender"])
+                self.assertNotIn("por despachar", hoja.inner_text())
+                p.click("[data-prender]")
+                expect(llave).to_have_attribute("aria-checked", "true")
+                self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+                self.assertIsNone(p.evaluate("window.__x || null"))
+                self.sin_fallas()
+
+    def test_ya_salio(self):
+        """Con la verificación apagada no se escanea: cuando la mercadería sale, se toca Ya salió."""
+        venta = lambda i, salio=0, **k: {**self.VENTA, "id": i, "canal": "directo", "cliente": "Luis", "contacto": "", "direccion": "", "nota": "", "referencia": "", "ml_id": None, "ml_lineas": [],
+                                         "venta_items": [{"product_id": 7, "producto": "Picadora", "cantidad": 5, "despachado": salio, "devuelto": 0}], **k}
+        base = {"ventas": [venta(31), venta(32, canal="mercadolibre", ml_id="2000"), venta(33, 2), venta(34, estado="despachada"), venta(35, 5, estado="despachada")]}
+        p = self.deposito(["ventas"], base=base, pestana="ventas", fondo={"qr_ver": False})
+        botones = lambda i: p.locator(".ve-item").nth(i).locator("button").all_inner_texts()
+        expect(p.locator(".ve-item")).to_have_count(5)
+        self.assertEqual([botones(i) for i in range(5)], [["Ya salió", "Corregir", "Cancelar venta"], ["Ya salió", "Cancelar venta"], ["Terminar así"], [], []])
+        expect(p.locator(".ve-item").nth(1)).to_contain_text("Se cierra sola cuando Mercado Libre avisa que salió.")
+        self.assertEqual(p.locator(".ve-item", has_text="Se cierra sola").count(), 1)
+        expect(p.locator(".ve-item li small")).to_have_text(["Falta que salga", "Falta que salga", "Salieron 2, faltan 3", "Salió sin escanear", "Salió todo"])
+        expect(p.locator("#ve-qr")).to_be_hidden()  # la prende quien administra
+        expect(p.locator("#ve-intro")).to_contain_text("tocá Ya salió")
+        self.assertNotIn("escane", p.inner_text("#ve-intro"))
+        self.assertEqual(self.axe(p), [])
+        dichos, self.contesta["venta_cambiar"] = [], (200, None)
+        p.on("dialog", lambda d: (dichos.append(d.message), d.accept()))
+        p.click(".ve-item [data-id='31'][data-ya]")
+        expect(p.locator("#toast")).to_have_text("Listo: pasó a Despachadas")
+        self.assertEqual((dichos, self.llamadas[-1]), (["¿Ya salió esta venta? Pasa a Despachadas."], ("venta_cambiar", {"numero": 31, "nuevo": "despachada"})))
+        p.click("#ve-nueva")
+        expect(p.locator("#ve-pie")).to_have_text("Todavía no salió: cuando salga, tocá Ya salió en la lista.")
+        p.click("#ve-hoja [data-h=cerrar]")
+        p.fill("#ve-buscador", "")
+        self.sin_fallas()
+        # prendida, o con la base sin actualizar, todo sigue como siempre
+        for qr in (True, None):
+            p = self.deposito("todo", base=base, pestana="ventas", fondo={"qr_ver": qr})
+            expect(p.locator(".ve-item")).to_have_count(5)
+            self.assertEqual(p.locator("[data-ya]").count(), 0)
+            expect(p.locator("#ve-intro")).to_contain_text("cuando lo escanean al salir")
+            (expect(p.locator("#ve-qr")).to_be_visible if qr else expect(p.locator("#ve-qr")).to_be_hidden)()
+            self.sin_fallas()
 
     def test_restar_stock(self):
         p = self.deposito(["escaneo"], self.HAY)
