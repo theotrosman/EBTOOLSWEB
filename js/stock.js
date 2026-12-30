@@ -30,19 +30,25 @@ const Stock = (() => {
   const fallo = e => /42883|42P01|42703|PGRST20[25]/.test(e.code || '') ? 'Falta actualizar la base: hay que correr db/schema.sql en Supabase.' : e.code ? e.message : 'No hay internet.';
 
   // ---------- lista de productos ----------
-  const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['falta', 'Sin contar', f => !f.contado]];
+  /** Lo que todavía no se contó puede traer el número de Mercado Libre. Es para tener una idea: no se suma ni se resta, y al contar desaparece. */
+  const provisorio = f => !f.contado && f.provisorio != null;
+  const FILTROS = [['', 'Todos', () => true], ['poco', 'Queda poco', f => f.contado && f.minimo && f.cantidad <= f.minimo], ['nada', 'Sin stock', f => f.contado && f.cantidad === 0], ['prov', 'Provisorio', provisorio], ['falta', 'Sin contar', f => !f.contado && !provisorio(f)]];
+  const orden = f => f.contado ? 2 : provisorio(f) ? 1 : 0;
   function pintarProductos() {
     const q = plano(busca).split(/\s+/).filter(Boolean);
     const hay = FILTROS.map(([k, t, si]) => [k, t, state.products.filter(p => si(fila(p.id))).length]).filter(([k, , n]) => (k !== 'poco' && k !== 'nada' || mueve()) && (n || !k));
     if (!hay.some(([k]) => k === filtro)) filtro = '';
-    $('st-pills').innerHTML = hay.map(([k, t, n]) => `<button type="button" class="pill${k === filtro ? ' on' : ''}${k === 'poco' || k === 'nada' ? ' ojo' : ''}" data-f="${k}">${t} <b>${n}</b></button>`).join('');
+    $('st-pills').innerHTML = hay.map(([k, t, n]) => `<button type="button" class="pill${k === filtro ? ' on' : ''}${k === 'poco' || k === 'nada' ? ' ojo' : k === 'prov' ? ' prov' : ''}" data-f="${k}">${t} <b>${n}</b></button>`).join('');
     const si = FILTROS.find(([k]) => k === filtro)[2];
     $('st-familia').hidden = !familia; $('st-familia').querySelector('span').textContent = familia && Usos.FAMILIAS[familia].nombre;
-    const l = state.products.filter(p => si(fila(p.id)) && (!familia || Usos.FAMILIAS[familia].es(p)) && q.every(x => plano(p.name).includes(x))).sort((a, b) => fila(b.id).contado - fila(a.id).contado || a.name.localeCompare(b.name, 'es'));
+    const l = state.products.filter(p => si(fila(p.id)) && (!familia || Usos.FAMILIAS[familia].es(p)) && q.every(x => plano(p.name).includes(x))).sort((a, b) => orden(fila(b.id)) - orden(fila(a.id)) || a.name.localeCompare(b.name, 'es'));
+    const faltan = state.products.filter(p => !fila(p.id).contado).length;
+    $('st-prov').hidden = !l.some(p => provisorio(fila(p.id)));
+    $('st-prov').innerHTML = `<b>Stock provisorio</b><p>Los números en amarillo son los que dice Mercado Libre: todavía no se contaron. Cuando contás un producto, queda el número real. <strong>${faltan === 1 ? 'Falta contar 1 producto' : `Faltan contar ${miles(faltan)} productos`}.</strong></p>`;
     $('st-lista').innerHTML = l.map(p => {
       const f = fila(p.id), poco = f.contado && f.minimo && f.cantidad <= f.minimo;
       return `<button type="button" class="st-item" data-p="${p.id}"><span class="st-foto">${p.img ? `<img src="${esc(mini(p.img, 160))}" alt="" loading="lazy">` : ''}</span><b>${esc(p.name)}</b>
-        ${!f.contado ? '<span class="tag">Sin contar</span>' : mueve() ? `<span class="st-num${poco || !f.cantidad ? ' poco' : ''}"><strong>${miles(f.cantidad)}</strong>${esc(cosas(f.cantidad, f.unidad).split(' ')[1])}${f.vendido ? `<em>${miles(f.vendido)} por salir</em>` : ''}</span>` : `<span class="tag">${f.contado_at ? 'Contado ' + esc(relativeTime(f.contado_at)) : ''}</span>`}</button>`;
+        ${provisorio(f) ? `<span class="st-num prov"><strong>${miles(f.provisorio)}</strong>${esc(cosas(f.provisorio, f.unidad).split(' ')[1])}<em>Provisorio</em></span>` : !f.contado ? '<span class="tag">Sin contar</span>' : mueve() ? `<span class="st-num${poco || !f.cantidad ? ' poco' : ''}"><strong>${miles(f.cantidad)}</strong>${esc(cosas(f.cantidad, f.unidad).split(' ')[1])}${f.vendido ? `<em>${miles(f.vendido)} por salir</em>` : ''}</span>` : `<span class="tag">${f.contado_at ? 'Contado ' + esc(relativeTime(f.contado_at)) : ''}</span>`}</button>`;
     }).join('') || '<div class="empty">No encontré ningún producto con eso.</div>';
   }
 
@@ -70,7 +76,7 @@ const Stock = (() => {
   function cabeza() {
     const f = fila(h.p.id);
     return `<div class="st-cab"><span class="st-foto">${h.p.img ? `<img src="${esc(mini(h.p.img, 160))}" alt="">` : ''}</span><div><h3 id="st-hoja-t">${esc(h.p.name)}</h3>
-      <p>${!f.contado ? 'Todavía no se contó' : h.modo === 'conteo' || !mueve() ? 'Contá todo lo que haya, sin mirar el sistema' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>`;
+      <p>${provisorio(f) ? `Todavía no se contó. El número en amarillo es de Mercado Libre${cuenta() ? ': contá lo que haya' : ''}.` : !f.contado ? 'Todavía no se contó' : h.modo === 'conteo' || !mueve() ? 'Contá todo lo que haya, sin mirar el sistema' : `Quedan <b>${esc(cosas(f.cantidad, f.unidad))}</b>${f.vendido ? `, ${miles(f.vendido)} ya ${f.vendido === 1 ? 'vendida' : 'vendidas'}` : ''}`}</p></div><button type="button" class="modal-x" data-h="cerrar" aria-label="Cerrar">×</button></div>`;
   }
   function pintarHoja() {
     const f = fila(h.p.id), d = $('st-hoja');
@@ -484,7 +490,7 @@ const Stock = (() => {
       const id = h.p.id;
       ({ cerrar: cerrarHoja, dale, camara: () => $('st-foto').click(), otra: () => { abrirHoja(id); h.modo = 'conteo'; pintarHoja(); $('st-n').focus(); }, deshacer: () => deshacer(b), ajustes: pintarAjustes, volver: () => { if (h.dudoso) return; h.venta = undefined; h.ml = ''; h.falta = null; pintarHoja(); }, esMl: () => { if (!h.dudoso) pintarMl(); }, dalMl: darMl, falta: () => { if (!h.dudoso) pintarFalta(); }, dalFalta: darFalta, lista: () => { if (h.dudoso) return; h.venta = undefined; h.falta = null; elegirVenta(); },
         buscar: async () => { const era = h; b.disabled = true; b.textContent = 'Buscando…'; await Ventas.traer(true); if (h === era) { h.venta = undefined; elegirVenta(); } },
-        nueva: () => { const era = h; Ventas.anotar({ items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
+        nueva: () => { const era = h; Ventas.anotar({ escaneando: true, items: [{ id, nombre: h.p.name, img: h.p.img, cantidad: Number(h.n) }] }, n => { if (h === era) conVenta(n); }); }, guardar: () => guardarAjustes(b),
         etiqueta: () => { cerrarHoja(); pestana('etiquetas').click(); Etiquetas.abrir(id); },
         movimientos: () => { cerrarHoja(); F = { ...vacio(), producto: id }; $('mo-texto').value = ''; hasta = POR_VEZ; ver('movimientos'); } })[x.h]?.();
     });

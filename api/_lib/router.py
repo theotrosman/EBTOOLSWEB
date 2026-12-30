@@ -1085,14 +1085,14 @@ def handle(method, query, body, headers, ip):
                 return 200, usuarios.guardar(body, jefe)
             except ValueError as e:
                 return 400, {"error": str(e)}
-        if a in ("ml_traer", "ml_dudosas", "ml_conectar", "ml_volver", "ml_desconectar"):  # Mercado Libre: con la sesión del panel
+        if a in ("ml_traer", "ml_dudosas", "ml_dice", "ml_salieron", "ml_conectar", "ml_volver", "ml_desconectar"):  # Mercado Libre: con la sesión del panel
             quien = auth.yo(headers.get("x-panel", ""))
             jefe, puede = bool(quien) and quien.get("admin") is True, set((quien or {}).get("permisos") or [])
-            if not (jefe or a == "ml_traer" and puede & {"ventas", "escaneo"} or a == "ml_dudosas" and "ventas" in puede):
+            if not (jefe or a == "ml_traer" and puede & {"ventas", "escaneo"} or a in ("ml_dudosas", "ml_dice") and "ventas" in puede):
                 return 403, {"error": "Tu usuario no puede hacer eso."}
             adentro = jefe
             try:
-                return 200, {"ml_traer": mercadolibre.traer, "ml_dudosas": mercadolibre.dudosas, "ml_conectar": lambda: mercadolibre.conectar(quien),
+                return 200, {"ml_traer": mercadolibre.traer, "ml_dudosas": mercadolibre.dudosas, "ml_dice": lambda: mercadolibre.dice(body.get("items")), "ml_salieron": mercadolibre.salieron, "ml_conectar": lambda: mercadolibre.conectar(quien),
                              "ml_volver": lambda: mercadolibre.volver(body, quien), "ml_desconectar": lambda: mercadolibre.desconectar(quien)}[a]()
             except ValueError as e:
                 return 400, {"error": str(e)}

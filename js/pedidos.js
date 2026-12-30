@@ -37,7 +37,7 @@ const Pedidos = (() => {
     $('pe-lista').addEventListener('click', e => {
       const b = e.target.closest('button'), p = b?.dataset.venta && lista.find(x => x.id === Number(b.dataset.venta));
       if (p) Ventas.anotar({ canal: 'qr', cliente: p.nombre, contacto: p.contacto, direccion: p.direccion, pedido: p.id, items: p.items.map(i => ({ id: i.id, nombre: i.nombre, img: state.products.find(x => x.id === i.id)?.img, cantidad: i.cantidad })) },
-        n => { toast(`Quedó como venta N.º ${n}. Falta que salga`); abrir(); });
+        (n, salio) => { toast(`Quedó como venta N.º ${n}. ${salio ? 'Ya está despachada' : 'Falta que salga'}`); abrir(); });
       else if (b?.dataset.limpiar) Limpiar.abrir({ que: 'pedidos', filas: [lista.find(x => x.id === Number(b.dataset.limpiar))], listo: abrir });
       else if (b?.dataset.a) atender(b);
     });

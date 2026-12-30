@@ -496,10 +496,14 @@ create table if not exists ml_cuenta (
   sincronizado  timestamptz not null default 'epoch',
   publicado     timestamptz not null default 'epoch',  -- cuándo se trajeron las publicaciones
   error         text,
-  conecto       text not null default ''
+  conecto       text not null default '',
+  con_stock     boolean not null default false,          -- si ya se trajo el stock de cada publicación
+  salidas       timestamptz not null default 'epoch'     -- cuándo se preguntó qué paquetes ya salieron
 );
+alter table ml_cuenta add column if not exists con_stock boolean not null default false;
+alter table ml_cuenta add column if not exists salidas timestamptz not null default 'epoch';
 
--- Cada publicación (y cada variante: color, medida) y qué producto nuestro es. `unidades`: cuántos salen del depósito por cada uno vendido.
+-- Cada publicación (y cada variante: color, medida) y qué sale del depósito cuando se vende: `unidades` de `product_id` y, si es un kit, también lo de `ademas`.
 create table if not exists ml_publicaciones (
   item       text not null,
   variante   text not null default '',
@@ -508,10 +512,16 @@ create table if not exists ml_publicaciones (
   sku        text not null default '',
   product_id bigint references products(id) on delete set null,
   unidades   int not null default 1 check (unidades between 1 and 1000),
-  ignorar    boolean not null default false,   -- no sale del depósito
-  vinculo    text not null default '',         -- quién la unió: automático, o la persona
+  ademas     jsonb not null default '[]',      -- lo demás que trae un kit: [{ producto, unidades }]
+  ignorar    boolean not null default false,   -- no lleva stock: no es de nuestro depósito, o no está en el catálogo
+  vinculo    text not null default '',         -- quién la unió
+  stock      int,                              -- lo que dice Mercado Libre que queda. null: no se sabe, o está en su depósito (Full) y no en el nuestro
+  activa     boolean not null default true,
   primary key (item, variante)
 );
+alter table ml_publicaciones add column if not exists stock int;
+alter table ml_publicaciones add column if not exists activa boolean not null default true;
+alter table ml_publicaciones add column if not exists ademas jsonb not null default '[]';
 
 -- Lo que se vendió allá, tal cual. venta_items sale de acá, con lo que esté unido (ml_armar).
 create table if not exists ml_lineas (
@@ -521,15 +531,21 @@ create table if not exists ml_lineas (
   venta_id  bigint not null references ventas(id),
   cantidad  int not null check (cantidad > 0),
   cancelada boolean not null default false,
+  envio     text not null default '',          -- el número de envío de allá; '-' si no lleva
+  precio    numeric(14, 2),                    -- a cuánto se vendió cada una
   primary key (orden, item, variante),
   foreign key (item, variante) references ml_publicaciones (item, variante)
 );
+alter table ml_lineas add column if not exists envio text not null default '';
+alter table ml_lineas add column if not exists precio numeric(14, 2);
 create index if not exists ml_lineas_venta on ml_lineas (venta_id);
 create index if not exists ml_lineas_item on ml_lineas (item, variante);
 
+-- Cuánto tiene que salir de cada producto por una venta de allá. Un kit lleva todo lo que trae, y si compraron dos, el doble.
 create or replace function ml_debe(venta bigint)
 returns table (product_id bigint, n int) language sql stable security definer set search_path = public as $$
-  select p.product_id, sum(l.cantidad * p.unidades)::int from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante
+  select x.producto, sum(l.cantidad * x.unidades)::int from ml_lineas l join ml_publicaciones p on p.item = l.item and p.variante = l.variante
+   cross join lateral (select p.product_id as producto, p.unidades union all select a.producto, a.unidades from jsonb_to_recordset(p.ademas) a(producto bigint, unidades int)) x
    where l.venta_id = venta and not l.cancelada and not p.ignorar and p.product_id is not null group by 1
 $$;
 
@@ -558,7 +574,7 @@ begin
   else update ventas x set estado = 'despachada', despachada_at = coalesce(x.despachada_at, now()) where x.id = venta; end if;
 end $$;
 
--- Una venta de allá: { orden, pack, fecha, cliente, cancelada, items: [{ item, variante, titulo, foto, sku, cantidad }] }. Mandarla dos veces no la repite.
+-- Una venta de allá: { orden, pack, fecha, cliente, cancelada, items: [{ item, variante, titulo, foto, sku, cantidad, precio }] }. Mandarla dos veces no la repite.
 -- Un carrito son varias órdenes con el mismo pack: acá es una sola venta. Solo la llama el servidor.
 create or replace function ml_orden(o jsonb)
 returns text language plpgsql security definer set search_path = public as $$
@@ -585,26 +601,34 @@ begin
   insert into ml_publicaciones (item, variante, titulo, foto, sku)
   select distinct on (1, 2) e ->> 'item', coalesce(e ->> 'variante', ''), left(coalesce(e ->> 'titulo', ''), 200), coalesce(e ->> 'foto', ''), left(coalesce(e ->> 'sku', ''), 80) from jsonb_array_elements(o -> 'items') e
   on conflict (item, variante) do nothing;
-  insert into ml_lineas (orden, item, variante, venta_id, cantidad)
-  select o ->> 'orden', e ->> 'item', coalesce(e ->> 'variante', ''), cual, sum((e ->> 'cantidad')::int)::int from jsonb_array_elements(o -> 'items') e group by 2, 3;
+  insert into ml_lineas (orden, item, variante, venta_id, cantidad, envio, precio)
+  select o ->> 'orden', e ->> 'item', coalesce(e ->> 'variante', ''), cual, sum((e ->> 'cantidad')::int)::int, coalesce(o ->> 'envio', ''), max((e ->> 'precio')::numeric) from jsonb_array_elements(o -> 'items') e group by 2, 3;
   perform ml_armar(cual);
   return 'nueva';
 end $$;
 
--- Unir publicaciones con productos: [{ item, variante, producto, unidades, ignorar }]. Arregla también las ventas que estaban esperando.
+-- Decir qué sale con cada publicación: [{ item, variante, producto, unidades, ademas: [{ producto, unidades }], ignorar }]. Arregla también las ventas que estaban esperando.
 create or replace function ml_unir(lista jsonb, quien_ text)
 returns int language plpgsql security definer set search_path = public as $$
 declare
   e jsonb;
+  otros jsonb;
   v bigint;
   n int := 0;
 begin
   for e in select * from jsonb_array_elements(lista) loop
-    update ml_publicaciones p set product_id = (e ->> 'producto')::bigint, unidades = coalesce((e ->> 'unidades')::int, 1), ignorar = coalesce((e ->> 'ignorar')::boolean, false), vinculo = quien_
+    -- lo demás que trae, cada producto una sola vez. Si no hay un producto principal, queda vacío
+    select coalesce(jsonb_agg(jsonb_build_object('producto', x.producto, 'unidades', x.unidades) order by x.producto), '[]') into otros
+      from (select (a ->> 'producto')::bigint as producto, least(greatest(sum(coalesce((a ->> 'unidades')::int, 1)), 1), 1000) as unidades from jsonb_array_elements(coalesce(e -> 'ademas', '[]')) a group by 1) x
+     where x.producto <> (e ->> 'producto')::bigint and exists (select 1 from products p where p.id = x.producto);
+    update ml_publicaciones p set product_id = (e ->> 'producto')::bigint, unidades = coalesce((e ->> 'unidades')::int, 1), ademas = otros, ignorar = coalesce((e ->> 'ignorar')::boolean, false), vinculo = quien_
      where p.item = e ->> 'item' and p.variante = coalesce(e ->> 'variante', '');
     if not found then raise exception 'Esa publicación ya no está'; end if;
     n := n + 1;
-    for v in select distinct l.venta_id from ml_lineas l join ventas x on x.id = l.venta_id where l.item = e ->> 'item' and l.variante = coalesce(e ->> 'variante', '') and x.estado = 'pendiente' order by 1 loop
+    -- con la verificación apagada, también las que se cerraron solas sin saber bien qué llevaban: vuelven a quedar por despachar y en la próxima vuelta se cierran bien
+    for v in select distinct l.venta_id from ml_lineas l join ventas x on x.id = l.venta_id where l.item = e ->> 'item' and l.variante = coalesce(e ->> 'variante', '')
+                and (x.estado = 'pendiente' or (x.estado = 'despachada' and not pide_qr() and not exists (select 1 from venta_items i where i.venta_id = x.id and i.despachado > 0)
+                     and exists (select 1 from ml_debe(x.id) d where not exists (select 1 from venta_items i where i.venta_id = x.id and i.product_id = d.product_id and i.cantidad = d.n)))) order by 1 loop
       perform ml_armar(v);
     end loop;
   end loop;
@@ -728,6 +752,7 @@ declare
   m stock_movimientos;
   como text;
   queda int;
+  del_ml boolean := auth.uid() is null and coalesce(current_setting('ebt.ml', true), '') = 'si';  -- lo prende solo ml_salio
 begin
   if pedido_ is null then raise exception 'Falta el número de pedido'; end if;
   select name into como from products where id = producto_;
@@ -749,7 +774,8 @@ begin
     if queda < 0 then raise exception 'No alcanza: según el sistema quedan %', s.cantidad; end if;
   end if;
   insert into stock_movimientos (product_id, producto, tipo, motivo, cantidad, antes, despues, unidad, nota, corrige, venta_id, foto, quien, quien_nombre, pedido)
-  values (producto_, como, tipo_, motivo_, cambio, s.cantidad, queda, s.unidad, left(trim(coalesce(nota_, '')), 200), corrige_, venta_, foto_, auth.uid(), quien_soy(), pedido_)
+  values (producto_, como, tipo_, motivo_, cambio, s.cantidad, queda, s.unidad, left(trim(coalesce(nota_, '')), 200), corrige_, venta_, foto_,
+          coalesce(auth.uid(), case when del_ml then '00000000-0000-0000-0000-000000000000'::uuid end), case when del_ml then 'Mercado Libre' else quien_soy() end, pedido_)
   returning * into m;
   update stock set cantidad = queda, contado_at = case when tipo_ = 'conteo' then m.created_at else contado_at end where product_id = producto_;
   return m;
@@ -975,7 +1001,8 @@ begin
   return n;
 end $$;
 
--- Cancelarla (si no salió nada, o ya volvió todo) o darla por terminada aunque haya salido menos.
+-- Cancelarla (si no salió nada, o ya volvió todo) o darla por terminada aunque haya salido menos. Con la verificación por QR apagada, también se da por
+-- salida sin que nadie haya escaneado (venta_sin_escanear).
 create or replace function venta_cambiar(numero bigint, nuevo text)
 returns void language plpgsql security definer set search_path = public as $$
 declare
@@ -990,7 +1017,8 @@ begin
   if nuevo = 'cancelada' then
     if afuera > 0 then raise exception 'Ya salieron productos de esta venta. Primero anotá la devolución en Stock'; end if;
   elsif nuevo = 'despachada' then
-    if v.estado <> 'pendiente' or afuera = 0 then raise exception 'Todavía no salió nada de esta venta'; end if;
+    if v.estado <> 'pendiente' or (coalesce(afuera, 0) = 0 and pide_qr()) then raise exception 'Todavía no salió nada de esta venta'; end if;
+    if coalesce(afuera, 0) = 0 then perform venta_sin_escanear(numero); end if;
   else raise exception 'Estado desconocido'; end if;
   update ventas set estado = nuevo, despachada_at = case when nuevo = 'despachada' then now() else despachada_at end where id = numero;
   insert into panel_historial (quien, quien_nombre, accion, cosa, cosa_id, nombre, detalle) values (auth.uid(), quien_soy(), 'cambió', 'ventas', numero, 'N.º ' || numero || ' de ' || v.cliente, 'estado:' || nuevo);
@@ -1035,13 +1063,26 @@ language sql stable security definer set search_path = public as $$
    order by case when ventas_para.vuelve then -v.id else v.id end limit 60
 $$;
 
--- Lo que ve cada uno en la pantalla Stock. Quien solo cuenta no recibe las cantidades.
-create or replace function stock_lista()
-returns table (product_id bigint, cantidad int, unidad text, minimo int, contado boolean, contado_at timestamptz, vendido int)
+-- Cuánto dice Mercado Libre que hay de cada producto. La misma mercadería suele estar en varias publicaciones con el mismo número: no se suman, vale la
+-- activa que más tenga. Las variantes de una misma publicación sí se suman. Las de kits no cuentan: no dicen cuánto hay de cada cosa.
+create or replace function stock_de_ml()
+returns table (product_id bigint, hay int) language sql stable security definer set search_path = public as $$
+  select distinct on (x.product_id) x.product_id, least(x.hay, 1000000)::int
+    from (select p.product_id, p.item, bool_or(p.activa) as activa, sum(greatest(p.stock, 0)::bigint * p.unidades) as hay
+            from ml_publicaciones p where p.product_id is not null and p.ademas = '[]' and not p.ignorar and p.stock is not null group by 1, 2) x
+   order by x.product_id, x.activa desc, x.hay desc
+$$;
+
+-- Lo que ve cada uno en la pantalla Stock. Quien solo cuenta no recibe las cantidades. `provisorio`: de lo que todavía no se contó, lo que dice Mercado
+-- Libre. Es solo para mostrar: no es una cantidad nuestra, no se mueve ni deja movimientos, y desaparece cuando se cuenta.
+drop function if exists stock_lista();
+create function stock_lista()
+returns table (product_id bigint, cantidad int, unidad text, minimo int, contado boolean, contado_at timestamptz, vendido int, provisorio int)
 language sql stable security definer set search_path = public as $$
-  select s.product_id, case when puede('escaneo') then s.cantidad end, s.unidad, case when puede('escaneo') then s.minimo end, s.cantidad is not null, s.contado_at,
-         case when puede('escaneo') then (select coalesce(sum(i.cantidad - i.despachado), 0)::int from venta_items i join ventas v on v.id = i.venta_id where v.estado = 'pendiente' and i.product_id = s.product_id) end
-    from stock s where puede('escaneo') or puede('conteo')
+  select coalesce(s.product_id, m.product_id), case when puede('escaneo') then s.cantidad end, coalesce(s.unidad, 'unidad'), case when puede('escaneo') then s.minimo end, s.cantidad is not null, s.contado_at,
+         case when puede('escaneo') then (select coalesce(sum(i.cantidad - i.despachado), 0)::int from venta_items i join ventas v on v.id = i.venta_id where v.estado = 'pendiente' and i.product_id = s.product_id) end,
+         case when puede('escaneo') and s.cantidad is null then m.hay end
+    from stock s full join stock_de_ml() m on m.product_id = s.product_id where puede('escaneo') or puede('conteo')
 $$;
 
 -- Como historial_revisar, y además controla la cuenta: lo que había antes de cada movimiento tiene que ser lo que quedó en el anterior.
@@ -1081,7 +1122,7 @@ begin
 end $$;
 revoke all on function stock_sano(bigint) from public, anon, authenticated;
 
-revoke all on function stock_anotar(bigint, text, text, int, int, text, bigint, uuid, bigint, text), stock_da(bigint, text, bigint, bigint, bigint), stock_corregir(bigint, text, uuid), venta_ajustar(stock_movimientos, int) from public, anon, authenticated, service_role;
+revoke all on function stock_anotar(bigint, text, text, int, int, text, bigint, uuid, bigint, text), stock_da(bigint, text, bigint, bigint, bigint), stock_corregir(bigint, text, uuid), venta_ajustar(stock_movimientos, int), stock_de_ml() from public, anon, authenticated, service_role;
 revoke all on function quien_soy(), venta_crear(text, text, text, text, text, text, jsonb, bigint, uuid), venta_cambiar(bigint, text), venta_confirmar(bigint, boolean, text, text, text), stock_vender(bigint, int, text, text, text, uuid), ventas_para(bigint, boolean), stock_mover(bigint, int, text, text, uuid, bigint, text), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_borrar(bigint, boolean, uuid), situacion(stock_movimientos), diferencia(stock_movimientos), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) from public, anon;
 grant execute on function venta_crear(text, text, text, text, text, text, jsonb, bigint, uuid), venta_cambiar(bigint, text), venta_confirmar(bigint, boolean, text, text, text), stock_vender(bigint, int, text, text, text, uuid), ventas_para(bigint, boolean), stock_mover(bigint, int, text, text, uuid, bigint, text), stock_contar(bigint, int, text, uuid), stock_deshacer(bigint, uuid), stock_borrar(bigint, boolean, uuid), situacion(stock_movimientos), diferencia(stock_movimientos), stock_ajustar(bigint, text, int), stock_lista(), stock_revisar(bigint) to authenticated;
 
@@ -1157,9 +1198,103 @@ create table if not exists control (
   abre     time not null default '07:00',      -- fuera de este horario, mover stock es raro
   cierra   time not null default '20:00',
   domingos boolean not null default false,     -- ¿se trabaja los domingos?
-  cada     int  not null default 15 check (cada between 3 and 90)  -- cada cuántos días toca el conteo sorpresa
+  cada     int  not null default 15 check (cada between 3 and 90),  -- cada cuántos días toca el conteo sorpresa
+  qr       boolean not null default false,     -- ¿hay que escanear lo que sale? Arranca apagado: se prende cuando el stock esté contado
+  qr_desde timestamptz                         -- desde cuándo está prendido: a lo de antes no se le pide
 );
+alter table control add column if not exists qr boolean not null default false;
+alter table control add column if not exists qr_desde timestamptz;
 insert into control (id) values (1) on conflict (id) do nothing;
+
+-- ---------- VERIFICACIÓN CON EL QR ----------
+-- Un solo interruptor para todas las ventas, las de Mercado Libre y las anotadas.
+--   · Prendido: todo lo que sale se escanea, y la venta que no se escaneó no cuadra
+--   · Apagado: nadie escanea y ninguna venta queda marcada por eso. Las anotadas se dan por salidas a mano; las de Mercado Libre, solas, cuando allá
+--     dicen que el paquete salió. De lo que ya está contado se descuenta igual; de lo que no, no hay de dónde restar
+create or replace function pide_qr()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select c.qr from control c where c.id = 1), false)
+$$;
+create or replace function qr_ver()
+returns boolean language sql stable security definer set search_path = public as $$
+  select case when es_del_panel() then pide_qr() end
+$$;
+
+-- Dar por salida una venta que nadie escaneó. `cuando`: a qué hora salió; si el producto se contó después, ese conteo ya no la incluía y no se resta.
+create or replace function venta_sin_escanear(cual bigint, cuando timestamptz default now())
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v ventas;
+  i venta_items;
+  s stock;
+  n int;
+begin
+  select * into v from ventas x where x.id = cual and x.estado = 'pendiente' for update;
+  if not found then return; end if;
+  for i in select * from venta_items x where x.venta_id = cual and x.despachado < x.cantidad order by x.product_id loop
+    select * into s from stock x where x.product_id = i.product_id for update;
+    n := case when s.cantidad is null or s.contado_at > cuando then 0 else least(i.cantidad - i.despachado, s.cantidad) end;
+    if n > 0 then
+      perform stock_anotar(i.product_id, 'salio', 'venta', -n, null, 'Venta N.º ' || v.id || ' · ' || v.cliente || ' · sin escanear', null, gen_random_uuid(), v.id);
+      update venta_items x set despachado = x.despachado + n where x.id = i.id;
+    end if;
+  end loop;
+  update ventas x set estado = 'despachada', despachada_at = now() where x.id = cual;
+end $$;
+
+-- Prender o apagar. `salieron`: las anotadas que estaban por despachar ya no están acá; si no, quedan para escanear. Las de Mercado Libre no se preguntan:
+-- lo que salió ya se cerró solo (ml_salio). Devuelve cuántas cerró.
+create or replace function qr_guardar(prendida boolean, salieron boolean default false)
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  cual bigint;
+  n int := 0;
+begin
+  if not is_admin() then raise exception 'Solo quien administra' using errcode = '42501'; end if;
+  if prendida is null then raise exception 'Falta decir si se prende o se apaga'; end if;
+  if prendida and coalesce(salieron, false) then
+    for cual in select x.id from ventas x where x.estado = 'pendiente' and x.canal <> 'mercadolibre' order by x.id loop
+      perform venta_sin_escanear(cual);
+      n := n + 1;
+    end loop;
+  end if;
+  update control set qr = prendida, qr_desde = case when prendida then now() end where id = 1 and qr is distinct from prendida;
+  if found then
+    insert into panel_historial (quien, quien_nombre, accion, cosa, nombre)
+    values (auth.uid(), quien_soy(), 'cambió', 'control', 'Verificación con el QR ' || case when prendida then 'prendida' || case when n > 0 then ', ' || n || ' ventas dadas por salidas' else '' end else 'apagada' end);
+  end if;
+  return n;
+end $$;
+
+-- Las de Mercado Libre que siguen por despachar, mientras no hay que escanear: el servidor pregunta allá si el paquete ya salió.
+create or replace function ml_por_salir()
+returns table (venta bigint, orden text, envio text) language sql stable security definer set search_path = public as $$
+  select distinct on (v.id) v.id, l.orden, l.envio from ventas v join ml_lineas l on l.venta_id = v.id
+   where v.canal = 'mercadolibre' and v.estado = 'pendiente' and not l.cancelada and l.envio <> '-' and not pide_qr()
+   order by v.id, l.envio desc, l.orden limit 400
+$$;
+-- [{ venta, cuando }]. Solo la llama el servidor.
+create or replace function ml_salio(lista jsonb)
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  e jsonb;
+  n int := 0;
+begin
+  if pide_qr() then return 0; end if;
+  perform set_config('ebt.ml', 'si', true);  -- así el movimiento queda a nombre de Mercado Libre
+  for e in select * from jsonb_array_elements(lista) x order by (x ->> 'venta')::bigint loop
+    if exists (select 1 from ventas v where v.id = (e ->> 'venta')::bigint and v.canal = 'mercadolibre' and v.estado = 'pendiente') then
+      perform venta_sin_escanear((e ->> 'venta')::bigint, coalesce((e ->> 'cuando')::timestamptz, now()));
+      n := n + 1;
+    end if;
+  end loop;
+  perform set_config('ebt.ml', '', true);
+  return n;
+end $$;
+revoke all on function pide_qr(), venta_sin_escanear(bigint, timestamptz) from public, anon, authenticated, service_role;
+revoke all on function qr_ver(), qr_guardar(boolean, boolean), ml_por_salir(), ml_salio(jsonb) from public, anon, authenticated;
+grant execute on function qr_ver(), qr_guardar(boolean, boolean) to authenticated;
+grant execute on function ml_por_salir(), ml_salio(jsonb) to service_role;
 
 create table if not exists resumenes (
   dia      date primary key,
@@ -1273,11 +1408,11 @@ begin
     l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'sinventa', 'que', r.quien_nombre || ' sacó mucho sin venta', 'detalle', left(r.cuales, 600) || '.');
   end loop;
 
-  -- Fuera de hora. A quien administra no se le controla
+  -- Fuera de hora. A quien administra no se le controla, y con la verificación apagada tampoco las ventas: se dan por salidas a mano, a cualquier hora
   for r in
     select m.quien_nombre, count(*) as n, string_agg(hora_ar(m.created_at) || ' ' || case m.tipo when 'entro' then 'sumó ' when 'salio' then 'restó ' else 'contó ' end || cosas(case m.tipo when 'conteo' then m.despues else abs(m.cantidad) end, m.unidad) || ' de ' || m.producto, '; ' order by m.id) as cuales
       from stock_movimientos m where m.created_at >= a and m.created_at < z and m.tipo in ('entro', 'salio', 'conteo')
-       and not exists (select 1 from panel_usuarios u where u.id = m.quien and u.es_admin)
+       and not exists (select 1 from panel_usuarios u where u.id = m.quien and u.es_admin) and (c.qr or m.motivo <> 'venta') and m.quien <> '00000000-0000-0000-0000-000000000000'
        and ((m.created_at at time zone 'America/Argentina/Buenos_Aires')::time < c.abre or (m.created_at at time zone 'America/Argentina/Buenos_Aires')::time >= c.cierra or (extract(isodow from d) = 7 and not c.domingos))
      group by m.quien, m.quien_nombre order by 2 desc
   loop
@@ -1292,7 +1427,7 @@ begin
   -- Ventas que anotó quien escaneaba y todavía no confirmó nadie. Mientras no termina el día es para tener en cuenta; después, no cuadra
   for r in
     select v.id, v.cliente, v.quien_nombre, (select string_agg(i.cantidad || ' × ' || i.producto, ', ' order by i.id) from venta_items i where i.venta_id = v.id) as cosas_
-      from ventas v where v.confirmacion = 'pendiente' and v.estado <> 'cancelada' and v.created_at >= a and v.created_at < z order by v.id
+      from ventas v where c.qr and v.confirmacion = 'pendiente' and v.estado <> 'cancelada' and v.created_at >= a and v.created_at < z order by v.id
   loop
     l := l || jsonb_build_object('nivel', case when d < dia_ar(now()) then 'rojo' else 'ojo' end, 'tipo', 'confirmar', 'venta', r.id, 'que', 'Nadie confirmó la venta N.º ' || r.id || ', de ' || r.cliente,
       'detalle', 'La anotó ' || r.quien_nombre || ' al escanear: ' || r.cosas_ || '.');
@@ -1306,13 +1441,13 @@ begin
   end loop;
 
   if reciente then
-    for r in select v.id, v.cliente, v.aviso from ventas v where v.aviso is not null and v.created_at < z order by v.id loop
+    for r in select v.id, v.cliente, v.aviso from ventas v where c.qr and v.aviso is not null and v.created_at < z order by v.id loop
       l := l || jsonb_build_object('nivel', 'rojo', 'tipo', 'venta', 'que', 'Se canceló una venta que ya había salido', 'detalle', 'N.º ' || r.id || ', de ' || r.cliente || '. ' || r.aviso);
     end loop;
     for r in select s.quien_nombre, s.created_at, (select count(*) from conteo_items i where i.conteo_id = s.id and i.movimiento is null) as faltan from conteos_sorpresa s where s.cerrado_at is null and not s.cancelado and s.created_at < z - interval '2 days' loop
       l := l || jsonb_build_object('nivel', 'ojo', 'tipo', 'sorpresa', 'que', r.quien_nombre || ' no terminó el conteo sorpresa', 'detalle', 'Se lo mandaste el ' || to_char(dia_ar(r.created_at), 'DD/MM') || ' y le faltan ' || r.faltan || '.');
     end loop;
-    select count(*) as n, min(v.created_at) as desde into r from ventas v where v.estado = 'pendiente' and v.created_at < z - interval '3 days';
+    select count(*) as n, min(v.created_at) as desde into r from ventas v where c.qr and v.estado = 'pendiente' and greatest(v.created_at, c.qr_desde) < z - interval '3 days';
     if r.n > 0 then l := l || jsonb_build_object('nivel', 'ojo', 'tipo', 'pendientes', 'que', case r.n when 1 then 'Hay una venta que no sale' else 'Hay ' || r.n || ' ventas que no salen' end, 'detalle', 'Llevan más de tres días por despachar. La más vieja es del ' || to_char(dia_ar(r.desde), 'DD/MM') || '.'); end if;
     select count(*) as n into r from pedidos p where p.estado = 'nuevo' and p.created_at < z - interval '1 day';
     if r.n > 0 then l := l || jsonb_build_object('nivel', 'ojo', 'tipo', 'pedidos', 'que', case r.n when 1 then 'Hay un pedido sin responder' else 'Hay ' || r.n || ' pedidos sin responder' end, 'detalle', 'Hace más de un día que el cliente espera.'); end if;
