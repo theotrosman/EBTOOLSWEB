@@ -313,15 +313,15 @@ function sortProductsList(list, mode) {
 const TACHO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></svg>';
 const nProd = n => `${n} producto${n === 1 ? '' : 's'}`;
 const coincide = (p, q) => !q || p.name.toLowerCase().includes(q) || pcats(p).map(catLabel).join(' ').toLowerCase().includes(q);
-// Botones de arriba: muestran solo lo que hay. Los naranjas son cosas para completar.
+// Botones de arriba: muestran solo lo que hay. Los naranjas son cosas para completar en los que se ven en la web.
 const FILTROS = [
   ['', 'Todos', () => true],
   ['ocultos', 'Ocultos', p => !p.active],
   ['stock', 'Sin stock', p => p.availability === 'out_of_stock'],
-  ['foto', 'Sin foto', p => !p.img, 1],
-  ['cat', 'Sin categoría', p => !pcats(p).length, 1],
-  ['sub', 'Sin subcategoría', p => !psubs(p).length, 1],
-  ['texto', 'Sin descripción', p => !p.descr && !p.short, 1],
+  ['foto', 'Sin foto', p => p.active && !p.img, 1],
+  ['cat', 'Sin categoría', p => p.active && !pcats(p).length, 1],
+  ['sub', 'Sin subcategoría', p => p.active && !psubs(p).length, 1],
+  ['texto', 'Sin descripción', p => p.active && !p.descr && !p.short, 1],
 ];
 
 function renderProducts() {
@@ -334,7 +334,8 @@ function renderProducts() {
     const n = base.filter(f).length;
     return n || !k ? `<button type="button" class="pill${ojo ? ' ojo' : ''}${state.pfiltro === k ? ' on' : ''}" data-f="${k}">${t}<b>${n}</b></button>` : '';
   }).join('');
-  const list = sortProductsList(base.filter(FILTROS.find(f => f[0] === state.pfiltro)[2]), state.psort);
+  // los ocultos van al final, se ordene como se ordene: primero lo que está en la web
+  const list = sortProductsList(base.filter(FILTROS.find(f => f[0] === state.pfiltro)[2]), state.psort).sort((a, b) => !a.active - !b.active);
   if (!list.length) { wrap.innerHTML = '<div class="p-grid"><div class="empty">No encontré ningún producto con eso. Probá con otra palabra.</div></div>'; return; }
   const conFecha = state.psort === 'recent' || state.psort === 'new';
   porPartes(wrap, 'p-grid', [q, state.pcat, state.pfiltro, state.psort].join('|'), list, p => {
@@ -1666,6 +1667,11 @@ function flag(cc) {
   return cc.toUpperCase().replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0)));
 }
 
+/** Cómo se llama una página de la web, a partir de su dirección. */
+function nombrePagina(p) {
+  const [a, b] = String(p || '').split('/'), T = { inicio: 'Inicio', producto: 'Fichas de productos', catalogo: 'Catálogo', guias: 'Guías' };
+  return b && a === 'categoria' ? catLabel(b) : b && a === 'q' ? 'Guía del QR: ' + prodName(b) : b && (a === 'guias' || a === 'equipamiento') ? b.replace(/-/g, ' ').replace(/^./, x => x.toUpperCase()) : T[a] || (p ? a.replace(/-/g, ' ').replace(/^./, x => x.toUpperCase()) : '—');
+}
 function prodName(id) {
   const p = state.products.find(x => Number(x.id) === Number(id));
   return p ? p.name : ('Producto #' + id);
@@ -2045,8 +2051,8 @@ function computeAndRender(cur, prev, sessions, prevSessions, v) {
   if (v.dias > 1) renderHoursHeat(sessions);
 
   // ---- Páginas ----
-  const pages = groupCount(cur.filter(e => e.type === 'pageview'), e => e.path || '—');
-  renderRank('stats-pages', topN(pages, 8).map(([k, n]) => ({ label: k === 'inicio' ? 'Inicio' : k, value: n, valTxt: n + (n === 1 ? ' vista' : ' vistas') })), STC[9], 'Sin vistas.');
+  const pages = groupCount(cur.filter(e => e.type === 'pageview'), e => nombrePagina(e.path));
+  renderRank('stats-pages', topN(pages, 8).map(([k, n]) => ({ label: k, value: n, valTxt: n + (n === 1 ? ' vista' : ' vistas') })), STC[9], 'Sin vistas.');
 
   // ---- Enganche ----
   const pageTimes = cur.filter(e => e.type === 'page_time' && e.meta && !(e.meta.seconds * 1000 > VISITA_CORTE));  // sin las pestañas olvidadas
@@ -2347,7 +2353,7 @@ function renderSessionExplorer(sessions, unDia) {
       else if (e.type === 'filter_subcategory') detail = subLabel(e.meta && e.meta.subcat);
       else if (e.type === 'outbound_click') detail = e.meta && e.meta.to || '';
       else if (e.type === 'page_time') detail = `${e.meta.seconds || 0}s · scroll ${e.meta.scroll || 0}%`;
-      else if (e.type === 'pageview') detail = e.path === 'inicio' ? 'Inicio' : (e.path || '');
+      else if (e.type === 'pageview') detail = nombrePagina(e.path);
       return `<div class="tl-item"><span class="tl-ic">${ic}</span><span class="tl-lab">${lab}${detail ? ` <b>${esc(detail)}</b>` : ''}</span><span class="tl-time">${hhmmss(e.created_at)}</span></div>`;
     }).join('');
 
@@ -2409,7 +2415,7 @@ function toggleSession(btn) {
    📧 MAIL — visitas que llegaron desde los mails de prospección.
    El prospector manda links normales del sitio con ?m=<empresa-id>&c=<campaña>.
    analytics.js los registra como eventos 'mail_click'. Acá se cuentan y se
-   cruzan con el resto de la sesión (qué productos vio, si consultó por WA).
+   cruzan con lo que esa persona hizo después (qué productos vio, si consultó por WA).
    ===================================================================== */
 let _mailDays = 30;
 let _mailLoading = false;
@@ -2419,6 +2425,29 @@ function mailLeadLabel(lead) {
   return s ? s.replace(/\b\w/g, c => c.toUpperCase()) : String(lead || '—');
 }
 
+/** Qué hizo cada empresa que entró desde un mail. Se sigue a la persona (el código al azar de su navegador) y no a la visita: si abre otra pestaña o vuelve
+    otro día y ahí consulta, también cuenta. Cada cosa va al último mail que había tocado. Los toques seguidos, en el mismo minuto, son una sola consulta:
+    «Enviar por WhatsApp» anota dos. `clicks` y `despues` vienen del más viejo al más nuevo. */
+function delMail(clicks, despues) {
+  const esConsulta = e => e.type === 'whatsapp_click' || e.type === 'consult_list', ms = e => new Date(e.created_at).getTime();
+  // los antivirus abren los links de los mails desde un centro de datos, pero no tocan los botones de la web
+  const persona = new Set(despues.filter(e => esConsulta(e) && e.meta.where !== 'mail').map(e => e.visitor_id));
+  const robot = new Set(despues.filter(e => e.type === 'geo' && BOT_ISP_RE.test(e.meta.isp || '') && !persona.has(e.visitor_id)).map(e => e.session_id));
+  const real = clicks.filter(c => !robot.has(c.session_id)), de = Object.create(null), vio = [], consultas = [], ultima = Object.create(null);
+  real.forEach(c => (de[c.visitor_id] = de[c.visitor_id] || []).push(c));
+  despues.forEach(e => {
+    const suyos = de[e.visitor_id] || [], click = suyos.filter(c => ms(c) <= ms(e)).pop() || suyos.find(c => c.session_id === e.session_id);
+    if (!click || robot.has(e.session_id)) return;
+    if (e.type === 'product_view') vio.push({ click, id: e.product_id });
+    if (!esConsulta(e)) return;
+    const ids = [e.product_id, ...(e.meta.products || e.meta.ids || [])].filter(Boolean).map(String), mail = e.meta.where === 'mail';
+    let x = ultima[e.visitor_id];
+    if (!x || x.mail !== mail || ms(e) - x.fin > 60000) consultas.push(x = ultima[e.visitor_id] = { click, at: e.created_at, mail, ids: [] });
+    x.fin = ms(e); x.ids = [...new Set([...x.ids, ...ids])];
+  });
+  return { real, vio, consultas };
+}
+
 async function renderMailStats() {
   if (_mailLoading || !sb) return;
   _mailLoading = true;
@@ -2426,28 +2455,22 @@ async function renderMailStats() {
   loading.style.display = '';
   try {
     const since = _mailDays ? new Date(Date.now() - _mailDays * DAY_MS).toISOString() : null;
-    let q = sb.from('analytics_events')
-      .select('id,created_at,session_id,visitor_id,product_id,meta')
-      .eq('type', 'mail_click').order('created_at', { ascending: false }).limit(5000);
-    if (since) q = q.gte('created_at', since);
-    const { data: crudos, error } = await q;
-    if (error) throw error;
-    const clicks = (crudos || []).map(e => limpiarEvento(Object.assign({ type: 'mail_click' }, e))).filter(Boolean);
-
-    // Resto de eventos de esas sesiones (para "qué hicieron después")
-    const sids = [...new Set((clicks || []).map(c => c.session_id).filter(Boolean))];
-    const bySession = Object.create(null);
-    for (let i = 0; i < sids.length; i += 100) {
-      const { data } = await sb.from('analytics_events')
-        .select('session_id,type,product_id,meta')
-        .in('session_id', sids.slice(i, i + 100))
-        .in('type', ['product_view', 'whatsapp_click', 'consult_list', 'geo', 'pageview']);
-      (data || []).map(limpiarEvento).filter(Boolean).forEach(e => (bySession[e.session_id] = bySession[e.session_id] || []).push(e));
-    }
-    // Escáneres de seguridad de los mails (Outlook/Gmail abren links desde datacenters)
-    const isBotSid = sid => (bySession[sid] || []).some(e => e.type === 'geo' && e.meta && e.meta.isp && BOT_ISP_RE.test(e.meta.isp));
-    const real = (clicks || []).filter(c => !isBotSid(c.session_id));
-    const bots = (clicks || []).length - real.length;
+    // la base los da de a mil
+    const todos = async pedir => {
+      const l = [];
+      for (;;) {
+        const { data, error } = await pedir(sb.from('analytics_events').select('id,created_at,session_id,visitor_id,type,product_id,meta')).order('created_at').order('id').range(l.length, l.length + 999);
+        if (error) throw error;
+        l.push(...data);
+        if (data.length < 1000) return l.map(limpiarEvento).filter(Boolean);
+      }
+    };
+    const clicks = await todos(q => since ? q.eq('type', 'mail_click').gte('created_at', since) : q.eq('type', 'mail_click'));
+    // lo que hicieron después esas personas: en esa visita, en otra pestaña o cuando volvieron
+    const quienes = [...new Set(clicks.map(c => c.visitor_id))].filter(v => v !== 'anonimo'), despues = [];
+    for (let i = 0; i < quienes.length; i += 100)
+      despues.push(...await todos(q => q.in('visitor_id', quienes.slice(i, i + 100)).gte('created_at', new Date(new Date(clicks[0].created_at) - 60000).toISOString()).in('type', ['product_view', 'whatsapp_click', 'consult_list', 'geo'])));
+    const { real, vio, consultas } = delMail(clicks, despues), bots = clicks.length - real.length;
 
     const leads = Object.create(null), prods = Object.create(null);
     real.forEach(c => {
@@ -2455,29 +2478,20 @@ async function renderMailStats() {
       leads[l] = (leads[l] || 0) + 1;
       if (c.product_id) prods[c.product_id] = (prods[c.product_id] || 0) + 1;
     });
-    const realSids = new Set(real.map(c => c.session_id));
-    const leadOfSid = Object.create(null);
-    real.forEach(c => { if (!leadOfSid[c.session_id]) leadOfSid[c.session_id] = (c.meta && c.meta.lead) || '—'; });
-    let pv = 0, wa = 0;
-    const waSids = new Set(), waLeads = Object.create(null), waProds = Object.create(null);
-    realSids.forEach(sid => (bySession[sid] || []).forEach(e => {
-      if (e.type === 'product_view') pv++;
-      if (e.type === 'whatsapp_click' || e.type === 'consult_list') {
-        wa++; waSids.add(sid);
-        const l = leadOfSid[sid]; waLeads[l] = (waLeads[l] || 0) + 1;
-        const ids = new Set([e.product_id, ...((e.meta && (e.meta.products || e.meta.ids)) || [])].filter(Boolean).map(String));
-        ids.forEach(id => { waProds[id] = (waProds[id] || 0) + 1; });
-      }
-    }));
-    const waDirect = real.filter(c => c.meta && c.meta.action === 'whatsapp').length;
+    const waLeads = Object.create(null), waProds = Object.create(null);
+    consultas.forEach(x => {
+      const l = x.click.meta.lead || '—'; waLeads[l] = (waLeads[l] || 0) + 1;
+      x.ids.forEach(id => { waProds[id] = (waProds[id] || 0) + 1; });
+    });
+    const enElMail = consultas.filter(x => x.mail).length;
 
     const kpis = [
       ['Veces que entraron', real.length],
       ['Empresas', Object.keys(leads).length],
-      ['Productos vistos', pv],
-      ['Consultas por WhatsApp', wa, true],
-      ['Tocaron WhatsApp en el mail', waDirect],
-      ['Entradas que consultaron', realSids.size ? Math.round(waSids.size / realSids.size * 100) + '%' : '—'],
+      ['Productos vistos', vio.length],
+      ['Consultaron desde la web', consultas.length - enElMail, true],
+      ['Consultaron desde el mail', enElMail, true],
+      ['Empresas que consultaron', real.length ? `${Object.keys(waLeads).length} de ${Object.keys(leads).length}` : '—'],
     ];
     $('mail-kpis').innerHTML = kpis.map(([l, v, hot]) =>
       `<div class="kpi${hot && v ? ' kpi-hot' : ''}"><div class="kpi-label">${esc(l)}</div><div class="kpi-val">${esc(typeof v === 'number' ? v.toLocaleString('es-AR') : v)}</div></div>`).join('')
@@ -2494,18 +2508,18 @@ async function renderMailStats() {
     renderRank('mail-wa-products', Object.entries(waProds).sort((a, b) => b[1] - a[1]).slice(0, 25)
       .map(([id, v]) => ({ label: pmap[id] ? pmap[id].name : 'Producto #' + id, img: pmap[id] ? pmap[id].img || '' : '', value: v })), '#27AE60', 'Sin consultas por producto todavía.');
 
-    const rows = real.slice(0, 60).map(c => {
-      const evs = bySession[c.session_id] || [];
-      const views = evs.filter(e => e.type === 'product_view').length;
-      const waN = evs.filter(e => e.type === 'whatsapp_click' || e.type === 'consult_list').length;
-      const geo = (evs.find(e => e.type === 'geo') || {}).meta || {};
+    const nombreDe = id => pmap[id] ? pmap[id].name : 'Producto #' + id, dia = t => new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' });
+    const rows = real.slice(-60).reverse().map(c => {
+      const views = new Set(vio.filter(x => x.click === c).map(x => x.id)).size;
+      const geo = (despues.find(e => e.type === 'geo' && e.session_id === c.session_id) || {}).meta || {};
+      const hizo = consultas.filter(x => x.click === c).map(x => `<div class="mail-consulto"><strong>Consultó desde ${x.mail ? 'el mail' : 'la web'}${dia(x.at) === dia(c.created_at) ? '' : ' el ' + dia(x.at)}</strong>${x.ids.length ? `<div class="check-hint">${x.ids.slice(0, 3).map(id => esc(nombreDe(id))).join(' · ')}${x.ids.length > 3 ? ` y ${x.ids.length - 3} más` : ''}</div>` : ''}</div>`).join('');
       const p = c.product_id ? pmap[String(c.product_id)] : null;
       return `<tr>
         <td>${esc(fullTimestamp(c.created_at))}</td>
         <td><strong>${esc(mailLeadLabel(c.meta && c.meta.lead))}</strong>${c.meta && c.meta.campaign ? `<div class="check-hint">${esc(c.meta.campaign)}</div>` : ''}</td>
-        <td>${c.meta && c.meta.action === 'whatsapp' ? '💬 WhatsApp directo' : p ? esc(p.name) : (c.meta && c.meta.landing === 'inicio' ? 'Inicio' : esc((c.meta && c.meta.landing) || '—'))}</td>
-        <td>${esc([geo.city, geo.region].filter(Boolean).join(', ') || '—')}</td>
-        <td>${views} vista${views === 1 ? '' : 's'}${waN ? ` · <strong style="color:#1e8e4e">💬 ${waN} consulta${waN === 1 ? '' : 's'}</strong>` : ''}</td>
+        <td>${c.meta.action === 'whatsapp' ? 'WhatsApp, desde el mail' : p ? esc(p.name) : esc(nombrePagina(c.meta.landing))}</td>
+        <td${geo.city || geo.region ? '' : ' class="sin"'}>${esc([geo.city, geo.region].filter(Boolean).join(', ') || '—')}</td>
+        <td>${views ? `Vio ${nProd(views)}` : hizo ? '' : '—'}${hizo}</td>
       </tr>`;
     }).join('');
     $('mail-recent').innerHTML = rows

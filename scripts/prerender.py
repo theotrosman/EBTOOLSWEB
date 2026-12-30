@@ -409,7 +409,8 @@ footer nav a{text-decoration:none}footer a:hover{color:#fff}
 
 
 PLAY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'
-FICHA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=25", "consulta.js?v=3", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=6"))
+CUENTA_JS = "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("config.js?v=21", "analytics.js?v=26"))  # en todas: una consulta puede salir de cualquier página
+FICHA_JS = CUENTA_JS + "".join(f'\n<script src="/js/{a}" defer></script>' for a in ("consulta.js?v=3", "visor.js?v=2", "ficha.js?v=2", "usar.js?v=6"))
 CHIP_EXTRA = ' class="extra"'
 
 
@@ -470,7 +471,7 @@ def head(title, desc, url, image, og_type, ld_obj, extra=""):
 """
 
 
-def foot(cats, extra=""):
+def foot(cats, extra=CUENTA_JS):
     links = " ".join(f'<a href="/categoria/{e(c["key"])}">{e(c["label"])}</a>' for c in cats)
     return f"""  <footer>
     <nav aria-label="Categorías">{links}</nav>
